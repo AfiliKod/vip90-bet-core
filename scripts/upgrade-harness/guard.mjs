@@ -11,7 +11,7 @@
  *
  * A guard module that exists but does not export `assertTestDatabaseUri` fails closed.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { parseMongoUri } from './lib/uri.mjs';
@@ -107,3 +107,30 @@ export async function assertSafeTestUri(uri, env = process.env, options = {}) {
 }
 
 export const assertTestDatabaseUri = assertSafeTestUri;
+
+/** The isolated test endpoint of this checkout: TEST_MONGO_URI, else `.test-mongo/env` in cwd (T0.1). */
+function isolatedEndpoint(env) {
+  if (env.TEST_MONGO_URI) return env.TEST_MONGO_URI;
+  try {
+    const line = readFileSync(path.join(process.cwd(), '.test-mongo', 'env'), 'utf8')
+      .split('\n').find((l) => l.startsWith('TEST_MONGO_URI='));
+    return line ? line.slice('TEST_MONGO_URI='.length).trim() : null;
+  } catch { return null; }
+}
+
+/**
+ * Guard a URI and return the URI to connect to. When this checkout runs an isolated test
+ * instance (scripts/test-env.sh), a local default 27017 URI is redirected to it, exactly as
+ * the test preload does for Mongoose; every harness MongoClient and mongodump/mongorestore
+ * call must use the returned value. The original and the rewritten URI are both guarded.
+ */
+export async function resolveSafeTestUri(uri, env = process.env, options = {}) {
+  await assertSafeTestUri(uri, env, options);
+  const endpoint = isolatedEndpoint(env);
+  if (!endpoint || !existsSync(options.sharedGuardPath ?? SHARED_GUARD_PATH)) return uri;
+  const mod = await import(pathToFileURL(options.sharedGuardPath ?? SHARED_GUARD_PATH).href);
+  if (typeof mod.rewriteTestDatabaseUri !== 'function') return uri;
+  const rewritten = mod.rewriteTestDatabaseUri(uri, endpoint);
+  if (rewritten !== uri) await assertSafeTestUri(rewritten, env, options);
+  return rewritten;
+}

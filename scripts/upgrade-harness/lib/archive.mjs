@@ -19,7 +19,7 @@ import {
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { BSON, MongoClient } from 'mongodb';
-import { assertSafeTestUri } from '../guard.mjs';
+import { resolveSafeTestUri } from '../guard.mjs';
 import { DRIVER_ARCHIVE_FORMAT, MONGODUMP_ARCHIVE_MAGIC } from './constants.mjs';
 import { dbNameOf, serverUri } from './uri.mjs';
 
@@ -236,7 +236,7 @@ export function readArchiveCollections(archivePath) {
  * @param {{ env?: Record<string, string|undefined> }} [options]
  */
 export async function readDatabaseCollections(uri, { env = process.env } = {}) {
-  await assertSafeTestUri(uri, env);
+  uri = await resolveSafeTestUri(uri, env);
   const client = new MongoClient(uri);
   await client.connect();
   try {
@@ -285,7 +285,7 @@ export function writeDriverArchive(outArchive, { dbName = 'snapshot', collection
  * local test database via the MongoDB Node driver.
  */
 export async function writeCollectionsToDatabase(targetUri, collections, { env = process.env } = {}) {
-  await assertSafeTestUri(targetUri, env);
+  targetUri = await resolveSafeTestUri(targetUri, env);
   const client = new MongoClient(targetUri);
   await client.connect();
   try {
@@ -325,7 +325,7 @@ export async function writeCollectionsToDatabase(targetUri, collections, { env =
  * @param {{ backend?: 'auto'|'cli'|'driver', env?: Record<string, string|undefined> }} [options]
  */
 export async function dumpDatabase(sourceUri, outArchive, { backend = 'auto', env = process.env } = {}) {
-  await assertSafeTestUri(sourceUri, env);
+  sourceUri = await resolveSafeTestUri(sourceUri, env);
   const useCli = backend === 'cli' || (backend === 'auto' && hasMongoDump() && !outArchive.endsWith('.json'));
 
   mkdirSync(path.dirname(path.resolve(outArchive)), { recursive: true });
@@ -358,7 +358,7 @@ export async function dumpDatabase(sourceUri, outArchive, { backend = 'auto', en
  * @param {{ backend?: 'auto'|'cli'|'driver', env?: Record<string, string|undefined> }} [options]
  */
 export async function restoreDatabase(archivePath, targetUri, { backend = 'auto', env = process.env } = {}) {
-  await assertSafeTestUri(targetUri, env);
+  targetUri = await resolveSafeTestUri(targetUri, env);
   if (!existsSync(archivePath)) {
     throw new Error(`Archive not found: ${archivePath}`);
   }

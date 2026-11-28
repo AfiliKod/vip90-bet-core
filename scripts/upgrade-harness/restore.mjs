@@ -7,7 +7,7 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertSafeTestUri } from './guard.mjs';
+import { resolveSafeTestUri } from './guard.mjs';
 import { restoreDatabase } from './lib/archive.mjs';
 
 /**
@@ -20,7 +20,7 @@ import { restoreDatabase } from './lib/archive.mjs';
 export async function restoreArchive(archivePath, targetUri, options = {}) {
   if (!archivePath) throw new Error('restoreArchive requires an archive path');
   if (!targetUri) throw new Error('restoreArchive requires a target MongoDB URI');
-  await assertSafeTestUri(targetUri, options.env ?? process.env);
+  targetUri = await resolveSafeTestUri(targetUri, options.env ?? process.env);
   return restoreDatabase(archivePath, targetUri, options);
 }
 

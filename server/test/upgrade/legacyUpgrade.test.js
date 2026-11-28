@@ -41,12 +41,17 @@ import {
   sanitiseDatabase,
 } from '../../../scripts/upgrade-harness/sanitise.mjs';
 import { scanArchive, scanDatabase } from '../../../scripts/upgrade-harness/scan.mjs';
+import { rewriteTestDatabaseUri } from '../../../scripts/lib/testDbGuard.mjs';
 
+// Local default endpoint, redirected to this checkout's isolated instance when
+// scripts/test-env.sh runs one (TEST_MONGO_URI), exactly as the test preload does
+// for Mongoose: raw MongoClient handles here must reach the same server.
 const MONGO_BASE = 'mongodb://127.0.0.1:27017';
 const createdUris = new Set();
+const onTestServer = (uri) => rewriteTestDatabaseUri(uri, process.env.TEST_MONGO_URI);
 
 function makeTestUri(shortName) {
-  const uri = isolateUri(`${MONGO_BASE}/betzone_test_upg_${shortName}`);
+  const uri = onTestServer(isolateUri(`${MONGO_BASE}/betzone_test_upg_${shortName}`));
   createdUris.add(uri);
   return uri;
 }
@@ -57,7 +62,7 @@ after(async () => {
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect().catch(() => {});
   }
-  const client = new MongoClient(MONGO_BASE);
+  const client = new MongoClient(onTestServer(`${MONGO_BASE}/admin`));
   await client.connect();
   try {
     for (const uri of createdUris) {

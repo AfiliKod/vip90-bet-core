@@ -3,7 +3,7 @@
  * Upgrade harness runner.
  *
  * Workflow:
- *   1. Guard target URI (`assertSafeTestUri`).
+ *   1. Guard target URI (`resolveSafeTestUri`: guard + redirect to the isolated test instance).
  *   2. Restore snapshot archive (or build a named synthetic fixture) into a fresh
  *      local test database.
  *   3. Run migrations through the real `discoverMigrations` + `createMigrationRunner`
@@ -28,7 +28,7 @@ import {
 import Migration from '../../server/src/models/Migration.js';
 import { setDefaultTenantId } from '../../server/src/tenancy/defaultTenantId.js';
 import { runDefaultAssertions } from './assertions/defaultAssertions.mjs';
-import { assertSafeTestUri } from './guard.mjs';
+import { resolveSafeTestUri } from './guard.mjs';
 import { mongoose } from './lib/serverDeps.mjs';
 import { dbNameOf, withDbName } from './lib/uri.mjs';
 import { restoreArchive } from './restore.mjs';
@@ -198,7 +198,7 @@ export async function runUpgrade({
   targetVersion = undefined,
 } = {}) {
   const startMs = Date.now();
-  await assertSafeTestUri(targetUri, process.env);
+  targetUri = await resolveSafeTestUri(targetUri, process.env);
 
   if (!skipRestore && !archive && !fixture) {
     throw new Error('runUpgrade requires either `archive`, `fixture`, or `skipRestore: true`');
@@ -237,8 +237,8 @@ export async function runUpgrade({
     await mongoose.connect(targetUri);
   }
 
-  const effectiveUri = withDbName(targetUri, mongoose.connection.name);
-  await assertSafeTestUri(effectiveUri, process.env);
+  let effectiveUri = withDbName(targetUri, mongoose.connection.name);
+  effectiveUri = await resolveSafeTestUri(effectiveUri, process.env);
 
   const report = {
     ok: false,
