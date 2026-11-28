@@ -7,6 +7,7 @@ import Transaction from '../models/Transaction.js';
 import { createError } from '../middleware/error.js';
 import { createTransaction, adjustBalance } from '../services/ledger.js';
 import { withTransactionRetry } from '../utils/transactionRetry.js';
+import { resolveClaimAmount } from '../services/promotionBonus.js';
 
 export async function list(req, res, next) {
   try {
@@ -56,27 +57,33 @@ export async function claim(req, res, next) {
         const existingTx = await Transaction.findOne({ idempotencyKey }).session(session);
         if (existingTx) throw createError(409, 'ALREADY_CLAIMED', 'Bu promosyon zaten claim edilmiş');
 
+        // Deposit-match promotions (welcome) pay a share of the first deposit,
+        // capped at claimed.amount, and refuse the claim without a deposit
+        // (DEPOSIT_REQUIRED). Other types credit their fixed amount.
+        const { amount: bonusAmount, depositId } = await resolveClaimAmount(claimed, req.user.id, { session });
+
         // Model B (Kilitli Bakiye): bonus anında gerçek balance'a eklenir, hemen
         // oynanabilir olur. wageringRequired tamamlanana dek lockedAmount kadarı
         // çekilemez (bkz. wagering.js getLockedAmount/getSpendableBreakdown).
-        const adjusted = await adjustBalance(req.user.id, claimed.amount, { session });
+        const adjusted = await adjustBalance(req.user.id, bonusAmount, { session });
         if (!adjusted) throw createError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı');
 
         await createTransaction({
           userId: adjusted.doc._id,
           type: 'bonus',
-          amount: claimed.amount,
+          amount: bonusAmount,
           balanceBefore: adjusted.balanceBefore,
           balanceAfter: adjusted.balanceAfter,
           referenceId: claimed._id,
           note: `Promosyon: ${claimed.title}`,
           idempotencyKey,
           source: 'player',
+          ...(depositId ? { metadata: { depositTransactionId: depositId } } : {}),
         }, { session });
 
         // Wagering requirement oluştur
         const wageringMultiplier = claimed.wageringMultiplier || 35;
-        const wageringRequired = parseFloat((claimed.amount * wageringMultiplier).toFixed(2));
+        const wageringRequired = parseFloat((bonusAmount * wageringMultiplier).toFixed(2));
         const deadline = claimed.deadlineDays
           ? new Date(Date.now() + claimed.deadlineDays * 24 * 60 * 60 * 1000)
           : null;
@@ -86,7 +93,7 @@ export async function claim(req, res, next) {
           promotionId: claimed._id,
           source: 'promotion',
           description: claimed.title,
-          bonusAmount: claimed.amount,
+          bonusAmount,
           wageringRequired,
           wageringProgress: 0,
           multiplier: wageringMultiplier,
@@ -109,12 +116,12 @@ export async function claim(req, res, next) {
           throw createError(409, 'ALREADY_CLAIMED', 'Bu promosyonu daha önce kullandınız');
         }
 
-        return { userId: adjusted.doc._id, wageringRequired, wageringMultiplier, deadline };
+        return { userId: adjusted.doc._id, bonusAmount, wageringRequired, wageringMultiplier, deadline };
       });
     } finally {
       await session.endSession();
     }
-    const { wageringRequired, wageringMultiplier, deadline } = result;
+    const { bonusAmount, wageringRequired, wageringMultiplier, deadline } = result;
 
     // After commit: bonusBalance is only a mirror of the locked amount (real
     // source: getLockedAmount, which runs its own expiry writes, so it stays
@@ -132,6 +139,7 @@ export async function claim(req, res, next) {
       message: 'Bonus bakiyenize eklendi, hemen oynanabilir',
       balance: updatedUser.balance,
       bonusBalance: updatedUser.bonusBalance,
+      bonusAmount,
       wageringRequired,
       wageringMultiplier,
       deadline,

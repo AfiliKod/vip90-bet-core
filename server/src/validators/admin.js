@@ -267,6 +267,7 @@ export const upsertPromotionSchema = z.object({
   title: z.string().min(1).max(120),
   description: z.string().max(1000).optional(),
   amount: z.number().min(0),
+  matchPercent: z.number().min(0).max(1000).optional().nullable(),
   minOdds: z.number().min(1).optional(),
   wageringMultiplier: z.number().min(0).optional(),
   deadlineDays: z.number().int().min(0).optional(),

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { useToastStore } from '../store/toastStore';
 import { useAuthStore } from '../store/authStore';
 import { useTranslation } from '../i18n';
 import { formatMoney } from '../utils/money.js';
+import { renderPromoText, isDepositMatch, matchPercentOf } from '../utils/promoText.js';
 import { SURFACE_CARD_BG, SURFACE_BORDER } from '../styles/surface';
 
 export default function Promotions() {
@@ -14,6 +15,7 @@ export default function Promotions() {
   const [acceptedTC, setAcceptedTC] = useState(false);
   const [referralEnabled, setReferralEnabled] = useState(true);
   const [referralRate, setReferralRate] = useState(10);
+  const navigate = useNavigate();
   const addToast = useToastStore(s => s.add);
   const user = useAuthStore(s => s.user);
   const updateBonusBalance = useAuthStore(s => s.updateBonusBalance);
@@ -41,6 +43,15 @@ export default function Promotions() {
       setActivePromo(null);
       setAcceptedTC(false);
     } catch (e) {
+      // Welcome bonus before the first deposit: say so in the UI language and
+      // take the player to the deposit screen.
+      if (e.response?.data?.error?.code === 'DEPOSIT_REQUIRED') {
+        addToast(t('promotions.depositRequired'), 'error');
+        setActivePromo(null);
+        setAcceptedTC(false);
+        navigate('/profile?mode=deposit&method=bank');
+        return;
+      }
       addToast(e.response?.data?.error?.message || t('promotions.claimFailed'), 'error');
     }
   }
@@ -68,9 +79,9 @@ export default function Promotions() {
               <div key={p._id} className="rounded-xl p-5 flex items-center justify-between gap-4" style={{ background: SURFACE_CARD_BG, border: `1px solid ${SURFACE_BORDER}` }}>
                 <div className="flex-1 min-w-0">
                   <h3 className="font-bold text-text-1 mb-1">{p.title}</h3>
-                  <p className="text-text-3 text-sm mb-3">{p.description}</p>
+                  <p className="text-text-3 text-sm mb-3">{renderPromoText(p.description, p)}</p>
                   <div className="flex flex-wrap gap-2 text-xs text-text-3">
-                    <span className="bg-bg-base px-2 py-1 rounded">💰 {formatMoney(p.amount)}</span>
+                    <span className="bg-bg-base px-2 py-1 rounded">💰 {promoAmountLabel(p, t)}</span>
                     <span className="bg-bg-base px-2 py-1 rounded">📊 {t('promotions.minOdds')}: {p.minOdds}</span>
                     <span className="bg-bg-base px-2 py-1 rounded">🔄 {p.wageringMultiplier ?? p.wagering}x {t('promotions.wagering')}</span>
                     {p.deadlineDays && <span className="bg-bg-base px-2 py-1 rounded">⏰ {p.deadlineDays}{t('promotions.daysShort')}</span>}
@@ -105,7 +116,7 @@ export default function Promotions() {
             </div>
 
             <div className="space-y-3 mb-5">
-              <DetailRow label={t('promotions.bonusAmount')} value={formatMoney(activePromo.amount)} />
+              <DetailRow label={t('promotions.bonusAmount')} value={promoAmountLabel(activePromo, t)} />
               <DetailRow label={t('promotions.wageringRequirement')} value={`${activePromo.wageringMultiplier ?? activePromo.wagering}x`} />
               <DetailRow label={t('promotions.minOdds')} value={activePromo.minOdds} />
               {activePromo.deadlineDays && <DetailRow label={t('promotions.duration')} value={`${activePromo.deadlineDays} ${t('promotions.daysWord')}`} />}
@@ -113,6 +124,7 @@ export default function Promotions() {
             </div>
 
             <div className="text-xs space-y-1.5 mb-4 p-3 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)', color: '#8899bb' }}>
+              {isDepositMatch(activePromo) && <p>• {t('promotions.depositRequiredNote')}</p>}
               <p>• {t('promotions.ruleWithdrawCancel')}</p>
               <p>• {t('promotions.ruleMaxBet', { slot: formatMoney(50), sports: formatMoney(100) })}</p>
               <p>• {t('promotions.ruleHedgeCancel')}</p>
@@ -157,6 +169,13 @@ export default function Promotions() {
       )}
     </>
   );
+}
+
+// A deposit match shows its share and cap ("%100 · up to ₺1,000.00"); other
+// promotions show their fixed amount.
+function promoAmountLabel(promo, t) {
+  if (!isDepositMatch(promo)) return formatMoney(promo.amount);
+  return t('promotions.matchAmount', { percent: matchPercentOf(promo), amount: formatMoney(promo.amount) });
 }
 
 function DetailRow({ label, value, small }) {

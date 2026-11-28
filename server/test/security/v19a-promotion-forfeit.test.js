@@ -31,7 +31,8 @@ async function mkUser(balance) {
 }
 
 async function mkPromo(amount = 100) {
-  return Promotion.create({ type: 'welcome', title: 'V19a promo', amount, wageringMultiplier: 10, deadlineDays: 30 });
+  // 'trial' credits a fixed amount; 'welcome' needs a deposit (promotionWelcomeDeposit.test.js).
+  return Promotion.create({ type: 'trial', title: 'V19a promo', amount, wageringMultiplier: 10, deadlineDays: 30 });
 }
 
 async function callClaim(user, promo) {
