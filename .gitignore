@@ -70,3 +70,6 @@ tests/playwright-report/
 tests/test-results/
 server/test-results/
 test-results/
+
+# Per-worktree MongoDB test replica set
+.test-mongo/
