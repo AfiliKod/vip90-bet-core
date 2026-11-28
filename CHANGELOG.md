@@ -30,6 +30,9 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 - `sendEmail` ve `sendTestEmail` isteğe bağlı `replyTo` alır: SMTP'de düz adres, Mailtrap API'sinde `{ email }` nesnesi olarak gönderilir; verilmezse mesajda `replyTo` alanı hiç bulunmaz. İletişim formu gibi "gönderen şu adres" akışları artık göndericinin adresini yanıt adresi olarak geçirebilir (`server/src/services/email.js`). (T1.5 / UF-4)
 - `GET /api/vip/levels` herkese açık (oyuncu token'ı gerekmez): isteğin operatörünün etkin VIP seviyelerini sırayla (`level`, `name`, `xpRequired`, `cashbackPercent`, `rewardAmount`, `rewardType`, `benefits`, `color`) ve casino XP oranını (`xpPerUnit`) döner; yanıt 60 saniye genel önbelleğe alınabilir. Seviyeler operatöre ait olduğundan yanıt yalnız isteğin host'una çözülen operatörün seviyelerini içerir (`server/src/routes/vip.js`; zincir sitesinin VIP sayfası için). (T1.5 / UF-5)
 
+**Değişti**
+- Sorumlu oyun günlük/haftalık/aylık sayaçları olayın gerçekleştiği ana göre yazılır (`applyStatsDelta(…, { at })`, `server/src/services/responsibleGaming.js`): geç gelen bir olay (yeniden denenen bir kayıp/yatırım, önceki güne ait serbest bırakılan rezervasyon) artık içinde bulunmadığı haftaya/aya yazılmaz ve bugünün periyodunu yeni başlamış gibi damgalamaz; süresi geçmiş periyot aynı kurala göre ilk yazılışta sıfırlanır. Tutarlar 6 ondalığa yuvarlanır. `getWeekStart`/`getMonthStart` testler için dışa açıldı. Yatırım/bahis akışları bugünün zamanıyla çağırdığı için davranışları değişmez. (T1.5 / UF-2)
+
 ## [1.5.3] — 2026-11-28
 
 ### Hoş geldin bonusu ilk para yatırmaya bağlı
