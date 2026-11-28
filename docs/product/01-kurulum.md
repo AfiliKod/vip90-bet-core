@@ -124,6 +124,38 @@ npm test
 
 This runs the unit tests under `server/test/*.test.js`, `client/src/i18n/*.test.js`, `client/src/pages/admin/*.test.js`, `client/src/pages/admin/dashboard/*.test.js`, `client/src/utils/*.test.js`, `shared/*.test.js` and `client/scripts/__tests__/*.test.mjs`. Most server tests connect to a MongoDB at `localhost:27017` and create their own test databases (`betzone_test_*`, plus `vip90-risk-test` for the risk tests), so a local MongoDB (replica set) must be running. Tests that call real external services are kept out of this run: `npm run test:network` runs them separately (today only the Slikair sandbox, which needs sandbox credentials and quota). All others should pass — if they don't, one of the setup steps is incomplete/wrong; do not go to production without passing tests. (Playwright end-to-end tests are also available with `npm run test:e2e`, Chromium must be installed first with `npm run test:e2e:install`.)
 
+#### Isolated MongoDB for parallel worktrees
+
+With `mongod` and `mongosh` installed, run from the checkout root:
+
+```sh
+sh scripts/test-env.sh up
+. ./.test-mongo/env
+npm test
+sh scripts/test-env.sh status
+sh scripts/test-env.sh uri
+sh scripts/test-env.sh down --purge
+unset TEST_MONGO_URI
+```
+
+Each checkout gets a stable port in `27100–27199`, a single-node replica set
+`rs-test-<port>`, and data/logs under ignored `.test-mongo/`. Set `TEST_MONGO_PORT`
+on the first `up` to resolve a port collision; subsequent commands remember it.
+`up` is idempotent; `down` preserves data, while `down --purge` removes it.
+The preload also discovers `.test-mongo/env` automatically without sourcing it.
+It redirects the existing local `27017` test URIs, keeps their database names and
+checkout suffixes, and cleans suffixed databases on exit. Child Node probes inherit
+the preload. For the original local `27017` / `rs0` setup, run `down`, unset
+`TEST_MONGO_URI`, and run `npm test` as before. CI needs no changes.
+
+Before connecting, the preload rejects production mode, non-loopback hosts,
+unapproved ports/replica sets, non-test database names, and URIs matching
+`MONGODB_URI` or `MONGO_URI` in `server/.env`. Only an explicit
+`CI` + `TEST_MONGO_CI_HOST` permits that exact CI service hostname (port rules
+still apply). Restore tools can import `assertTestDatabaseUri` and
+`readTestDatabaseEnvironment` from `scripts/lib/testDbGuard.mjs` and call
+`assertTestDatabaseUri(uri, readTestDatabaseEnvironment())` before restoring.
+
 ## Running in development mode
 
 If you want to run with live reload instead of a production build:

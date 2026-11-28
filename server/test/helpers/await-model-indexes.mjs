@@ -16,9 +16,35 @@
  * 3. Suffixed databases are dropped when the test process is about to exit, so many
  *    checkouts do not pile up databases (MongoDB keeps one file per collection and
  *    index; a local mongod crashed at its open-file limit on 2026-11-12).
+ *
+ * 4. Guard every connection and redirect local default URIs to TEST_MONGO_URI
+ *    (or .test-mongo/env). Index waiting and checkout suffixes remain in effect.
  */
 import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
+import { readFileSync } from 'node:fs';
+import { parse } from 'dotenv';
+import {
+  assertTestDatabaseUri, readTestDatabaseEnvironment,
+  rewriteTestDatabaseUri, testDatabaseUriWithOptions,
+} from '../../../scripts/lib/testDbGuard.mjs';
+export { assertTestDatabaseUri, rewriteTestDatabaseUri } from '../../../scripts/lib/testDbGuard.mjs';
+
+// Child test probes may change cwd and do not inherit the test runner's --import.
+// Propagate the selected endpoint, suffix and preload through their environment.
+if (!process.env.TEST_MONGO_URI) {
+  try {
+    const local = parse(readFileSync('.test-mongo/env'));
+    if (local.TEST_MONGO_URI) process.env.TEST_MONGO_URI = local.TEST_MONGO_URI;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+const preloadOption = `--import=${import.meta.url}`;
+if (!(process.env.NODE_OPTIONS || '').includes(preloadOption)) {
+  process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS || ''} ${preloadOption}`.trim();
+}
+process.env.TEST_DB_SUFFIX ??= dbSuffix();
 
 function dbSuffix() {
   if (process.env.TEST_DB_SUFFIX !== undefined) return process.env.TEST_DB_SUFFIX;
@@ -37,29 +63,44 @@ export function isolateUri(uri, suffix = dbSuffix()) {
 }
 
 const originalConnect = mongoose.connect.bind(mongoose);
+const originalOpenUri = mongoose.Connection.prototype.openUri;
+// Track the full URI so cleanup never reconnects to a different worktree's mongod.
 const isolatedDatabases = new Set();
 let cleaned = false;
+
+// Every Mongoose connection passes here, including createConnection/openUri and
+// separate Mongoose instances. No tests currently import MongoClient directly.
+mongoose.Connection.prototype.openUri = function guardedOpenUri(uri, options = {}) {
+  const env = readTestDatabaseEnvironment();
+  assertTestDatabaseUri(uri, env); // Overrides/rewrite/suffix must not hide a deployment URI.
+  const effective = testDatabaseUriWithOptions(uri, options);
+  assertTestDatabaseUri(effective, env);
+  const rewritten = rewriteTestDatabaseUri(effective, process.env.TEST_MONGO_URI);
+  const isolated = isolateUri(rewritten);
+  assertTestDatabaseUri(isolated, env);
+  const forwarded = { ...options };
+  delete forwarded.dbName;
+  delete forwarded.replicaSet;
+  if (isolated !== rewritten) isolatedDatabases.add(isolated);
+  return originalOpenUri.call(this, isolated, forwarded);
+};
 
 process.once('beforeExit', async () => {
   if (cleaned || isolatedDatabases.size === 0) return;
   cleaned = true;
-  try {
-    const conn = mongoose.connection.readyState === 1
-      ? mongoose.connection
-      : await mongoose.createConnection('mongodb://127.0.0.1:27017/admin', { serverSelectionTimeoutMS: 2000 }).asPromise();
-    for (const name of isolatedDatabases) await conn.useDb(name, { useCache: false }).dropDatabase().catch(() => {});
-    if (conn !== mongoose.connection) await conn.close().catch(() => {});
-    else await mongoose.disconnect().catch(() => {});
-  } catch { /* best effort: never fail a test run on cleanup */ }
+  for (const uri of isolatedDatabases) {
+    let conn;
+    try {
+      conn = await mongoose.createConnection(uri, { serverSelectionTimeoutMS: 2000 }).asPromise();
+      await conn.dropDatabase();
+    } catch { /* best effort: never fail a test run on cleanup */ }
+    finally { await conn?.close().catch(() => {}); }
+  }
+  await mongoose.disconnect().catch(() => {});
 });
 
 mongoose.connect = async function connectAndAwaitIndexes(uri, ...rest) {
-  const isolated = isolateUri(uri);
-  if (isolated !== uri) {
-    const name = isolated.match(/^mongodb(?:\+srv)?:\/\/[^/]+\/([^?]*)/)?.[1];
-    if (name) isolatedDatabases.add(name);
-  }
-  const result = await originalConnect(isolated, ...rest);
+  const result = await originalConnect(uri, ...rest);
   await Promise.all(Object.values(mongoose.models).map((model) => model.init().catch(() => {})));
   return result;
 };
