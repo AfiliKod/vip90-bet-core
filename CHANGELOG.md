@@ -25,6 +25,7 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 **Düzeltildi**
 - Bir bildirime (toast) API hata nesnesi (`{ code, message }` — admin ekranlarının `e.response?.data?.error` ile geçtiği nesne) verildiğinde uygulama "Objects are not valid as a React child" hatasıyla düşüyordu. Bildirim deposu ve `ToastSystem` artık mesajı normalize eder: metin korunur, nesne ise önce `message`, yoksa `code` gösterilir (`client/src/utils/toastMessage.js`). (T1.5 / UF-7)
+- Erişim token'ının süresi dolmuşken sayfa yenilendiğinde oturum düşüyor ve oyuncu "oturum sona erdi" uyarısıyla girişe gönderiliyordu: sayfa yüklenişi (`authStore.init`), sohbet soketi ve normal istekler aynı anda ayrı ayrı yenileniyordu; sunucu her yenilemede aile döndürdüğü için ikincisi `TOKEN_REVOKED` alıp oturumu düşürüyordu. Artık üçü de tek uçuşta yenilemeyi paylaşır ve bekleyen bir yenileme varsa istekler bitmesini bekleyip taze token'la gider (`client/src/store/authStore.js`, `client/src/services/chatSocket.js`, `client/src/services/api.js`). (T1.5 / UF-1)
 
 **Eklendi**
 - `sendEmail` ve `sendTestEmail` isteğe bağlı `replyTo` alır: SMTP'de düz adres, Mailtrap API'sinde `{ email }` nesnesi olarak gönderilir; verilmezse mesajda `replyTo` alanı hiç bulunmaz. İletişim formu gibi "gönderen şu adres" akışları artık göndericinin adresini yanıt adresi olarak geçirebilir (`server/src/services/email.js`). (T1.5 / UF-4)

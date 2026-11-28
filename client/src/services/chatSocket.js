@@ -1,5 +1,6 @@
 import { io } from 'socket.io-client';
 import api from './api';
+import { coordinatedRefresh } from './refreshCoordinator';
 
 /**
  * `/chat` namespace'ine JWT-token auth ile bağlanır. Root `socket.js`
@@ -20,7 +21,7 @@ export function connectChatSocket(token, { onAuthFailed } = {}) {
     if (err.message === 'auth' && !refreshAttempted) {
       refreshAttempted = true;
       try {
-        const { data } = await api.post('/auth/refresh');
+        const { data } = await coordinatedRefresh(() => api.post('/auth/refresh'));
         localStorage.setItem('accessToken', data.accessToken);
         sock.auth.token = data.accessToken;
         sock.connect();

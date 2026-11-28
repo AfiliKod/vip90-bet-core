@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import api from '../services/api';
+import { coordinatedRefresh } from '../services/refreshCoordinator';
 import { socket } from '../services/socket';
 
 function connectUserSocket(userId, role) {
@@ -21,7 +22,9 @@ export const useAuthStore = create((set) => ({
   isLoading: true,
   init: async () => {
     try {
-      const { data } = await api.post('/auth/refresh');
+      // Sayfanın kendi 401'leriyle aynı refresh'i paylaşır: sunucu her refresh'te
+      // ailesini döndürür, eşzamanlı ikinci refresh TOKEN_REVOKED alıp oturumu düşürürdü.
+      const { data } = await coordinatedRefresh(() => api.post('/auth/refresh'));
       localStorage.setItem('accessToken', data.accessToken);
       set({ user: data.user, token: data.accessToken, isLoading: false });
       connectUserSocket(data.user._id || data.user.id, data.user.role);

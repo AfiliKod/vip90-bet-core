@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { useToastStore } from '../store/toastStore';
-import { coordinatedRefresh } from './refreshCoordinator';
+import { coordinatedRefresh, refreshInFlight } from './refreshCoordinator';
 import { createI18nCore, dictionaries, DEFAULT_LOCALE } from '../i18n';
 
 // React dışı (axios interceptor) bağlamda çeviri — useTranslation() burada
@@ -25,7 +25,12 @@ const api = axios.create({
 // şifre sıfırlama isteğini 403 ALREADY_AUTHENTICATED'e düşürür.
 const GUEST_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password'];
 
-api.interceptors.request.use(cfg => {
+api.interceptors.request.use(async cfg => {
+  // Bir refresh sürüyorsa (örn. sayfa yüklenirken authStore.init) bitmesini bekle: eski
+  // token'la giden istek 401 alıp ikinci bir refresh başlatırdı. Refresh isteğinin
+  // kendisi beklemez (döngü olurdu).
+  const pending = refreshInFlight();
+  if (pending && !cfg.url?.includes('/auth/refresh')) await pending.catch(() => {});
   const token = localStorage.getItem('accessToken');
   const isGuestEndpoint = GUEST_ENDPOINTS.some(path => cfg.url?.startsWith(path));
   if (token && !isGuestEndpoint) cfg.headers.Authorization = `Bearer ${token}`;
