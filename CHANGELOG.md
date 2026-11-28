@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [1.5.3] — 2026-11-28
+
 ### Hoş geldin bonusu ilk para yatırmaya bağlı
 
 **Düzeltildi**
