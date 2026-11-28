@@ -31,7 +31,7 @@ import { mkdirSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BSON, MongoClient } from 'mongodb';
-import { assertSafeTestUri } from './guard.mjs';
+import { resolveSafeTestUri } from './guard.mjs';
 import {
   dumpDatabase,
   hasMongoDump,
@@ -629,7 +629,7 @@ export async function sanitiseDatabase(
 ) {
   if (!sourceUri) throw new Error('sanitiseDatabase requires a sourceUri');
   if (!outArchive) throw new Error('sanitiseDatabase requires an outArchive path');
-  await assertSafeTestUri(sourceUri, env);
+  sourceUri = await resolveSafeTestUri(sourceUri, env);
 
   const resolvedOut = path.resolve(outArchive);
   const stagingPath = `${resolvedOut}.staging-${process.pid}-${Date.now()}`;
@@ -642,8 +642,8 @@ export async function sanitiseDatabase(
   try {
     if (useCli) {
       const stageDbName = `${dbNameOf(sourceUri).slice(0, 36)}_san_test_${process.pid}_${Date.now().toString(36)}`;
-      const stageUri = withDbName(sourceUri, stageDbName);
-      await assertSafeTestUri(stageUri, env);
+      let stageUri = withDbName(sourceUri, stageDbName);
+      stageUri = await resolveSafeTestUri(stageUri, env);
       try {
         await writeCollectionsToDatabase(stageUri, sanitised, { env });
         await dumpDatabase(stageUri, stagingPath, { backend: 'cli', env });
