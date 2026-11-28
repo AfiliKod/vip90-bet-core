@@ -20,7 +20,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BSON } from 'mongodb';
-import { assertSafeTestUri } from './guard.mjs';
+import { resolveSafeTestUri } from './guard.mjs';
 import { readArchiveCollections, readDatabaseCollections } from './lib/archive.mjs';
 import { FIXED_TEST_PASSWORD_HASH } from './lib/constants.mjs';
 
@@ -319,7 +319,7 @@ export async function scanArchive(archivePath) {
  * Scan a local test database URI.
  */
 export async function scanDatabase(uri, { env = process.env } = {}) {
-  await assertSafeTestUri(uri, env);
+  uri = await resolveSafeTestUri(uri, env);
   const snapshot = await readDatabaseCollections(uri, { env });
   return {
     target: uri,
