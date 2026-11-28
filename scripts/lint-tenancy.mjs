@@ -50,7 +50,7 @@ export function checkControllerQueries(filePath, content) {
   return errors;
 }
 
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage']);
+const SKIP_DIRS = new Set(['node_modules', '.git', '.test-mongo', 'dist', 'coverage']);
 
 export function runLint(rootDir = process.cwd()) {
   const allErrors = [];

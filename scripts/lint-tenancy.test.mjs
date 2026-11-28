@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkRunAsPlatformUsage, checkControllerQueries } from './lint-tenancy.mjs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { checkRunAsPlatformUsage, checkControllerQueries, runLint } from './lint-tenancy.mjs';
 
 test('checkRunAsPlatformUsage permits allow-listed files', () => {
   const code = "import { runAsPlatform } from './context.js'; runAsPlatform('test-reason', fn);";
@@ -31,4 +34,19 @@ test('controller id lookups must use tenantFilter, except catalog models', async
   assert.equal(checkControllerQueries('server/src/controllers/x.js', 'await User.findOne(tenantFilter(req, { _id: req.params.id }))').length, 0);
   assert.equal(checkControllerQueries('server/src/controllers/x.js', 'await Event.findById(req.params.id)').length, 0);
   assert.equal(checkControllerQueries('server/src/services/x.js', 'await User.findById(req.params.id)').length, 0);
+});
+
+
+test('runLint skips live MongoDB runtime files and still checks source files', () => {
+  const root = mkdtempSync(join(tmpdir(), 'tenancy-lint-'));
+  try {
+    mkdirSync(join(root, '.test-mongo', 'data'), { recursive: true });
+    // A removed WiredTiger file must never be statted during the source walk.
+    symlinkSync('removed-index.wt', join(root, '.test-mongo', 'data', 'index.wt'));
+    assert.deepEqual(runLint(root), []);
+    const controllers = join(root, 'server', 'src', 'controllers');
+    mkdirSync(controllers, { recursive: true });
+    writeFileSync(join(controllers, 'example.js'), 'await User.findById(req.params.id);');
+    assert.equal(runLint(root).length, 1);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
