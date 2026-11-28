@@ -28,6 +28,7 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 **Eklendi**
 - `sendEmail` ve `sendTestEmail` isteğe bağlı `replyTo` alır: SMTP'de düz adres, Mailtrap API'sinde `{ email }` nesnesi olarak gönderilir; verilmezse mesajda `replyTo` alanı hiç bulunmaz. İletişim formu gibi "gönderen şu adres" akışları artık göndericinin adresini yanıt adresi olarak geçirebilir (`server/src/services/email.js`). (T1.5 / UF-4)
+- `GET /api/vip/levels` herkese açık (oyuncu token'ı gerekmez): isteğin operatörünün etkin VIP seviyelerini sırayla (`level`, `name`, `xpRequired`, `cashbackPercent`, `rewardAmount`, `rewardType`, `benefits`, `color`) ve casino XP oranını (`xpPerUnit`) döner; yanıt 60 saniye genel önbelleğe alınabilir. Seviyeler operatöre ait olduğundan yanıt yalnız isteğin host'una çözülen operatörün seviyelerini içerir (`server/src/routes/vip.js`; zincir sitesinin VIP sayfası için). (T1.5 / UF-5)
 
 ## [1.5.3] — 2026-11-28
 
