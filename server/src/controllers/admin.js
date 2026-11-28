@@ -18,7 +18,8 @@ import Promotion from '../models/Promotion.js';
 import VipLevel from '../models/VipLevel.js';
 import RiskProfile from '../models/RiskProfile.js';
 import { createError } from '../middleware/error.js';
-import { resolveUniquePhone, isDuplicatePhoneError, phoneExistsError } from '../services/userPhone.js';
+import { resolveUniquePhone } from '../services/userPhone.js';
+import { registrationIdentityError } from '../services/userIdentityError.js';
 import { getAdminCounts, broadcastAdminCounts } from '../services/adminCounts.js';
 import { errorLogger } from '../services/errorLogger.js';
 import Setting from '../models/Setting.js';
@@ -227,7 +228,7 @@ export async function createUser(req, res, next) {
 
     const fresh = await User.findById(user._id);
     res.status(201).json({ user: (fresh || user).toSafeObject() });
-  } catch(e) { next(isDuplicatePhoneError(e) ? phoneExistsError() : e); }
+  } catch(e) { next(registrationIdentityError(e)); }
 }
 
 export async function deleteUser(req, res, next) {

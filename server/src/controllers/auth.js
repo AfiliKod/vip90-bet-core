@@ -6,7 +6,8 @@ import CasinoSession from '../models/CasinoSession.js';
 import CasinoRound from '../models/CasinoRound.js';
 import { createError } from '../middleware/error.js';
 import { hasAgeConsent, isAdultDateOfBirth } from '../middleware/ageGate.js';
-import { resolveUniquePhone, isDuplicatePhoneError, phoneExistsError } from '../services/userPhone.js';
+import { resolveUniquePhone } from '../services/userPhone.js';
+import { registrationIdentityError } from '../services/userIdentityError.js';
 import { invalidateTokenVersionCache } from '../middleware/auth.js';
 import { renderBuiltinTemplate } from '../services/email.js';
 import { sendActionMail } from '../services/systemMail.js';
@@ -166,7 +167,7 @@ export async function register(req, res, next) {
       response.devVerifyUrl = verifyUrl;
     }
     res.status(201).json(response);
-  } catch (e) { next(isDuplicatePhoneError(e) ? phoneExistsError() : e); }
+  } catch (e) { next(registrationIdentityError(e)); }
 }
 
 export async function login(req, res, next) {

@@ -1,6 +1,8 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
@@ -25,6 +27,7 @@ import {
   UnsafeDatabaseError,
 } from '../../../scripts/upgrade-harness/guard.mjs';
 import { dumpDatabase } from '../../../scripts/upgrade-harness/lib/archive.mjs';
+import { REPO_ROOT } from '../../../scripts/upgrade-harness/lib/serverDeps.mjs';
 import {
   FIXED_TEST_PASSWORD,
   FIXED_TEST_PASSWORD_HASH,
@@ -172,7 +175,7 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
     await dumpDatabase(l1StagingUri, l1ArchivePath);
   });
 
-  test('U1: L1 -> current in single mode applies 0001-0008, defers 0009, avoids E11000, and authenticates legacy admin + player', async () => {
+  test('U1: L1 -> current in single mode applies 0001-0008, defers 0009/0010, avoids E11000, and authenticates legacy admin + player', async () => {
     // Verify pre-upgrade archive restores a genuine pre-tenancy shape first.
     await restoreArchive(l1ArchivePath, u1Uri);
     const checkClient = new MongoClient(u1Uri);
@@ -217,8 +220,8 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
     );
     assert.deepEqual(
       report.single.deferred.map((m) => m.name),
-      ['platform-001-bootstrap'],
-      '0009 defers in single mode',
+      ['platform-001-bootstrap', 'tenancy-006-user-unique-per-tenant'],
+      '0009 and 0010 defer in single mode',
     );
     stateAfterU1 = report.state;
 
@@ -352,7 +355,7 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
     assert.equal(secondReport.single.skipped, 7, 'all 7 applied migrations skipped');
     assert.deepEqual(
       secondReport.single.deferred.map((m) => m.name),
-      ['platform-001-bootstrap'],
+      ['platform-001-bootstrap', 'tenancy-006-user-unique-per-tenant'],
     );
     assert.deepEqual(
       secondReport.state.counts,
@@ -421,7 +424,7 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
     );
   });
 
-  test('U3: switching to multi mode applies 0009 and verifies tenant compound indexes and current global User uniques', async () => {
+  test('U3: switching to multi mode applies 0009/0010 and verifies tenant compound indexes', async () => {
     const multiReport = await runUpgrade({
       targetUri: u1Uri,
       mode: 'multi',
@@ -433,8 +436,8 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
     assert.equal(multiReport.ok, true);
     assert.deepEqual(
       multiReport.multi.applied.map((m) => m.name),
-      ['platform-001-bootstrap'],
-      'deferred 0009 applies on switch to multi mode',
+      ['platform-001-bootstrap', 'tenancy-006-user-unique-per-tenant'],
+      'deferred 0009 and 0010 apply on switch to multi mode',
     );
     assert.equal(multiReport.multi.skipped, 7);
     assert.equal(multiReport.multi.deferred.length, 0);
@@ -461,38 +464,54 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
     const settingIndexNames = new Set((multiReport.state.indexes.settings ?? []).map((i) => i.name));
     assert.equal(settingIndexNames.has('tenant_setting_scope_brand_key_uniq'), true);
 
-    // Current behaviour today (pre-T2.1 / owner decision D3): legacy global User
-    // unique indexes (`username_1`, `email_1`) remain present alongside the compound
-    // tenant unique indexes after switching to multi mode.
-    assert.equal(userIndexNames.has('username_1'), true, 'legacy username_1 still present today');
-    assert.equal(userIndexNames.has('email_1'), true, 'legacy email_1 still present today');
-
-    const secondTenantId = new mongoose.Types.ObjectId();
-    await assert.rejects(
-      () =>
-        mongoose.connection.db.collection('users').insertOne({
-          tenantId: secondTenantId,
-          username: LEGACY_FIXTURE_CREDENTIALS.player1Username,
-          email: 'distinct.other.tenant@example.com',
-          password: FIXED_TEST_PASSWORD_HASH,
-          role: 'user',
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        }),
-      /E11000/,
-      'cross-tenant duplicate username currently rejects on legacy username_1 until T2.1',
-    );
+    // D3: the replacements are active before legacy global uniques disappear.
+    for (const field of ['username', 'email', 'walletAddress', 'phone', 'googleId', 'telegramId']) {
+      assert.equal(userIndexNames.has(`${field}_1`), false, `${field} global unique removed`);
+      assert.equal(userIndexNames.has(`tenant_${field}_uniq`), true);
+    }
 
     await mongoose.disconnect();
   });
 
-  test(
-    'U3 (D3 / T2.1): global User unique indexes are dropped in multi mode so two tenants can share usernames and emails',
-    { todo: 'Owner decision D3 removes legacy global User unique indexes in task T2.1' },
-    async () => {
-      // To be enabled in task T2.1 once the global User unique drop migration lands.
-    },
-  );
+  test('U3 (D3 / T2.1): upgraded multi install shares username/email across tenants and rejects same-tenant duplicates', async () => {
+    // Model indexes are fixed at definition time. This process loaded User in
+    // single mode for U1; reconnecting it would rebuild the single-mode uniques.
+    // Restart in multi mode, just as an upgraded installation must do, and check
+    // that autoIndex does not bring them back even when 0010 is already recorded.
+    await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', `
+      import assert from 'node:assert/strict';
+      import { mongoose } from './scripts/upgrade-harness/lib/serverDeps.mjs';
+      import User from './server/src/models/User.js';
+      import { runWithTenant } from './server/src/tenancy/context.js';
+      import { runUpgrade } from './scripts/upgrade-harness/run.mjs';
+      import { LEGACY_FIXTURE_CREDENTIALS } from './scripts/upgrade-harness/fixtures/legacyBet2026_10.mjs';
+      import { FIXED_TEST_PASSWORD } from './scripts/upgrade-harness/lib/constants.mjs';
+
+      try {
+        const report = await runUpgrade({ targetUri: process.argv[1], mode: 'multi', skipRestore: true, keepConnection: true });
+        assert.equal(report.error, null);
+        assert.equal(report.ok, true, JSON.stringify(report.assertions.filter(a => !a.ok)));
+        assert.equal(report.multi.applied.length, 0, 'second multi run is idempotent');
+        assert.equal(report.multi.skipped, 9);
+        const users = mongoose.connection.db.collection('users');
+        const original = await users.findOne({ username: LEGACY_FIXTURE_CREDENTIALS.player1Username });
+        const tenantId = new mongoose.Types.ObjectId();
+        const shared = { username: original.username, email: original.email, password: FIXED_TEST_PASSWORD };
+        await runWithTenant(tenantId, () => User.create(shared));
+        assert.equal(await users.countDocuments({ username: original.username, email: original.email }), 2);
+        for (const tid of [original.tenantId, tenantId]) {
+          const found = await runWithTenant(tid, () => User.findOne({ username: original.username }));
+          assert.equal(String(found.tenantId), String(tid));
+        }
+        await assert.rejects(
+          runWithTenant(tenantId, () => User.create(shared)),
+          error => error.code === 11000 && error.keyPattern.tenantId === 1,
+        );
+      } finally {
+        await mongoose.disconnect();
+      }
+    `, u1Uri], { cwd: REPO_ROOT, env: { ...process.env, TENANCY_MODE: 'multi' } });
+  });
 });
 
 describe('sanitise.mjs + scan.mjs + restore.mjs — PII and secret scrubbing', () => {

@@ -54,6 +54,22 @@ export async function runDefaultAssertions({ db, mode }) {
     );
   }
 
+  const identityMigration = 'tenancy-006-user-unique-per-tenant';
+  record(
+    `migration:${identityMigration}:${mode === 'multi' ? 'applied' : 'deferred'}`,
+    appliedNames.has(identityMigration) === (mode === 'multi'),
+    mode === 'multi' ? 'required in multi mode' : 'must remain pending in single mode',
+  );
+  const userIndexes = await db.collection('users').listIndexes().toArray();
+  const identityFields = new Set(['username', 'email', 'walletAddress', 'phone', 'googleId', 'telegramId', 'palaceUserCode']);
+  if (mode === 'multi') {
+    record(
+      'tenancy:user-global-identity-uniques-removed',
+      !userIndexes.some(i => i.unique && Object.keys(i.key).length === 1 && identityFields.has(Object.keys(i.key)[0])),
+      'only tenant compounds enforce User identity uniqueness',
+    );
+  }
+
   const defaultTenants = await db.collection('tenants').find({ isDefault: true }).toArray();
   record(
     'tenant:default-exists',
