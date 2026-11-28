@@ -1,5 +1,9 @@
 // English dictionary.
 export default {
+  'admin.productMode.unavailableTitle': 'Not available in this mode',
+  'admin.productMode.unavailableBody': 'This screen manages custodial balances or the casino aggregator. In non-custodial mode balances live in the smart contracts, so it is turned off.',
+  'admin.productMode.backToDashboard': 'Back to dashboard',
+  'admin.productMode.moduleUnavailable': 'Not available in non-custodial mode: balances live in the smart contracts.',
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "Age check",
   'ageGate.subtitle': "You must confirm you are over 18 to access casino games.",

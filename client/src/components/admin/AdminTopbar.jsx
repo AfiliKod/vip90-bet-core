@@ -1,3 +1,5 @@
+import { useProductMode } from '../../store/productMode.js';
+import { extensions } from '../../extensions/index.js';
 // client/src/components/admin/AdminTopbar.jsx
 //
 // Variant-C üst bar: global arama (/ kısayolu), demo pill, bildirim,
@@ -9,7 +11,7 @@ import { useTranslation } from '../../i18n';
 import { useAuthStore } from '../../store/authStore';
 import { formatMoney } from '../../utils/money.js';
 import LanguageSwitcher from '../../i18n/LanguageSwitcher.jsx';
-import { ADMIN_NAV_GROUPS } from './adminNav.config.js';
+import { ADMIN_NAV_GROUPS, filterNavGroups } from './adminNav.config.js';
 import { useAdminCount } from '../../hooks/useAdminCounts.js';
 import { useDemoFlags } from '../../hooks/useDemoFlags.js';
 import { filterNavByDemoFlags } from '../../utils/demoFlags.js';
@@ -30,13 +32,15 @@ export default function AdminTopbar({ onMenuOpen }) {
 
   // Demo entries are hidden unless their DEMO_* flag is on (fails closed).
   const demoFlags = useDemoFlags();
+  const mode = useProductMode();
+  const { isDisabled } = mode;
 
   // Global sayfa araması: admin nav linkleri üzerinde filtre.
   const matches = useMemo(() => {
     const needle = q.trim().toLocaleLowerCase('tr');
     if (!needle) return [];
     const rows = [];
-    filterNavByDemoFlags(ADMIN_NAV_GROUPS, demoFlags).forEach(g => {
+    filterNavGroups(filterNavByDemoFlags(ADMIN_NAV_GROUPS, demoFlags), item => (Boolean(item.custodialFeature) && isDisabled(item.custodialFeature)) || !extensions.isNavVisible(item, mode)).forEach(g => {
       g.items.forEach(item => {
         const label = t(item.labelKey);
         if (
@@ -48,7 +52,7 @@ export default function AdminTopbar({ onMenuOpen }) {
       });
     });
     return rows.slice(0, 8);
-  }, [q, t, demoFlags]);
+  }, [q, t, demoFlags, isDisabled, mode.productMode]);
 
   useEffect(() => {
     function onKey(e) {

@@ -68,7 +68,7 @@ export const ADMIN_NAV_GROUPS = [
     labelKey: 'admin.nav.groupFinance',
     topLevel: true,
     items: [
-      { id: 'wallet', labelKey: 'admin.nav.wallet', to: '/admin/wallet', icon: 'account_balance_wallet', badge: 'wallet' },
+      { id: 'wallet', labelKey: 'admin.nav.wallet', to: '/admin/wallet', icon: 'account_balance_wallet', badge: 'wallet', custodialFeature: 'wallet' },
     ],
   },
   {
@@ -86,7 +86,7 @@ export const ADMIN_NAV_GROUPS = [
     id: 'products',
     labelKey: 'admin.nav.groupProducts',
     items: [
-      { id: 'igames', labelKey: 'admin.nav.igames', to: '/admin/igames', icon: 'casino' },
+      { id: 'igames', labelKey: 'admin.nav.igames', to: '/admin/igames', icon: 'casino', custodialFeature: 'igames' },
       { id: 'game-settings', labelKey: 'admin.nav.gameSettings', to: '/admin/game-settings', icon: 'tune' },
       { id: 'events', labelKey: 'admin.nav.events', to: '/admin/events', icon: 'sports_soccer' },
     ],
@@ -132,3 +132,9 @@ export const ADMIN_NAV_GROUPS = [
     ],
   },
 ];
+
+/** Preserve groups unless the supplied predicate hides an item. */
+export function filterNavGroups(groups, isHidden) {
+  if (!groups.some(g => g.items.some(isHidden))) return groups;
+  return groups.map(g => ({ ...g, items: g.items.filter(i => !isHidden(i)) })).filter(g => g.items.length > 0);
+}

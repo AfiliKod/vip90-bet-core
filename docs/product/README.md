@@ -14,6 +14,7 @@ For version 1.2.0, this directory contains current operating information for pro
 - [10 — Bonus and Wagering](10-bonus-ve-cevrim.md) — locked-balance bonus model, wagering weights, withdrawal/forfeit flow, trial bonus script.
 - [11 — Admin Tools](11-admin-araclari.md) — live activity feed, demo data generator, casino rewards (bonus call + freeround).
 - [12 — Multi-Operator Installation](12-cok-operator.md) — operator provisioning, the platform console, partners, NGR, and statements in a new central installation.
+- [13 — Product Module Extension API](13-product-module-api.md) — optional product manifests, tenant entitlements, HTTP/socket custodial gates, client hooks and lifecycle contracts.
 - [Adding a New Provider](../providers/adding-a-provider.md) — documented implementation patterns for payment, KYC, SMS, email, and casino-content providers.
 
 Related documents outside this directory: [`docs/seo-settings.md`](../seo-settings.md) (SEO settings), [`docs/mail-templates.md`](../mail-templates.md) and [`docs/sms-gateway/README.md`](../sms-gateway/README.md) (email and SMS), [`docs/social-login.md`](../social-login.md) (Google / Telegram / MetaMask sign-in, panel + `.env` setup), and the core payment/KYC integrations in `docs/providers/` ([crypto](../providers/crypto-trc20.md), [local KYC](../providers/local-kyc.md), [Slikair](../providers/slikair.md), [Sumsub](../providers/sumsub-kyc.md)). Game mathematics and the technical documentation of the paid add-ons ship with the add-ons.

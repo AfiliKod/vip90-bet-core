@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { extensions } from './extensions/index.js';
 
 // Global console timing patch
 ['log', 'warn', 'error', 'info'].forEach(method => {
@@ -131,6 +132,7 @@ async function shutdown(signal) {
     // 1. Yeni istekleri kabul etme
     httpServer.close(() => console.log('✅ HTTP server closed'));
     io.close(() => console.log('✅ Socket.IO closed'));
+    await extensions.stopJobs();
     // 2. Interval'ları temizle
     clearAllIntervals();
     console.log('✅ Job intervals cleared');
@@ -180,6 +182,7 @@ connectDB()
     // G7 (spec §6.3): single mode only defaults to `log` once the G3 tenantId backfill
     // is recorded complete; until then unbacked documents would drop out of scoped reads.
     await refreshTenantIdBackfillGate();
+    await extensions.startJobs({ app, httpServer, io });
     httpServer.listen(PORT, () => console.log(`Server running on :${PORT}`));
     // O4 — kademeli yönetici yetkileri: varsayılan izin/rol setini oluşturur
     // (idempotent, koleksiyon boşsa doldurur). Daha önce hiçbir yerden

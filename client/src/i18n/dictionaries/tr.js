@@ -1,5 +1,9 @@
 // Türkçe sözlük — varsayılan ve fallback dil.
 export default {
+  'admin.productMode.unavailableTitle': 'Bu modda kullanılamaz',
+  'admin.productMode.unavailableBody': 'Bu ekran emanetçi bakiyeleri ya da casino toplayıcısını yönetir. Non-custodial modda bakiyeler akıllı sözleşmelerdedir, bu yüzden kapalıdır.',
+  'admin.productMode.backToDashboard': 'Panele dön',
+  'admin.productMode.moduleUnavailable': 'Non-custodial modda kullanılamaz: bakiyeler akıllı sözleşmelerdedir.',
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "18 yaş kontrolü",
   'ageGate.subtitle': "Casino oyunlarına erişmek için 18 yaşından büyük olduğunu onaylamalısın.",

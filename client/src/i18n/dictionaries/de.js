@@ -1,5 +1,9 @@
 // Deutsche Übersetzung — Standard- und Fallback-Sprache.
 export default {
+  'admin.productMode.unavailableTitle': 'In diesem Modus nicht verfügbar',
+  'admin.productMode.unavailableBody': 'Dieser Bildschirm verwaltet verwahrte Guthaben oder den Casino-Aggregator. Im Non-Custodial-Modus liegen die Guthaben in den Smart Contracts, daher ist er deaktiviert.',
+  'admin.productMode.backToDashboard': 'Zurück zum Dashboard',
+  'admin.productMode.moduleUnavailable': 'Im Non-Custodial-Modus nicht verfügbar: Guthaben liegen in den Smart Contracts.',
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "Altersprüfung",
   'ageGate.subtitle': "Für den Zugang zu Casino-Spielen musst du bestätigen, dass du über 18 bist.",

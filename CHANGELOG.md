@@ -36,6 +36,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 **Değişti**
 - Sorumlu oyun günlük/haftalık/aylık sayaçları olayın gerçekleştiği ana göre yazılır (`applyStatsDelta(…, { at })`, `server/src/services/responsibleGaming.js`): geç gelen bir olay (yeniden denenen bir kayıp/yatırım, önceki güne ait serbest bırakılan rezervasyon) artık içinde bulunmadığı haftaya/aya yazılmaz ve bugünün periyodunu yeni başlamış gibi damgalamaz; süresi geçmiş periyot aynı kurala göre ilk yazılışta sıfırlanır. Tutarlar 6 ondalığa yuvarlanır. `getWeekStart`/`getMonthStart` testler için dışa açıldı. Yatırım/bahis akışları bugünün zamanıyla çağırdığı için davranışları değişmez. (T1.5 / UF-2)
 
+### Ürün eklentileri için genişletme API'si
+
+**Eklendi**
+- İsteğe bağlı ürün eklentileri için sunucu ve istemci manifest API'si eklendi: kiracı yetkisine göre ürün modu, ham gövdeli geri çağrı ve profil rotaları, iş başlatma/durdurma, sağlayıcı/rota grupları ve sözlük kaydı desteklenir. Emanetçi işlemleri HTTP ile sohbet bahşiş/yağmur yollarında aynı kiracı moduna göre engellenir; yönetim ekranları yalnız sunucudan gelen kapalı API öneklerine göre gizlenir. Eklentisiz ve yetkisiz tekli kurulumlar emanetçi varsayılanını korur. (T1.2)
+
 ## [1.5.3] — 2026-11-28
 
 ### Hoş geldin bonusu ilk para yatırmaya bağlı

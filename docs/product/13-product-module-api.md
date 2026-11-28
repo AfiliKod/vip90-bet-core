@@ -1,0 +1,121 @@
+# Product module extension API
+
+CORE can run with no product add-on installed. Product modules are separately versioned packages installed
+alongside CORE; their implementation, configuration, models and dictionaries belong to their own repository.
+The existing premium integrations continue to use their legacy loaders. A new product module uses the
+manifest API below, without adding imports of its internal files to CORE.
+
+## Installation and discovery
+
+Install the server entry point at `server/src/premium/<name>/module.js`, with a default-exported manifest.
+CORE discovers manifests once during application boot, in directory-name order. A missing premium directory
+or a directory without `module.js` is ignored. Duplicate keys, invalid contracts and import failures in an
+installed manifest fail boot instead of silently changing product mode. Imports should define hooks without
+starting jobs or opening network connections. Discovery runs after CORE services have evaluated, so manifests
+can consume the public CORE APIs, including `server/src/tenancy/index.js`.
+
+Install the optional client entry point at `client/src/premium/<name>/module.js` (or `module.jsx`). Vite's
+manifest glob includes only installed modules, in sorted path order. Rebuild the client after installation
+or removal. There are no NC imports, SDK dependencies or NC environment requirements in a CORE-only build.
+
+## Server manifest
+
+The manifest has one required field, `key: string` (lowercase letters, digits and hyphens). Other fields
+are optional:
+
+| Hook | Signature / value | Contract |
+| --- | --- | --- |
+| `productMode` | `(tenant) => { mode, disabledApiPrefixes } \| null`, optionally async | Called only when this module key occurs in `tenant.entitlements.modules`. The first non-null provider wins; `null` delegates to the next provider. `mode` is `custodial` or `noncustodial`; prefixes are absolute `/api/…` paths. |
+| `rawBodyRoutes` | `[{ path, router }]` | Express routers mounted after tenant resolution, the API rate limiter, admin IP allowlist and custodial gate, **before every CORE body parser**. The module supplies its own raw parser, size limit, authentication and HMAC verification. |
+| `routes` | `[{ path, router }]` | Express routers mounted after CORE JSON/urlencoded parsing, sanitization and cookies, before CORE route fallbacks. `path` starts with `/api/`. The entitlement is checked on each request. Module routes must provide their own authentication/authorization. |
+| `profileRoutes` | Express router / middleware | Merged at `/api/users/me`, after CORE `requireAuth`, before CORE `/me` handlers. Paths are relative to `/me`: `router.get('/profile', …)` serves `/api/users/me/profile`. An entitled module can handle a CORE `/me` path; calling `next()` retains the CORE fallback. Validation and module profile storage belong to the module. |
+| `jobs` | `{ start(context), stop(handle, context) }`, optionally async | `start` returns an opaque handle. Context is `{ app, httpServer, io }`. CORE starts jobs after database/tenancy boot, before listening, and awaits stops before disconnecting MongoDB on shutdown. |
+
+Product providers receive a lean Tenant projection (`_id`, `key`, `entitlements`), not a process-wide
+product setting. No provider, absent module, absent tenant, or no matching entitlement yields
+`{ mode: 'custodial', disabledApiPrefixes: [] }`. In single mode, host resolution binds the default tenant;
+its entitlement is used in exactly the same way. An installed NC module returning `noncustodial` for the
+`nc` entitlement changes only that tenant. Setting an entitlement without installing its module does not
+change CORE's custodial default.
+
+Example module-owned manifest (routers and prefix list are exported by that module):
+
+```js
+export default {
+  key: 'nc',
+  productMode: tenant => ({ mode: 'noncustodial', disabledApiPrefixes: CUSTODIAL_PREFIXES }),
+  rawBodyRoutes: [{ path: '/api/nc/provider/callback', router: callbackRouter }],
+  routes: [{ path: '/api/nc', router: ncRouter }],
+  profileRoutes: ncProfileRouter,
+  jobs: { start: startSupervisor, stop: stopSupervisor },
+};
+```
+
+CORE owns the following runtime methods on `extensions` from `server/src/extensions/index.js`:
+
+- `discoverExtensions(): Promise<void>` — the once-only boot discovery.
+- `extensions.productMode(tenant): Promise<{ mode, disabledApiPrefixes }>` — provider chain with custodial fallback.
+- `extensions.productModeInfo(req): Promise<{ productMode, disabledApiPrefixes }>` — public response shape.
+- `extensions.custodialGate(req, res, next)` — answers `410` with `error.code: 'CUSTODIAL_DISABLED'` for a disabled API prefix or its descendants. Matching follows Express's default case-insensitive path semantics and uses segment boundaries.
+- `extensions.assertCustodialMoney(tenantId?): Promise<void>` — throws the same status/code for a noncustodial tenant. Without an explicit id it uses the current tenant context, or the default tenant in single mode. `sendTip` and `createRain` call it before balance work, covering both HTTP and Socket.IO. `chat:error` includes the code on refusal.
+- `extensions.mount(appOrRouter, 'rawBodyRoutes' | 'routes' | 'profileRoutes'): void` — installs entitlement-aware dispatchers.
+- `extensions.startJobs(context): Promise<void>` / `extensions.stopJobs(): Promise<void>` — lifecycle calls.
+
+`GET /api/modules` retains its `modules` list and additionally publishes `productMode` and
+`disabledApiPrefixes`. Mode is still returned if the legacy module listing fails. Responses use `no-store`.
+The HTTP gate and metadata use the same provider chain. Tenant lookups are local to a request, refreshed
+if staff authentication binds another tenant, and are skipped entirely when no extension is installed.
+Provider/lookup errors are forwarded to the normal error handler; they do not silently enable money operations.
+Existing staff, IP, cross-tenant and platform write-grant checks remain in force.
+
+Jobs start once per installed manifest and stop once in reverse order; failed startup unwinds previously
+started jobs, and a stop failure does not prevent other module stops. A failing `start` must clean up any
+resources it allocated before throwing. This is a process lifecycle hook: deployment selection, per-tenant
+job activation, leases and the tenant stack supervisor are later work (WP3/WP5), owned by the add-on.
+
+## Client manifest
+
+`client/src/extensions/index.js` discovers default-exported manifests before rendering:
+
+| Field / hook | Signature / value | Contract |
+| --- | --- | --- |
+| `key` | string | Unique module key. |
+| `providers` | `[(element) => ReactNode]` | Wrap functions, outermost first. Rendered inside `I18nProvider` around `<App/>`. A wrapper may return `<ModuleProvider>{element}</ModuleProvider>`. Each wrapper must select tenant behavior itself, using the published product mode where needed. |
+| `routeGroups` | `[{ path, element, hideSiteChrome? }]` | Own absolute prefixes such as `/nc/*`, with the module's layout in `element`. Rendered outside CORE `Layout`, within `BrowserRouter` and Suspense. `/` remains CORE's landing page. `hideSiteChrome` hides Navbar/BottomNav for that prefix and its descendants. Route authorization and tenant availability belong to the module element. |
+| `navPredicates` | `[(item, mode) => boolean]` | All predicates must return true to retain an admin sidebar/search item. `mode` is the value from `useProductMode()`. These filter existing items; they do not grant access. |
+| `custodialFeatures` | `{ featureKey: ['/api/prefix', …] }` | Adds feature keys for the CORE gate components and `custodialFeature` navigation property. Existing keys cannot be replaced. |
+| `dictionaries` | `{ locale: { 'namespace.key': 'text' } }` | Flat entries for supported CORE locales, merged before first render and after lazy locale loading. Keep module translations in their own namespace. |
+
+`createClientExtensionRegistry({ registerDictionary?, registerFeatures? })` creates an isolated registry.
+Its methods are `register(manifest)`, `wrapApp(element)`, `routeGroups()`, `hideSiteChrome(pathname)`,
+`isNavVisible(item, mode)` and `keys()`. An empty registry returns the original app and no extra routes.
+
+`registerDictionary(locale, entries)` is also exported by `client/src/i18n/index.js` for explicit registration
+before rendering. Registration does not mark a lazy CORE locale as loaded or discard its dictionary.
+The four `admin.productMode.*` messages belong to CORE and are available in all eight dictionaries.
+
+## CORE admin gates
+
+`client/src/utils/custodialFeatures.js` maps admin features to the APIs they use. The server supplies the
+disabled prefix list; the client does not carry an NC-specific copy. A feature is disabled when any of its
+API paths is at or below a server-disabled prefix. Unknown features remain visible. Modules can add keys
+with `registerCustodialFeatures(features)` before rendering.
+
+- `useProductMode()` returns `{ ready, productMode, nonCustodial, isDisabled(feature) }`.
+- `useCustodialFeature(feature)` returns `'enabled' | 'disabled'`.
+- `<CustodialOnly feature="…" fallback={…}>` hides inline UI after a disabled response.
+- `<CustodialRoute feature="…">` substitutes `<CustodialUnavailable/>` for an unavailable page.
+- `filterNavGroups(groups, isHidden)` removes hidden items and empty groups; items may have a `custodialFeature` key.
+
+Pending requests, network errors, unknown modes and custodial responses **show** features. Only a successful
+noncustodial response with a matching disabled prefix hides them. CORE applies these gates to Wallet and
+Casino Provider routes/navigation, dashboard wallet queues, module settings, casino live status, player
+casino-grant actions and casino promotion panels. The server remains the enforcement boundary.
+
+## Follow-up module work
+
+T1.3 supplies the private module repository, its manifests, versioning and CI. T1.4 supplies the actual
+NC prefix list, tenant-aware routers/providers, wallet authentication and profile collection. Its route
+group should use `/nc/*`; taking over `/` needs a separate explicit product decision. Deployment stack
+isolation and per-deployment job activation remain WP3/WP5. CORE adds no NC profile fields or wallet type
+values in this API change.

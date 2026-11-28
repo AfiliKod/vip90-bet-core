@@ -1,7 +1,9 @@
+import { useProductMode } from '../../store/productMode.js';
+import { extensions } from '../../extensions/index.js';
 // client/src/components/admin/AdminSidebar.jsx
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from '../../i18n';
-import { ADMIN_NAV_GROUPS } from './adminNav.config.js';
+import { ADMIN_NAV_GROUPS, filterNavGroups } from './adminNav.config.js';
 import { useAdminCounts } from '../../hooks/useAdminCounts.js';
 import { useDemoFlags } from '../../hooks/useDemoFlags.js';
 import { filterNavByDemoFlags } from '../../utils/demoFlags.js';
@@ -10,7 +12,9 @@ export default function AdminSidebar({ onClose }) {
   const { t } = useTranslation();
   // Demo entries are hidden unless their DEMO_* flag is on (fails closed).
   const demoFlags = useDemoFlags();
-  const navGroups = filterNavByDemoFlags(ADMIN_NAV_GROUPS, demoFlags);
+  const mode = useProductMode();
+  const { isDisabled } = mode;
+  const navGroups = filterNavGroups(filterNavByDemoFlags(ADMIN_NAV_GROUPS, demoFlags), item => (Boolean(item.custodialFeature) && isDisabled(item.custodialFeature)) || !extensions.isNavVisible(item, mode));
   // Rozetler canlı sayılardan gelir (sidebar rozeti + dashboard kuyruk kartı
   // aynı store'u okur). Sunucu bir kayıt işlediğinde `admin:counts` yayınlar.
   const counts = useAdminCounts();
