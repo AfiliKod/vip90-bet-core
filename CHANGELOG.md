@@ -21,6 +21,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 ### Kırılan Değişiklikler
 - Çok kiracılı kurulumlarda oyuncu kullanıcı adı, e-posta, cüzdan adresi, telefon, Google/Telegram kimliği ve `palaceUserCode` artık kiracı başına benzersizdir; aynı kimlik farklı operatörlerde kullanılabilir (D3 / T2.1). Yükseltmede yedek aldıktan sonra `node server/scripts/migrate.js` çalıştırın: `0010` (`tenancy-006-user-unique-per-tenant`) kiracı içi tekrarları denetler, yedi bileşik benzersiz indeksi oluşturup doğrular ve yalnız bu kimliklerin eski genel benzersiz indekslerini kaldırır. Tekrar varsa işlem durur ve migration kaydedilmez; tekrarları düzeltip yeniden çalıştırın. Çok modda model eski genel benzersiz indeksleri yeniden oluşturmaz. Tek modun genel benzersizliği aynen korunur; migration ertelenir ve daha sonra çok moda geçilince uygulanır. Eşzamanlı kayıt çakışmaları mevcut `USER_EXISTS` / `PHONE_EXISTS`, e-posta değişikliği çakışmaları `EMAIL_TAKEN` kodlarını döndürür.
 
+### Zincir (vip90-chain) düzeltmelerinin çekirdeğe taşınması
+
+**Düzeltildi**
+- Bir bildirime (toast) API hata nesnesi (`{ code, message }` — admin ekranlarının `e.response?.data?.error` ile geçtiği nesne) verildiğinde uygulama "Objects are not valid as a React child" hatasıyla düşüyordu. Bildirim deposu ve `ToastSystem` artık mesajı normalize eder: metin korunur, nesne ise önce `message`, yoksa `code` gösterilir (`client/src/utils/toastMessage.js`). (T1.5 / UF-7)
+
 ## [1.5.3] — 2026-11-28
 
 ### Hoş geldin bonusu ilk para yatırmaya bağlı
