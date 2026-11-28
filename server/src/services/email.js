@@ -139,7 +139,9 @@ export function formatFrom(fromName, siteName, from) {
 }
 
 /** Mekanizmaya göre mesaj gövdesi: Mailtrap API nesne ister, SMTP düz string. */
-function buildMail({ mode, fromName, siteName, from, to, subject, html }) {
+function buildMail({ mode, fromName, siteName, from, to, subject, html, replyTo }) {
+  // Yanıt adresi: Mailtrap API nesne, SMTP düz string bekler.
+  const replyToField = replyTo ? { replyTo: mode === 'mailtrap' ? { email: replyTo } : replyTo } : {};
   if (mode === 'mailtrap') {
     const { name, email } = fromParts(fromName, siteName, from);
     return {
@@ -147,9 +149,10 @@ function buildMail({ mode, fromName, siteName, from, to, subject, html }) {
       to: [{ email: to }],
       subject,
       html,
+      ...replyToField,
     };
   }
-  return { from: formatFrom(fromName, siteName, from), to, subject, html };
+  return { from: formatFrom(fromName, siteName, from), to, subject, html, ...replyToField };
 }
 
 // ─── Ortak mail görünümü (mail-güvenli: tablo tabanlı, inline CSS) ──────────
@@ -305,7 +308,7 @@ export async function renderBuiltinTemplate(template, data = {}, opts = {}) {
   return TEMPLATES[template]({ siteUrl, depositUrl, ...(data || {}), siteName });
 }
 
-export async function sendEmail({ to, subject, template, data, html, tenantId } = {}) {
+export async function sendEmail({ to, subject, template, data, html, tenantId, replyTo } = {}) {
   const effectiveTenantId = tenantId !== undefined ? tenantId : getCurrentTenantId();
   // Demo/seed ve ayrik TLDli adreslere hicbir sey gonderilmez — saglayiciya
   // emisyon bile gitmez (Delivery Logs'ta 'enqueued' satiri uretmez).
@@ -336,7 +339,7 @@ export async function sendEmail({ to, subject, template, data, html, tenantId } 
     if (link) console.log(`   🔗 ${link}`);
     return { mock: true, verifyUrl: data?.verifyUrl, resetUrl: data?.resetUrl };
   }
-  const mail = buildMail({ mode, fromName, siteName, from, to, subject: body.subject, html: body.html });
+  const mail = buildMail({ mode, fromName, siteName, from, to, subject: body.subject, html: body.html, replyTo });
   return mode === 'mailtrap' ? sender.send(mail) : sender.sendMail(mail);
 }
 
@@ -369,6 +372,7 @@ export async function sendTestEmail(to, opts = {}) {
     siteName,
     from,
     to,
+    replyTo: options.replyTo,
     subject: `${siteName} - ${mode === 'mailtrap' ? 'Mailtrap' : 'SMTP'} test`,
     html: layout({
       siteName,

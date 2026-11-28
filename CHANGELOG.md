@@ -26,6 +26,9 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 **Düzeltildi**
 - Bir bildirime (toast) API hata nesnesi (`{ code, message }` — admin ekranlarının `e.response?.data?.error` ile geçtiği nesne) verildiğinde uygulama "Objects are not valid as a React child" hatasıyla düşüyordu. Bildirim deposu ve `ToastSystem` artık mesajı normalize eder: metin korunur, nesne ise önce `message`, yoksa `code` gösterilir (`client/src/utils/toastMessage.js`). (T1.5 / UF-7)
 
+**Eklendi**
+- `sendEmail` ve `sendTestEmail` isteğe bağlı `replyTo` alır: SMTP'de düz adres, Mailtrap API'sinde `{ email }` nesnesi olarak gönderilir; verilmezse mesajda `replyTo` alanı hiç bulunmaz. İletişim formu gibi "gönderen şu adres" akışları artık göndericinin adresini yanıt adresi olarak geçirebilir (`server/src/services/email.js`). (T1.5 / UF-4)
+
 ## [1.5.3] — 2026-11-28
 
 ### Hoş geldin bonusu ilk para yatırmaya bağlı
