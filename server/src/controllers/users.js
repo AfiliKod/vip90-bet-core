@@ -175,7 +175,10 @@ export async function updateEmail(req, res, next) {
     await user.save();
     invalidateTokenVersionCache(user._id); // revoke'un 30sn önbellek gecikmesi olmadan anında etkili olması için
     res.json({ message: 'E-posta güncellendi. Yeniden doğrulama gerekli.' });
-  } catch(e) { next(e); }
+  } catch(e) {
+    next(e?.code === 11000 && e.keyPattern?.email
+      ? createError(400, 'EMAIL_TAKEN', 'Bu e-posta kullanımda') : e);
+  }
 }
 
 // ─── KVKK md.11 — Self-service data export (Phase D5) ────────────

@@ -2,11 +2,18 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { registerTenantIndexes } from '../tenancy/indexRegistry.js';
 import { defineTenantModel } from '../tenancy/models.js';
+import { getTenancyMode } from '../config/tenancy.js';
+
+// Read once when defining the model: autoIndex must never recreate global
+// identity uniques after the multi-mode migration removes them (D3 / T2.1).
+const singleMode = getTenancyMode() === 'single';
+const globalUnique = singleMode ? { unique: true } : {};
+const globalSparseUnique = singleMode ? { sparse: true, unique: true } : {};
 
 const schema = new mongoose.Schema({
   tenantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: false, index: true, immutable: true },
-  username: { type: String, required: true, unique: true, minlength: 3 },
-  email:    { type: String, required: true, unique: true, lowercase: true },
+  username: { type: String, required: true, ...globalUnique, minlength: 3 },
+  email:    { type: String, required: true, ...globalUnique, lowercase: true },
   password: { type: String, required: true, select: false },
   role:     { type: String, enum: ['user','admin'], default: 'user' },
   // ─── Role-based access (O4) ──────────────────────────────────────
@@ -144,11 +151,11 @@ const schema = new mongoose.Schema({
   walletConnectedAt: { type: Date, default: null },
   walletChainId: { type: Number, default: null }, // EVM chain ID (1=Ethereum, 56=BSC, 137=Polygon, etc.)
   // ─── Social Login (P5) ───────────────────────────────────────────
-  googleId: { type: String, sparse: true, unique: true },
+  googleId: { type: String, ...globalSparseUnique },
   googleEmail: { type: String },
   googleName: { type: String },
   googlePicture: { type: String },
-  telegramId: { type: String, sparse: true, unique: true },
+  telegramId: { type: String, ...globalSparseUnique },
   telegramUsername: { type: String },
   telegramFirstName: { type: String },
   telegramLastName: { type: String },
@@ -206,13 +213,16 @@ const schema = new mongoose.Schema({
 schema.index({ isBot: 1, 'botProfile.currentState': 1 });
 schema.index({ isBot: 1, 'botProfile.nextActionAt': 1 });
 
-// Unique index for walletAddress (only non-null values)
-schema.index({ walletAddress: 1 }, { unique: true, sparse: true });
+// Multi-mode identity queries include tenantId and use the registered compounds.
+if (singleMode) {
+  // Unique index for walletAddress (only non-null values)
+  schema.index({ walletAddress: 1 }, { unique: true, sparse: true });
 
-// Bir telefon numarası yalnızca bir hesapta kullanılabilir. phone default'u
-// null olduğu için sparse yetmez (null da indekslenir); yalnızca string
-// değerler benzersizliğe tabi.
-schema.index({ phone: 1 }, { unique: true, partialFilterExpression: { phone: { $type: 'string' } } });
+  // Bir telefon numarası yalnızca bir hesapta kullanılabilir. phone default'u
+  // null olduğu için sparse yetmez (null da indekslenir); yalnızca string
+  // değerler benzersizliğe tabi.
+  schema.index({ phone: 1 }, { unique: true, partialFilterExpression: { phone: { $type: 'string' } } });
+}
 
 // Indexes (Phase E1)
 schema.index({ palaceUserCode: 1 }, { sparse: true });
