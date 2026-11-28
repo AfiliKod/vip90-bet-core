@@ -220,6 +220,12 @@ test('sampler persists a 15-minute-style window with all fields', async () => {
 });
 
 test('stop() ends measurement: no further windows are written', async () => {
+  // Flushes are async: a window a sampler started to write can land a tick after stop(),
+  // and under load earlier tests' samplers can still be flushing. Let every earlier flush
+  // settle and start from an empty collection, so what is counted from here on can only
+  // come from this test's sampler.
+  await new Promise((r) => setTimeout(r, 250));
+  await CapacityWindow.deleteMany({});
   const stop = startCapacitySampler({ sampleIntervalMs: 20, windowMs: 60 });
   stop();
   await new Promise((r) => setTimeout(r, 150));

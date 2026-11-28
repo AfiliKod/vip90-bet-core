@@ -18,8 +18,23 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
-### Kırılan Değişiklikler
+### Çok kiracılı kurulumlarda kimlikler kiracı başına benzersiz
+
+**Kırılan Değişiklikler**
 - Çok kiracılı kurulumlarda oyuncu kullanıcı adı, e-posta, cüzdan adresi, telefon, Google/Telegram kimliği ve `palaceUserCode` artık kiracı başına benzersizdir; aynı kimlik farklı operatörlerde kullanılabilir (D3 / T2.1). Yükseltmede yedek aldıktan sonra `node server/scripts/migrate.js` çalıştırın: `0010` (`tenancy-006-user-unique-per-tenant`) kiracı içi tekrarları denetler, yedi bileşik benzersiz indeksi oluşturup doğrular ve yalnız bu kimliklerin eski genel benzersiz indekslerini kaldırır. Tekrar varsa işlem durur ve migration kaydedilmez; tekrarları düzeltip yeniden çalıştırın. Çok modda model eski genel benzersiz indeksleri yeniden oluşturmaz. Tek modun genel benzersizliği aynen korunur; migration ertelenir ve daha sonra çok moda geçilince uygulanır. Eşzamanlı kayıt çakışmaları mevcut `USER_EXISTS` / `PHONE_EXISTS`, e-posta değişikliği çakışmaları `EMAIL_TAKEN` kodlarını döndürür.
+
+### Zincir (vip90-chain) düzeltmelerinin çekirdeğe taşınması
+
+**Düzeltildi**
+- Bir bildirime (toast) API hata nesnesi (`{ code, message }` — admin ekranlarının `e.response?.data?.error` ile geçtiği nesne) verildiğinde uygulama "Objects are not valid as a React child" hatasıyla düşüyordu. Bildirim deposu ve `ToastSystem` artık mesajı normalize eder: metin korunur, nesne ise önce `message`, yoksa `code` gösterilir (`client/src/utils/toastMessage.js`). (T1.5 / UF-7)
+- Erişim token'ının süresi dolmuşken sayfa yenilendiğinde oturum düşüyor ve oyuncu "oturum sona erdi" uyarısıyla girişe gönderiliyordu: sayfa yüklenişi (`authStore.init`), sohbet soketi ve normal istekler aynı anda ayrı ayrı yenileniyordu; sunucu her yenilemede aile döndürdüğü için ikincisi `TOKEN_REVOKED` alıp oturumu düşürüyordu. Artık üçü de tek uçuşta yenilemeyi paylaşır ve bekleyen bir yenileme varsa istekler bitmesini bekleyip taze token'la gider (`client/src/store/authStore.js`, `client/src/services/chatSocket.js`, `client/src/services/api.js`). (T1.5 / UF-1)
+
+**Eklendi**
+- `sendEmail` ve `sendTestEmail` isteğe bağlı `replyTo` alır: SMTP'de düz adres, Mailtrap API'sinde `{ email }` nesnesi olarak gönderilir; verilmezse mesajda `replyTo` alanı hiç bulunmaz. İletişim formu gibi "gönderen şu adres" akışları artık göndericinin adresini yanıt adresi olarak geçirebilir (`server/src/services/email.js`). (T1.5 / UF-4)
+- `GET /api/vip/levels` herkese açık (oyuncu token'ı gerekmez): isteğin operatörünün etkin VIP seviyelerini sırayla (`level`, `name`, `xpRequired`, `cashbackPercent`, `rewardAmount`, `rewardType`, `benefits`, `color`) ve casino XP oranını (`xpPerUnit`) döner; yanıt 60 saniye genel önbelleğe alınabilir. Seviyeler operatöre ait olduğundan yanıt yalnız isteğin host'una çözülen operatörün seviyelerini içerir (`server/src/routes/vip.js`; zincir sitesinin VIP sayfası için). (T1.5 / UF-5)
+
+**Değişti**
+- Sorumlu oyun günlük/haftalık/aylık sayaçları olayın gerçekleştiği ana göre yazılır (`applyStatsDelta(…, { at })`, `server/src/services/responsibleGaming.js`): geç gelen bir olay (yeniden denenen bir kayıp/yatırım, önceki güne ait serbest bırakılan rezervasyon) artık içinde bulunmadığı haftaya/aya yazılmaz ve bugünün periyodunu yeni başlamış gibi damgalamaz; süresi geçmiş periyot aynı kurala göre ilk yazılışta sıfırlanır. Tutarlar 6 ondalığa yuvarlanır. `getWeekStart`/`getMonthStart` testler için dışa açıldı. Yatırım/bahis akışları bugünün zamanıyla çağırdığı için davranışları değişmez. (T1.5 / UF-2)
 
 ## [1.5.3] — 2026-11-28
 

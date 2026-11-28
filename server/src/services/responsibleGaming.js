@@ -12,7 +12,7 @@ import { createTransaction } from './ledger.js';
 import { logAuditEvent } from './audit.js';
 import { createError } from '../middleware/error.js';
 
-function getWeekStart(date = new Date()) {
+export function getWeekStart(date = new Date()) {
   const d = new Date(date);
   const day = d.getDay(); // 0=Pazar
   const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Pazartesi'ye çek
@@ -21,7 +21,7 @@ function getWeekStart(date = new Date()) {
   return d;
 }
 
-function getMonthStart(date = new Date()) {
+export function getMonthStart(date = new Date()) {
   const d = new Date(date);
   d.setDate(1);
   d.setHours(0, 0, 0, 0);
@@ -433,6 +433,7 @@ export async function updateDailyStats(userId, type, amount) {
  * @param {import('mongoose').Document} user session ile okunmuş kullanıcı
  * @param {'deposit'|'bet'} action
  * @param {number} amount
+ * @returns `applyStatsDelta` sonucu — sayılan periyotlar
  * @throws 403 ACCOUNT_RESTRICTED | 403 LIMIT_EXCEEDED
  */
 export function enforceAndRecordInTransaction(user, action, amount, now = new Date()) {
@@ -440,10 +441,35 @@ export function enforceAndRecordInTransaction(user, action, amount, now = new Da
   if (verdict === 'BLOCK') throw createError(403, 'ACCOUNT_RESTRICTED', 'Hesabınız sorumlu oyun nedeniyle kısıtlıdır');
   if (verdict === 'RESTRICT') throw createError(403, 'LIMIT_EXCEEDED', 'Sorumlu oyun limitiniz aşıldı');
 
-  const field = action === 'deposit' ? 'deposits' : 'wagers';
+  return applyStatsDelta(user, action === 'deposit' ? 'deposits' : 'wagers', amount, { now });
+}
+
+/**
+ * Günlük/haftalık/aylık sayaçlardaki `field` ('deposits' | 'losses' | 'wagers')
+ * alanına `amount` ekler; işlemin `session`'ıyla okunmuş kullanıcı belgesi üzerinde
+ * çalışır (kaydetme çağıranın `user.save({ session })`'ıdır). Süresi geçmiş periyot
+ * önce sıfırlanır (`updateDailyStats` kuralı). Değişiklik yalnız `at` (olayın olduğu
+ * an; varsayılan `now`) hâlâ içinde bulunduğu periyotlara yazılır: gecikmeli uygulanan
+ * bir olay (yeniden denenen bir zincir kaybı/yatırımı, dünkü serbest bırakılan
+ * rezervasyon) hiç gerçekleşmediği bir periyoda düşmez. 6 basamağa yuvarlanır (zincir
+ * token'ının hassasiyeti).
+ *
+ * @returns {{ day: Date, weekStart: Date, monthStart: Date, daily: boolean, weekly: boolean, monthly: boolean }}
+ *   `at`'nin periyotları ve değişikliğin her birine yazılıp yazılmadığı
+ */
+export function applyStatsDelta(user, field, amount, { at, now = new Date() } = {}) {
+  const when = at ? new Date(at) : now;
   const today = new Date(now); today.setHours(0, 0, 0, 0);
   const weekStart = getWeekStart(now);
   const monthStart = getMonthStart(now);
+  const day = new Date(when); day.setHours(0, 0, 0, 0);
+  const atWeek = getWeekStart(when);
+  const atMonth = getMonthStart(when);
+  const into = {
+    daily: day.getTime() === today.getTime(),
+    weekly: atWeek.getTime() === weekStart.getTime(),
+    monthly: atMonth.getTime() === monthStart.getTime(),
+  };
   const zero = { deposits: 0, losses: 0, wagers: 0 };
   // Periyot reset'i updateDailyStats ile aynı kural: damga yoksa ya da eskiyse sıfırla.
   const d = user.dailyStats || {};
@@ -452,13 +478,16 @@ export function enforceAndRecordInTransaction(user, action, amount, now = new Da
   const weekly = w.weekStart && w.weekStart >= weekStart ? w : zero;
   const m = user.monthlyStats || {};
   const monthly = m.monthStart && m.monthStart >= monthStart ? m : zero;
-  const bump = (stats, key) => ({
+  const bump = (stats, add, key) => ({
     deposits: stats.deposits || 0, losses: stats.losses || 0, wagers: stats.wagers || 0,
-    [field]: +((stats[field] || 0) + amount).toFixed(2), ...key,
+    [field]: add ? +((stats[field] || 0) + amount).toFixed(6) : (stats[field] || 0), ...key,
   });
-  user.set('dailyStats', bump(daily, { lastUpdated: now }));
-  user.set('weeklyStats', bump(weekly, { weekStart: w.weekStart && w.weekStart >= weekStart ? w.weekStart : weekStart }));
-  user.set('monthlyStats', bump(monthly, { monthStart: m.monthStart && m.monthStart >= monthStart ? m.monthStart : monthStart }));
+  // Damga yalnız değişiklik yazılan periyotta ilerler: geriye dönük bir olay bugünün
+  // periyodunu yeni başlamış gibi damgalayamaz.
+  user.set('dailyStats', bump(daily, into.daily, { lastUpdated: into.daily ? now : d.lastUpdated }));
+  user.set('weeklyStats', bump(weekly, into.weekly, { weekStart: into.weekly ? (w.weekStart && w.weekStart >= weekStart ? w.weekStart : weekStart) : w.weekStart }));
+  user.set('monthlyStats', bump(monthly, into.monthly, { monthStart: into.monthly ? (m.monthStart && m.monthStart >= monthStart ? m.monthStart : monthStart) : m.monthStart }));
+  return { day, weekStart: atWeek, monthStart: atMonth, ...into };
 }
 
 /**
