@@ -18,6 +18,17 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Hoş geldin bonusu ilk para yatırmaya bağlı
+
+**Düzeltildi**
+- Hoş geldin bonusu (`type: 'welcome'`) para yatırmamış her hesaba talep edildiği anda kampanya tutarının tamamını yüklüyordu. Artık yalnız tamamlanmış ilk para yatırmadan sonra talep edilebilir; bonus o yatırımın `matchPercent`'i kadardır (boşsa %100) ve kampanya tutarı üst sınırdır (ör. %100, en fazla 1.000: 300 yatırana 300, 5.000 yatırana 1.000). Para yatırmadan talep `400 DEPOSIT_REQUIRED` döner; oyuncu arayüzü bunu kendi dilinde söyler ve para yatırma ekranını açar. Bonus defter satırı `metadata.depositTransactionId` ile yatırıma bağlanır. Diğer türler (deneme, bedava bahis, reload) değişmedi.
+- Kampanya metinlerinde para birimi elle yazılmak zorunda değil: açıklamadaki `{amount}` kampanya tutarını aktif para biriminde, `{percent}` eşleşme oranını gösterir. Kampanya kartı ve onay penceresi hoş geldin bonusunu "%100 · en fazla …" olarak gösterir; admin formundaki "Tutar (₺)" etiketi para birimsiz oldu.
+
+**Eklendi**
+- `Promotion.matchPercent` (0–1000, isteğe bağlı) ve admin kampanya formunda hoş geldin bonusu için "Yatırım eşleşme oranı (%)" alanı.
+
+**Operatör için:** mevcut hoş geldin kampanyası olduğu gibi çalışır (`matchPercent` boşsa %100). Açıklamasında `1000₺` gibi elle yazılmış tutar varsa `{amount}` / `{percent}` ile yeniden yazın. Daha önce para yatırmadan bu bonusu almış hesaplar kendiliğinden geri alınmaz.
+
 ## [1.5.2] — 2026-11-26
 
 ### Tek modlu kurulumu kiracı migration'larıyla yükseltmek

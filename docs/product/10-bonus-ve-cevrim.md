@@ -1,6 +1,6 @@
 # Bonus and Wagering — Locked Balance Model
 
-_Last verified: 2026-10-02 against `server/src/services/wagering.js`, `server/src/controllers/promotions.js`, `server/src/controllers/admin.js` (`updateBalance`), `server/src/controllers/transactions.js` and `server/src/controllers/bank.js`._
+_Last verified: 2026-11-28 against `server/src/services/wagering.js`, `server/src/services/promotionBonus.js`, `server/src/controllers/promotions.js`, `server/src/controllers/admin.js` (`updateBalance`), `server/src/controllers/transactions.js` and `server/src/controllers/bank.js`._
 
 This document explains how a bonus behaves once it is granted: where the money goes, when it can be withdrawn, how wagering progresses and what happens when a player withdraws before finishing. The model was introduced on 2026-07-09 (internal plan `docs/superpowers/plans/2026-07-08-bonus-playable-lockbalance.md` and design `docs/superpowers/specs/2026-07-08-bonus-playable-lockbalance-design.md` — internal planning files are not published here).
 
@@ -25,7 +25,7 @@ The `POST /api/auth/login` and `POST /api/auth/refresh` responses carry `locked`
 
 | Path | Wagering requirement | Deadline | Ledger entry |
 |---|---|---|---|
-| Player claims a promotion — `POST /api/promotions/:id/claim` | `promo.amount × promo.wageringMultiplier` (default ×35) | `promo.deadlineDays` (default 30) | `type: 'bonus'`, idempotency key `promo_claim_<promoId>_<userId>`; credit, ledger row, wagering record and `claimedBy` are written in one transaction (a second claim returns `409 ALREADY_CLAIMED`) |
+| Player claims a promotion — `POST /api/promotions/:id/claim` | `bonus × promo.wageringMultiplier` (default ×35), where `bonus` is `promo.amount`, or for a welcome promotion `min(first deposit × matchPercent / 100, promo.amount)` (see below) | `promo.deadlineDays` (default 30) | `type: 'bonus'`, idempotency key `promo_claim_<promoId>_<userId>`; credit, ledger row, wagering record and `claimedBy` are written in one transaction (a second claim returns `409 ALREADY_CLAIMED`) |
 | Admin sends a bonus — `PATCH /api/admin/users/:id/balance` with `type: 'bonus'` | `amount × 35` (fixed) | 30 days (fixed) | `type: 'bonus'`, key `admin_balance_<userId>_<uuid>` |
 
 Both paths `$inc` the real `balance` and create one `BonusWagering` record (`status: 'active'`). Admin bonuses are recorded with `source: 'admin_adjustment'`.
@@ -63,6 +63,12 @@ forfeitAmount = bonusAmount × (wageringRequired − wageringProgress) / wagerin
 ```
 
 The share already wagered stays with the player.
+
+## Welcome bonus (deposit match)
+
+A `welcome` promotion is a deposit match (`server/src/services/promotionBonus.js`). It can be claimed only after the player's first completed deposit (`Transaction` `type: 'deposit'`, `status: 'completed'`, any path: bank approval, PSP, demo). The credit is `first deposit × matchPercent / 100` (`matchPercent` empty means 100), capped at `promo.amount`, rounded to cents; the bonus ledger row stores the deposit in `metadata.depositTransactionId`. A claim without a deposit returns `400 DEPOSIT_REQUIRED` and changes nothing. The other types (`trial`, `freeBet`, `reload`) credit their fixed `amount`.
+
+Promotion descriptions take the placeholders `{amount}` (the promotion amount in the active currency) and `{percent}` (the match share); do not type an amount or currency symbol into the text.
 
 ## Deneme Bonusu (trial promotion)
 

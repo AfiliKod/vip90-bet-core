@@ -8,6 +8,9 @@ const schema = new mongoose.Schema({
   title:       { type: String, required: true },
   description: String,
   amount:      { type: Number, required: true },
+  // Deposit-match share for type 'welcome': bonus = first deposit * matchPercent / 100,
+  // capped at `amount`. Empty means 100. Ignored by the other types.
+  matchPercent: { type: Number, min: 0, max: 1000 },
   minOdds:     { type: Number, default: 1.5 },
   wagering:    { type: Number, default: 5 },
   wageringMultiplier: { type: Number, default: 35 }, // Bonus wagering requirement multiplier (e.g., 35x)

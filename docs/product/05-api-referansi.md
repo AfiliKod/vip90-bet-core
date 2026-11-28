@@ -332,7 +332,7 @@ Admin side: `/api/admin/responsible-gaming` (permission `admin:rg:manage`) — `
 | `GET /` | Public |
 | `GET /referral-settings` | Public — `{ enabled, commissionRate }` |
 | `GET /my-wagerings` | User |
-| `POST /:id/claim` | User — credit, `bonus` ledger row (key `promo_claim_<promo>_<user>`), wagering record and `claimedBy` are written in one transaction; `404 NOT_FOUND` for a missing/inactive promotion, `409 ALREADY_CLAIMED` (standard error body) when already claimed |
+| `POST /:id/claim` | User — credit, `bonus` ledger row (key `promo_claim_<promo>_<user>`), wagering record and `claimedBy` are written in one transaction; `400 DEPOSIT_REQUIRED` for a welcome promotion before the first completed deposit (the bonus is then that deposit × `matchPercent`, capped at `amount`), `404 NOT_FOUND` for a missing/inactive promotion, `409 ALREADY_CLAIMED` (standard error body) when already claimed |
 | `POST /:id/wagerings/:wid/convert` | User |
 
 ### Casino — `/api/casino` (`routes/casino.js`) — **casino-content module gate**

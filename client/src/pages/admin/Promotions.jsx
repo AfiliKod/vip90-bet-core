@@ -7,7 +7,7 @@ import { AdminTable, AdminTableRow, AdminTableCell, AdminKpiCard, AdminTableActi
 import RowActions from '../../components/admin/RowActions.jsx';
 
 const EMPTY_FORM = {
-  type: 'welcome', title: '', description: '', amount: 0,
+  type: 'welcome', title: '', description: '', amount: 0, matchPercent: 100,
   minOdds: 1.5, wageringMultiplier: 35, deadlineDays: 30, isActive: true,
 };
 
@@ -75,7 +75,7 @@ export default function AdminPromotions() {
   function openEdit(p) {
     setForm({
       id: p._id, type: p.type, title: p.title, description: p.description || '',
-      amount: p.amount, minOdds: p.minOdds ?? 1.5, wageringMultiplier: p.wageringMultiplier ?? p.wagering ?? 35,
+      amount: p.amount, matchPercent: p.matchPercent ?? 100, minOdds: p.minOdds ?? 1.5, wageringMultiplier: p.wageringMultiplier ?? p.wagering ?? 35,
       deadlineDays: p.deadlineDays ?? 30, isActive: p.isActive,
     });
   }
@@ -90,6 +90,7 @@ export default function AdminPromotions() {
         title: form.title,
         description: form.description,
         amount: Number(form.amount),
+        ...(form.type === 'welcome' ? { matchPercent: Number(form.matchPercent) || 100 } : {}),
         minOdds: Number(form.minOdds),
         wageringMultiplier: Number(form.wageringMultiplier),
         deadlineDays: Number(form.deadlineDays),
@@ -293,13 +294,21 @@ export default function AdminPromotions() {
                 {t('admin.promotions.descLabel')}
                 <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={2}
                   className="mt-1 w-full rounded-lg bg-bg-base border border-white/10 px-3 py-2 text-sm text-text-1" />
+                <span className="block mt-1 text-[11px] text-text-3">{t('admin.promotions.descHint')}</span>
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-xs text-text-3">
-                  {t('admin.promotions.amountLabel')}
+                  {form.type === 'welcome' ? t('admin.promotions.maxAmountLabel') : t('admin.promotions.amountLabel')}
                   <input type="number" min="0" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
                     className="mt-1 w-full h-9 rounded-lg bg-bg-base border border-white/10 px-3 text-sm text-text-1" />
                 </label>
+                {form.type === 'welcome' && (
+                  <label className="text-xs text-text-3">
+                    {t('admin.promotions.matchPercentLabel')}
+                    <input type="number" min="1" max="1000" value={form.matchPercent} onChange={e => setForm(f => ({ ...f, matchPercent: e.target.value }))}
+                      className="mt-1 w-full h-9 rounded-lg bg-bg-base border border-white/10 px-3 text-sm text-text-1" />
+                  </label>
+                )}
                 <label className="text-xs text-text-3">
                   {t('admin.promotions.minOddsFieldLabel')}
                   <input type="number" min="1" step="0.1" value={form.minOdds} onChange={e => setForm(f => ({ ...f, minOdds: e.target.value }))}
