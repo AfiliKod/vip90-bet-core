@@ -1,3 +1,4 @@
+import { CustodialOnly, CustodialUnavailable } from '../../components/admin/CustodialGate.jsx';
 import { useEffect, useState, useCallback } from 'react';
 import api from '../../services/api';
 import { useTranslation } from '../../i18n';
@@ -909,10 +910,10 @@ function SlikairModuleBody() {
 // redirect'lerinden yapılır.
 const MODULE_VIEW = {
   betting:           { icon: 'sports', Body: OddsProviderBody, key: 'betting' },
-  'casino-content':  { icon: 'casino', Body: IgamesModuleBody, key: 'casinoContent' },
+  'casino-content':  { custodialFeature: 'igames', icon: 'casino', Body: IgamesModuleBody, key: 'casinoContent' },
   'inhouse-games':   { icon: 'sports_esports', Body: InhouseProviderBody, key: 'inhouseGames' },
-  'crypto-payment':  { icon: 'currency_bitcoin', Body: CryptoPaymentBody, key: 'cryptoPayment' },
-  'slikair-payment': { icon: 'account_balance', Body: SlikairModuleBody, key: 'slikairPayment' },
+  'crypto-payment':  { custodialFeature: 'cryptoPayment', icon: 'currency_bitcoin', Body: CryptoPaymentBody, key: 'cryptoPayment' },
+  'slikair-payment': { custodialFeature: 'slikairPayment', icon: 'account_balance', Body: SlikairModuleBody, key: 'slikairPayment' },
   'kyc-verification':{ icon: 'verified_user', Body: KycSettingsBody, key: 'kycVerification' },
   'sms-gateway':    { icon: 'sms', Body: SmsGatewayBody, key: 'smsGateway' },
 };
@@ -1066,7 +1067,7 @@ export default function AdminModules() {
                   </span>
                 )}
               >
-                {view ? <view.Body /> : (
+                {view ? <CustodialOnly feature={view.custodialFeature} fallback={<CustodialUnavailable compact />}><view.Body /></CustodialOnly> : (
                   <p className="text-text-3 text-sm">{t('admin.moduleCards.noSettingsScreen')}</p>
                 )}
               </ModuleCard>

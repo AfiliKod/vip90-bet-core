@@ -1,5 +1,9 @@
 // Dicionário em Português Brasileiro — idioma padrão e fallback.
 export default {
+  'admin.productMode.unavailableTitle': 'Indisponível neste modo',
+  'admin.productMode.unavailableBody': 'Esta tela gerencia saldos em custódia ou o agregador de cassino. No modo não custodial os saldos ficam nos contratos inteligentes, por isso está desativada.',
+  'admin.productMode.backToDashboard': 'Voltar ao painel',
+  'admin.productMode.moduleUnavailable': 'Indisponível no modo não custodial: os saldos ficam nos contratos inteligentes.',
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "Verificação de idade",
   'ageGate.subtitle': "Deves confirmar que tens mais de 18 anos para aceder aos jogos de casino.",

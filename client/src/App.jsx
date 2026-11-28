@@ -1,3 +1,5 @@
+import { extensions } from './extensions/index.js';
+import { CustodialRoute } from './components/admin/CustodialGate.jsx';
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
@@ -97,7 +99,7 @@ function PageLoader() {
 // kendi üst barı var, mobilde çift üst bar + alt bar çakışması düzeltilir.
 function SiteChrome() {
   const { pathname } = useLocation();
-  if (pathname.startsWith('/admin')) return null;
+  if (pathname.startsWith('/admin') || extensions.hideSiteChrome(pathname)) return null;
   return (
     <>
       <Navbar />
@@ -159,6 +161,9 @@ export default function App() {
       <PWAUpdateBanner />
       <SiteChrome />
       <Routes>
+        {extensions.routeGroups().map(({ path, element }) => (
+          <Route key={path} path={path} element={<Suspense fallback={<PageLoader />}>{element}</Suspense>} />
+        ))}
         <Route path="/login" element={<GuestRoute><Suspense fallback={<PageLoader />}><Login /></Suspense></GuestRoute>} />
         <Route path="/auth/callback" element={<Suspense fallback={<PageLoader />}><AuthCallback /></Suspense>} />
         <Route path="/" element={<Layout><Suspense fallback={<PageLoader />}><LandingPage /></Suspense></Layout>} />
@@ -205,8 +210,8 @@ export default function App() {
           <Route path="users" element={<Suspense fallback={<PageLoader />}><AdminUsers /></Suspense>} />
           <Route path="game-tasks" element={<Suspense fallback={<PageLoader />}><AdminGameTasks /></Suspense>} />
           <Route path="casino" element={<Navigate to="/admin/analytics" replace />} />
-          <Route path="igames" element={<Suspense fallback={<PageLoader />}><AdminIgames /></Suspense>} />
-          <Route path="wallet" element={<Suspense fallback={<PageLoader />}><AdminWallet /></Suspense>} />
+          <Route path="igames" element={<CustodialRoute feature="igames"><Suspense fallback={<PageLoader />}><AdminIgames /></Suspense></CustodialRoute>} />
+          <Route path="wallet" element={<CustodialRoute feature="wallet"><Suspense fallback={<PageLoader />}><AdminWallet /></Suspense></CustodialRoute>} />
           <Route path="bank" element={<Navigate to="/admin/wallet?tab=bank" replace />} />
           <Route path="analytics" element={<Suspense fallback={<PageLoader />}><AdminAnalytics /></Suspense>} />
           <Route path="settings" element={<Navigate to="/admin/platform?tab=settings" replace />} />

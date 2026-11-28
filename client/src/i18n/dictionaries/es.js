@@ -1,5 +1,9 @@
 // Diccionario español — idioma predeterminado y de respaldo.
 export default {
+  'admin.productMode.unavailableTitle': 'No disponible en este modo',
+  'admin.productMode.unavailableBody': 'Esta pantalla gestiona saldos en custodia o el agregador de casino. En modo no custodio los saldos están en los contratos inteligentes, por eso está desactivada.',
+  'admin.productMode.backToDashboard': 'Volver al panel',
+  'admin.productMode.moduleUnavailable': 'No disponible en modo no custodio: los saldos están en los contratos inteligentes.',
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "Verificación de edad",
   'ageGate.subtitle': "Debes confirmar que tienes más de 18 años para acceder a los juegos de casino.",

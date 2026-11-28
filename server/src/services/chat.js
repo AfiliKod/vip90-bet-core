@@ -1,3 +1,4 @@
+import { extensions } from '../extensions/index.js';
 import mongoose from 'mongoose';
 import { socketAuthMiddleware } from './socketAuth.js';
 import ChatRoom from '../models/ChatRoom.js';
@@ -453,6 +454,7 @@ async function debitWithdrawable(userId, amount, session, { rgAction = 'transfer
  * recipient count and cooldown are bounded by the room's rain settings.
  */
 export async function createRain(roomId, createdBy, options = {}) {
+  await extensions.assertCustodialMoney();
   const { totalAmount, requestId } = options;
   const key = scopedRequestId(createdBy, requestId);
 
@@ -719,6 +721,7 @@ async function assertTipTenantContainment(fromUserId, toUserId, roomId, session)
  * rg: evaluateEligibility-like fn }); the socket handler never passes it.
  */
 export async function sendTip(fromUserId, toUserId, roomId, amount, message, options = {}) {
+  await extensions.assertCustodialMoney();
   const { requestId, session = null, cashOutGates = {} } = options;
 
   // String karşılaştırması: fromUserId socket üzerinden JWT'den (düz string)
@@ -902,7 +905,7 @@ export function initChatSocket(io, { resolveSocketTenant = createSocketTenantRes
         const msg = await sendMessage(socket.user.id, roomId, message, type);
         socket.emit('chat:messageSent', { messageId: msg._id });
       } catch (e) {
-        socket.emit('chat:error', { message: e.message });
+        socket.emit('chat:error', { message: e.message, ...(e.code ? { code: e.code } : {}) });
       }
     });
     
@@ -911,7 +914,7 @@ export function initChatSocket(io, { resolveSocketTenant = createSocketTenantRes
         await deleteMessage(messageId, socket.user.id, { admin: false });
         socket.emit('chat:messageDeleted', { messageId });
       } catch (e) {
-        socket.emit('chat:error', { message: e.message });
+        socket.emit('chat:error', { message: e.message, ...(e.code ? { code: e.code } : {}) });
       }
     });
     
@@ -920,7 +923,7 @@ export function initChatSocket(io, { resolveSocketTenant = createSocketTenantRes
         await editMessage(messageId, socket.user.id, message);
         socket.emit('chat:messageEdited', { messageId });
       } catch (e) {
-        socket.emit('chat:error', { message: e.message });
+        socket.emit('chat:error', { message: e.message, ...(e.code ? { code: e.code } : {}) });
       }
     });
     
@@ -929,7 +932,7 @@ export function initChatSocket(io, { resolveSocketTenant = createSocketTenantRes
         await sendTip(socket.user.id, toUserId, roomId, amount, message, { requestId });
         socket.emit('chat:tipSent', { toUserId, amount, requestId });
       } catch (e) {
-        socket.emit('chat:error', { message: e.message });
+        socket.emit('chat:error', { message: e.message, ...(e.code ? { code: e.code } : {}) });
       }
     });
     
@@ -939,7 +942,7 @@ export function initChatSocket(io, { resolveSocketTenant = createSocketTenantRes
         const rain = await createRain(roomId, socket.user.id, { totalAmount, requestId });
         socket.emit('chat:rainCreated', { rainId: rain._id, requestId });
       } catch (e) {
-        socket.emit('chat:error', { message: e.message });
+        socket.emit('chat:error', { message: e.message, ...(e.code ? { code: e.code } : {}) });
       }
     });
     

@@ -21,7 +21,6 @@ import web3AuthRoutes from './routes/web3Auth.js';
 import socialAuthRoutes from './routes/socialAuth.js';
 import eventsRoutes from './routes/events.js';
 import betsRoutes from './routes/bets.js';
-import usersRoutes from './routes/users.js';
 import transactionsRoutes from './routes/transactions.js';
 import promotionsRoutes from './routes/promotions.js';
 import adminRoutes from './routes/admin.js';
@@ -41,7 +40,7 @@ import bankRoutes from './routes/bank.js';
 import analyticsRoutes from './routes/analytics.js';
 import admin2faRoutes from './routes/admin2fa.js';
 import themeRoutes from './routes/theme.js';
-import modulesRoutes from './routes/modules.js';
+import { createModulesRouter } from './routes/modules.js';
 import { createModuleGate } from './middleware/moduleGate.js';
 import { isModuleUsable } from './services/licensing/index.js';
 import currencyRoutes from './routes/currency.js';
@@ -68,6 +67,10 @@ import manifestRoutes from './routes/manifest.js';
 import { createPlatformRouter } from './platform/routes/index.js';
 import { createPartnerRouter } from './platform/routes/partner.js';
 import { getTenancyMode } from './config/tenancy.js';
+import { extensions, discoverExtensions } from './extensions/index.js';
+import { createUsersRouter } from './routes/users.js';
+
+await discoverExtensions();
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const isProd = process.env.NODE_ENV === 'production';
@@ -160,7 +163,7 @@ export const providerCorsOptions = {
 const platformCors = cors(corsOptions);
 const providerCors = cors(providerCorsOptions);
 
-export function createApp() {
+export function createApp({ extensionRegistry = extensions } = {}) {
   const app = express();
   app.set('trust proxy', 1); // Railway / Render reverse proxy arkasında req.protocol doğru olsun
   app.set('etag', 'strong'); // Phase E12
@@ -187,6 +190,15 @@ export function createApp() {
     req.path.startsWith('/api/provider/v1') ? providerCors : platformCors
   )(req, res, next));
   app.use(compression({ level: 6, threshold: 1024 })); // Phase E2
+  // Product callback routers need the tenant before any body parser consumes the stream.
+  app.use(resolveInternalTenant());
+  app.use(resolveTenantHost());
+  app.use('/api', globalLimiter);
+  // Preserve the admin IP boundary even for raw-body extension endpoints.
+  app.use('/api/admin', createAdminIpAllowlist());
+  app.use(extensionRegistry.custodialGate);
+  extensionRegistry.mount(app, 'rawBodyRoutes');
+
   // A3 — logo/favicon/font dosyaları data: URL olarak JSON gövdede taşınır,
   // global 10kb sınırına sığmaz. Yalnızca bu yol için önce (daha büyük
   // limitli) bir parser çalıştırılır; body-parser zaten parse edilmiş
@@ -216,15 +228,9 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '10kb' }));
   app.use(mongoSanitize()); // Phase B12
   app.use(cookieParser());
-  app.use(resolveInternalTenant());
-  app.use(resolveTenantHost());
-
   // İP-8 — tenant-aware PWA manifest. Must stay above express.static so the
   // build-time manifest from client/dist never shadows the per-tenant one.
   app.use(manifestRoutes);
-
-  // Global rate limit (Phase B1)
-  app.use('/api', globalLimiter);
 
   // KYC belgeleri statik sunulmaz: GET /api/kyc/documents/:id (kimlik doğrulamalı).
 
@@ -285,8 +291,8 @@ export function createApp() {
   // Kurulum sihirbazı (K2) — ilk açılışta terminal gerektirmeden kurulabilsin
   app.use('/install', installRoutes);
 
-  // ADMIN_ALLOWED_IPS tanımlıysa /api/admin/* yalnız o IP/CIDR'lerden (varsayılan kapalı)
-  app.use('/api/admin', createAdminIpAllowlist());
+  // Parsed module routers precede CORE route fallbacks.
+  extensionRegistry.mount(app, 'routes');
   app.use('/api/auth', authRoutes);
   app.use('/api/staff/auth', staffAuthRoutes);
   app.use('/api/staff/auth/2fa', staff2faRoutes);
@@ -299,7 +305,7 @@ export function createApp() {
   }
   app.use('/api/auth/wallet', web3AuthRoutes);
   app.use('/api/auth', socialAuthRoutes);
-  app.use('/api/users', usersRoutes);
+  app.use('/api/users', createUsersRouter(extensionRegistry));
   app.use('/api/transactions', transactionsRoutes);
   app.use('/api/promotions', promotionsRoutes);
   app.use('/api/admin', adminRoutes);
@@ -352,7 +358,7 @@ export function createApp() {
   const requireInhouseGames = createModuleGate({ isUsable: isModuleUsable, moduleId: 'inhouse-games' });
   const requireCryptoPayment = createModuleGate({ isUsable: isModuleUsable, moduleId: 'crypto-payment' });
   const requireKycVerification = createModuleGate({ isUsable: isModuleUsable, moduleId: 'kyc-verification' });
-  app.use('/api/modules', modulesRoutes); // herkese açık — istemci menü/yönlendirme
+  app.use('/api/modules', createModulesRouter(extensionRegistry)); // herkese açık — istemci menü/yönlendirme
   app.use('/api/events', requireBetting, eventsRoutes);
   app.use('/api/bets', requireBetting, betsRoutes);
   app.use('/api/casino', requireCasinoContent, casinoRoutes);

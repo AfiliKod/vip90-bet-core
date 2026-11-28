@@ -1,5 +1,9 @@
 // ภาษาไทย — ไฟล์แปลภาษาไทย
 export default {
+  'admin.productMode.unavailableTitle': 'ไม่พร้อมใช้งานในโหมดนี้',
+  'admin.productMode.unavailableBody': 'หน้าจอนี้จัดการยอดเงินแบบรับฝากหรือผู้รวบรวมคาสิโน ในโหมดไม่รับฝาก ยอดเงินอยู่ในสัญญาอัจฉริยะ จึงปิดใช้งานไว้',
+  'admin.productMode.backToDashboard': 'กลับไปที่แดชบอร์ด',
+  'admin.productMode.moduleUnavailable': 'ไม่พร้อมใช้งานในโหมดไม่รับฝาก: ยอดเงินอยู่ในสัญญาอัจฉริยะ',
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "ตรวจสอบอายุ",
   'ageGate.subtitle': "คุณต้องยืนยันว่าอายุมากกว่า 18 ปี เพื่อเข้าเล่นเกมคาสิโน",

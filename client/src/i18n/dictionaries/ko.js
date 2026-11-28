@@ -1,5 +1,9 @@
 // 한국어 사전 — 기본 및 대체 언어
 export default {
+  'admin.productMode.unavailableTitle': '이 모드에서는 사용할 수 없습니다',
+  'admin.productMode.unavailableBody': '이 화면은 수탁 잔액 또는 카지노 애그리게이터를 관리합니다. 비수탁 모드에서는 잔액이 스마트 컨트랙트에 있으므로 꺼져 있습니다.',
+  'admin.productMode.backToDashboard': '대시보드로 돌아가기',
+  'admin.productMode.moduleUnavailable': '비수탁 모드에서는 사용할 수 없습니다: 잔액은 스마트 컨트랙트에 있습니다.',
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "연령 확인",
   'ageGate.subtitle': "카지노 게임을 이용하려면 18세 이상임을 확인해야 합니다.",

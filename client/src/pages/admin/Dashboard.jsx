@@ -1,3 +1,4 @@
+import { useProductMode } from '../../store/productMode.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -222,6 +223,7 @@ const QUEUE_ICONS = {
 // Değerler locale'e göre render'da biçimlenir (birimler i18n'den gelir).
 
 export default function AdminDashboard() {
+  const { isDisabled: isModeDisabled } = useProductMode();
   const { t, locale } = useTranslation();
   // Hangi tarih araligina ait oldugu ayrica tutulur: range degisince yeni
   // veri gelene kadar ESKI pencerenin rakamlari gosterilmesin (setState'i
@@ -327,8 +329,8 @@ export default function AdminDashboard() {
   const casinoPct = rangeTotals.total > 0 ? Math.round((rangeTotals.casino / rangeTotals.total) * 100) : 0;
 
   const queues = [
-    { id: 'bank', label: t('admin.dashboard.queues.bank'), sub: t('admin.dashboard.queues.bankSub'), count: counts.bank, to: '/admin/wallet?tab=bank', tone: 'text-warning bg-warning/15' },
-    { id: 'crypto', label: t('admin.dashboard.queues.crypto'), sub: t('admin.dashboard.queues.cryptoSub'), count: counts.crypto, to: '/admin/wallet?tab=crypto', tone: 'text-warning bg-warning/15' },
+    { id: 'bank', custodialFeature: 'wallet', label: t('admin.dashboard.queues.bank'), sub: t('admin.dashboard.queues.bankSub'), count: counts.bank, to: '/admin/wallet?tab=bank', tone: 'text-warning bg-warning/15' },
+    { id: 'crypto', custodialFeature: 'wallet', label: t('admin.dashboard.queues.crypto'), sub: t('admin.dashboard.queues.cryptoSub'), count: counts.crypto, to: '/admin/wallet?tab=crypto', tone: 'text-warning bg-warning/15' },
     { id: 'tickets', label: t('admin.dashboard.queues.tickets'), sub: t('admin.dashboard.queues.ticketsSub'), count: counts.tickets, to: '/admin/tickets', tone: 'text-info bg-info/15' },
     { id: 'kyc', label: t('admin.dashboard.queues.kyc'), sub: t('admin.dashboard.queues.kycSub'), count: counts.kyc, to: '/admin/compliance?tab=kyc', tone: 'text-success bg-success/15' },
     { id: 'riskFlags', label: t('admin.dashboard.queues.risk'), sub: t('admin.dashboard.queues.riskSub'), count: counts.riskFlags, to: '/admin/compliance?tab=risk', tone: 'text-danger bg-danger/15' },
@@ -615,7 +617,7 @@ export default function AdminDashboard() {
             <p className="mt-0.5 text-xs text-text-3">{t('admin.dashboard.queues.hint')}</p>
           </div>
           <div className="flex flex-col gap-2 p-4 sm:p-[18px]">
-            {queues.map(q => (
+            {queues.filter(q => !q.custodialFeature || !isModeDisabled(q.custodialFeature)).map(q => (
               <Link
                 key={q.id}
                 to={q.to}

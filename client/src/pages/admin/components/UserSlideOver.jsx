@@ -1,3 +1,4 @@
+import { CustodialOnly } from '../../../components/admin/CustodialGate.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { newRequestId } from '../../../utils/requestId.js';
 import { useFormatters } from '../../../i18n/useFormatters.jsx';
@@ -178,6 +179,7 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
             <div className="text-xs text-text-3">{user.email}</div>
           </div>
           <div className="flex items-center gap-2">
+            <CustodialOnly feature="igames">
             <button
               type="button"
               onClick={() => navigate('/admin/igames?tab=bonus&user=' + encodeURIComponent(user.username))}
@@ -186,6 +188,7 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
               <span className="material-symbols-outlined !text-[16px]" aria-hidden="true">redeem</span>
               {t('admin.casinoPromo.giveFromPlayer')}
             </button>
+            </CustodialOnly>
             <button onClick={onClose} className="text-text-3 hover:text-text-1 text-2xl leading-none">&times;</button>
           </div>
         </div>

@@ -1,0 +1,146 @@
+import { readdir } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+
+export const custodialProductMode = () => ({ mode: 'custodial', disabledApiPrefixes: [] });
+export function underPrefix(path, prefix) {
+  // Express routes are case-insensitive by default.
+  const normalized = path.toLowerCase();
+  const base = prefix.toLowerCase().replace(/\/$/, '');
+  return normalized === base || normalized.startsWith(`${base}/`);
+}
+
+/** Optional manifests are trusted installed code; a broken manifest fails boot. */
+export function createExtensionRegistry({ findTenant = async () => null, currentTenantId = () => null } = {}) {
+  const modules = new Map();
+  const tenantKey = Symbol('extensionTenant');
+  const started = new Map();
+
+  function register(manifest) {
+    if (!manifest || !/^[a-z0-9][a-z0-9-]*$/.test(manifest.key)) throw new TypeError('Invalid extension key');
+    if (modules.has(manifest.key)) throw new Error(`Duplicate extension: ${manifest.key}`);
+    if (manifest.productMode && typeof manifest.productMode !== 'function') throw new TypeError('Invalid productMode provider');
+    for (const hook of ['rawBodyRoutes', 'routes']) {
+      for (const route of manifest[hook] || []) {
+        if (!route.path?.startsWith('/api/') || typeof route.router !== 'function') throw new TypeError(`Invalid ${hook}`);
+      }
+    }
+    if (manifest.profileRoutes && typeof manifest.profileRoutes !== 'function') throw new TypeError('Invalid profileRoutes');
+    if (manifest.jobs && (typeof manifest.jobs.start !== 'function' || typeof manifest.jobs.stop !== 'function')) {
+      throw new TypeError('Jobs require start and stop');
+    }
+    modules.set(manifest.key, manifest);
+  }
+
+  async function discover(root) {
+    let entries;
+    try { entries = await readdir(root, { withFileTypes: true }); }
+    catch (error) { if (error.code === 'ENOENT') return; throw error; }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!entry.isDirectory()) continue;
+      const directory = join(root, entry.name);
+      if (!(await readdir(directory)).includes('module.js')) continue;
+      const { default: manifest } = await import(pathToFileURL(join(directory, 'module.js')).href);
+      register(manifest);
+    }
+  }
+
+  const entitled = (tenant, key) => tenant?.entitlements?.modules?.includes(key) === true;
+
+  async function productMode(tenant) {
+    for (const [key, manifest] of modules) {
+      if (!entitled(tenant, key) || !manifest.productMode) continue;
+      const result = await manifest.productMode(tenant);
+      if (result == null) continue;
+      if (!['custodial', 'noncustodial'].includes(result.mode) || !Array.isArray(result.disabledApiPrefixes)
+        || result.disabledApiPrefixes.some(p => typeof p !== 'string' || !p.startsWith('/api/'))) {
+        throw new TypeError(`Invalid product mode: ${key}`);
+      }
+      return { mode: result.mode, disabledApiPrefixes: [...result.disabledApiPrefixes] };
+    }
+    return custodialProductMode();
+  }
+
+  // Cache only for this request: entitlement changes take effect on the next one.
+  // With no extensions, CORE retains its no-lookup single-mode fast path.
+  async function requestTenant(req) {
+    if (!modules.size) return null;
+    const id = req.tenant?.id ? String(req.tenant.id) : null;
+    if (!req[tenantKey] || req[tenantKey].id !== id) {
+      req[tenantKey] = { id, value: Promise.resolve(id ? findTenant(id) : null) };
+    }
+    return req[tenantKey].value;
+  }
+
+  async function productModeInfo(req) {
+    const { mode, disabledApiPrefixes } = await productMode(await requestTenant(req));
+    return { productMode: mode, disabledApiPrefixes };
+  }
+
+  function disabledError() {
+    return Object.assign(new Error('Custodial money operations are disabled for this tenant.'), {
+      status: 410, code: 'CUSTODIAL_DISABLED',
+    });
+  }
+
+  async function custodialGate(req, res, next) {
+    try {
+      const { disabledApiPrefixes } = await productMode(await requestTenant(req));
+      if (!disabledApiPrefixes.length) return next();
+      const path = String(req.originalUrl ?? req.url ?? req.path ?? '').split('?')[0];
+      if (disabledApiPrefixes.some(prefix => underPrefix(path, prefix))) {
+        const error = disabledError();
+        return res.status(error.status).json({ error: { code: error.code, message: error.message } });
+      }
+      return next();
+    } catch (error) { return next(error); }
+  }
+
+  /** Shared by chat services (HTTP and Socket.IO), before any balance mutation. */
+  async function assertCustodialMoney(tenantId = currentTenantId()) {
+    if (![...modules.values()].some(m => m.productMode)) return;
+    const tenant = tenantId ? await findTenant(tenantId) : null;
+    if ((await productMode(tenant)).mode === 'noncustodial') throw disabledError();
+  }
+
+  function mount(app, hook) {
+    for (const [key, manifest] of modules) {
+      const routes = hook === 'profileRoutes'
+        ? (manifest.profileRoutes ? [{ path: '/me', router: manifest.profileRoutes }] : [])
+        : manifest[hook] || [];
+      for (const { path, router } of routes) {
+        app.use(path, async (req, res, next) => {
+          try {
+            if (!entitled(await requestTenant(req), key)) return next();
+            return router(req, res, next);
+          } catch (error) { return next(error); }
+        });
+      }
+    }
+  }
+
+  async function stopJobs() {
+    const errors = [];
+    for (const [key, { jobs, handle, context }] of [...started].reverse()) {
+      started.delete(key);
+      try { await jobs.stop(handle, context); } catch (error) { errors.push(error); }
+    }
+    if (errors.length) throw new AggregateError(errors, 'Extension job shutdown failed');
+  }
+
+  async function startJobs(context) {
+    try {
+      for (const [key, { jobs }] of modules) {
+        if (!jobs || started.has(key)) continue;
+        const handle = await jobs.start(context);
+        started.set(key, { jobs, handle, context });
+      }
+    } catch (error) {
+      try { await stopJobs(); } catch (stopError) { throw new AggregateError([error, stopError], 'Extension job startup failed'); }
+      throw error;
+    }
+  }
+
+  return { register, discover, productMode, productModeInfo, custodialGate, assertCustodialMoney,
+    mount, startJobs, stopJobs, keys: () => [...modules.keys()] };
+}

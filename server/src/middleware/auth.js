@@ -1,3 +1,4 @@
+import { extensions } from '../extensions/index.js';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { createError } from './error.js';
@@ -127,7 +128,8 @@ export async function requireAuth(req, res, next) {
 
 function setStaffActor(next, req, res, staff) {
   const context = tenantContext.get();
-  const continueRequest = () => enforceAdminIp(req, res, next);
+  // Staff authentication may bind X-Tenant-Id after the host-level gate ran.
+  const continueRequest = () => enforceAdminIp(req, res, () => extensions.custodialGate(req, res, next));
   if (req.tenant?.id) {
     return runWithTenant(req.tenant.id, continueRequest, {
       brandId: req.tenant.brandId ?? null,

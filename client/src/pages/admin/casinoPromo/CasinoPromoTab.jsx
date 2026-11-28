@@ -1,3 +1,4 @@
+import { CustodialOnly, CustodialUnavailable } from '../../../components/admin/CustodialGate.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../../services/api';
 import { useToastStore } from '../../../store/toastStore';
@@ -17,7 +18,11 @@ function Card({ title, children }) {
   );
 }
 
-export default function CasinoPromoTab({ initialUser = null }) {
+export default function CasinoPromoTab(props) {
+  return <CustodialOnly feature="igames" fallback={<CustodialUnavailable compact />}><CasinoPromoTabPanel {...props} /></CustodialOnly>;
+}
+
+function CasinoPromoTabPanel({ initialUser = null }) {
   const { t } = useTranslation();
   const addToast = useToastStore(s => s.add);
   const [mode, setMode] = useState(initialUser ? 'freeround' : 'bonus');

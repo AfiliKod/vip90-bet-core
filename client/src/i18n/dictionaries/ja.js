@@ -1,5 +1,9 @@
 // 日本語辞書 — デフォルトおよびフォールバック言語
 export default {
+  'admin.productMode.unavailableTitle': 'このモードでは利用できません',
+  'admin.productMode.unavailableBody': 'この画面はカストディ残高またはカジノアグリゲーターを管理します。ノンカストディアルモードでは残高はスマートコントラクトにあるため、無効になっています。',
+  'admin.productMode.backToDashboard': 'ダッシュボードに戻る',
+  'admin.productMode.moduleUnavailable': 'ノンカストディアルモードでは利用できません：残高はスマートコントラクトにあります。',
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "年齢確認",
   'ageGate.subtitle': "カジノゲームにアクセスするには18歳以上であることを確認してください。",
