@@ -34,6 +34,34 @@ export function assertMigrationsDir(value, key = '?') {
   return value;
 }
 
+const KEY_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
+/** Upper bound of a finance source's `lookbackDays` (days recomputed before the aggregated day). */
+export const MAX_FINANCE_LOOKBACK_DAYS = 31;
+
+/**
+ * Validate the optional `financeSources` manifest field:
+ * `[{ key, dailyStats(tenantId, range), lookbackDays? }]` with unique keys.
+ * @param {unknown} value
+ * @param {string} [key] module key, for the error message
+ * @throws {TypeError} when an entry breaks the contract
+ */
+export function assertFinanceSources(value, key = '?') {
+  const fail = (why) => { throw new TypeError(`Invalid financeSources for extension ${key}: ${why}`); };
+  if (!Array.isArray(value)) fail('expected an array');
+  const seen = new Set();
+  for (const source of value) {
+    if (!source || typeof source !== 'object') fail('expected objects');
+    if (typeof source.key !== 'string' || !KEY_PATTERN.test(source.key)) fail('invalid source key');
+    if (seen.has(source.key)) fail(`duplicate source key ${source.key}`);
+    seen.add(source.key);
+    if (typeof source.dailyStats !== 'function') fail(`source ${source.key} needs a dailyStats function`);
+    if (source.lookbackDays !== undefined && (!Number.isInteger(source.lookbackDays)
+      || source.lookbackDays < 0 || source.lookbackDays > MAX_FINANCE_LOOKBACK_DAYS)) {
+      fail(`source ${source.key} lookbackDays must be an integer 0-${MAX_FINANCE_LOOKBACK_DAYS}`);
+    }
+  }
+}
+
 export function underPrefix(path, prefix) {
   // Express routes are case-insensitive by default.
   const normalized = path.toLowerCase();
@@ -48,7 +76,7 @@ export function createExtensionRegistry({ findTenant = async () => null, current
   const started = new Map();
 
   function register(manifest) {
-    if (!manifest || !/^[a-z0-9][a-z0-9-]*$/.test(manifest.key)) throw new TypeError('Invalid extension key');
+    if (!manifest || !KEY_PATTERN.test(manifest.key)) throw new TypeError('Invalid extension key');
     if (modules.has(manifest.key)) throw new Error(`Duplicate extension: ${manifest.key}`);
     if (manifest.productMode && typeof manifest.productMode !== 'function') throw new TypeError('Invalid productMode provider');
     for (const hook of ['rawBodyRoutes', 'routes']) {
@@ -64,6 +92,7 @@ export function createExtensionRegistry({ findTenant = async () => null, current
       throw new TypeError('Jobs require start and stop');
     }
     if (manifest.migrationsDir !== undefined) assertMigrationsDir(manifest.migrationsDir, manifest.key);
+    if (manifest.financeSources !== undefined) assertFinanceSources(manifest.financeSources, manifest.key);
     modules.set(manifest.key, manifest);
   }
 
@@ -169,6 +198,30 @@ export function createExtensionRegistry({ findTenant = async () => null, current
       .map(([key, manifest]) => ({ key, migrationsDir: manifest.migrationsDir }));
   }
 
+  /**
+   * Finance sources of the installed modules the tenant is entitled to, in registration order.
+   * `source` is `<moduleKey>:<sourceKey>`, the storage key of the rows. Without any installed
+   * finance source no tenant lookup happens.
+   * @param {object|string|null} tenantOrId a lean tenant (`entitlements`) or its id
+   * @returns {Promise<{ module: string, key: string, source: string, lookbackDays: number, dailyStats: Function }[]>}
+   */
+  async function financeSources(tenantOrId) {
+    const installed = [...modules.entries()].filter(([, manifest]) => manifest.financeSources?.length);
+    if (!installed.length || tenantOrId == null) return [];
+    const tenant = typeof tenantOrId === 'object' && tenantOrId.entitlements !== undefined
+      ? tenantOrId
+      : await findTenant(String(tenantOrId?._id ?? tenantOrId));
+    return installed
+      .filter(([key]) => entitled(tenant, key))
+      .flatMap(([key, manifest]) => manifest.financeSources.map((source) => ({
+        module: key,
+        key: source.key,
+        source: `${key}:${source.key}`,
+        lookbackDays: source.lookbackDays ?? 0,
+        dailyStats: source.dailyStats,
+      })));
+  }
+
   async function stopJobs() {
     const errors = [];
     for (const [key, { jobs, handle, context }] of [...started].reverse()) {
@@ -192,5 +245,5 @@ export function createExtensionRegistry({ findTenant = async () => null, current
   }
 
   return { register, discover, productMode, productModeInfo, custodialGate, assertCustodialMoney,
-    mount, startJobs, stopJobs, keys: () => [...modules.keys()], migrationDirs };
+    mount, startJobs, stopJobs, keys: () => [...modules.keys()], migrationDirs, financeSources };
 }

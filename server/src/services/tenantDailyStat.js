@@ -4,8 +4,10 @@ import Transaction from '../models/Transaction.js';
 import Bet from '../models/Bet.js';
 import CasinoRound from '../models/CasinoRound.js';
 import TenantDailyStat from '../models/TenantDailyStat.js';
+import TenantModuleDailyStat from '../models/TenantModuleDailyStat.js';
 import ProviderFeeSchedule from '../models/ProviderFeeSchedule.js';
-import { runAsPlatform } from '../tenancy/context.js';
+import { runAsPlatform, runWithTenant } from '../tenancy/context.js';
+import { extensions } from '../extensions/index.js';
 import { fromMinorUnits, multiplyMinorUnitsByRate, toMinorUnits } from '../platform/services/commissionCalculator.js';
 
 const DAY_MS = 86_400_000;
@@ -23,13 +25,20 @@ function activeProviderFeeSchedule(schedules, tenantId, provider, dayStart) {
     || schedules.find((schedule) => schedule.tenantId === null && isActive(schedule));
 }
 
-// Recompute one tenant/day/currency row; bot, seed and demo activity is excluded (spec §4.3.6).
-export async function aggregateTenantDailyStat(tenantId, dateStr, { currency = 'TRY', brandId = null } = {}) {
+/**
+ * Recompute one tenant/day/currency custodial row; bot, seed and demo activity is excluded (spec §4.3.6).
+ * Then, unless `moduleSources` is false, recompute the rows of the installed product modules'
+ * finance sources the tenant is entitled to (`aggregateModuleDailyStats`); they are stored apart in
+ * `TenantModuleDailyStat` and never change the custodial row returned here.
+ */
+export async function aggregateTenantDailyStat(tenantId, dateStr, {
+  currency = 'TRY', brandId = null, moduleSources = true, registry = extensions,
+} = {}) {
   const tid = new mongoose.Types.ObjectId(tenantId);
   const start = new Date(`${dateStr}T00:00:00.000Z`);
   const end = new Date(start.getTime() + DAY_MS);
 
-  return runAsPlatform('tenant-daily-stat-aggregation', async () => {
+  const custodial = await runAsPlatform('tenant-daily-stat-aggregation', async () => {
     const excludedUserIds = await User.find({
       tenantId: tid,
       $or: [{ isBot: true }, { isSeed: true }],
@@ -156,6 +165,143 @@ export async function aggregateTenantDailyStat(tenantId, dateStr, { currency = '
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
   });
+
+  if (moduleSources) await aggregateModuleDailyStats(tid, dateStr, { registry });
+  return custodial;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Money columns a finance source may report (major units of the row's currency). */
+const MODULE_MONEY_FIELDS = ['casinoTurnover', 'casinoGgr', 'sportsTurnover', 'sportsGgrRealized', 'bonusCost', 'providerFees', 'feeRevenue'];
+/** GGR may be negative (the players won); every other column is non-negative. */
+const MODULE_SIGNED_FIELDS = new Set(['casinoGgr', 'sportsGgrRealized']);
+/** Integer count columns. */
+const MODULE_COUNT_FIELDS = ['feeRevenueCount', 'rounds', 'activePlayers'];
+export const MODULE_STAT_FIELDS = Object.freeze([...MODULE_MONEY_FIELDS, ...MODULE_COUNT_FIELDS]);
+
+function addDays(dateStr, days) {
+  return new Date(Date.parse(`${dateStr}T00:00:00.000Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+function isCalendarDate(value) {
+  return typeof value === 'string' && DATE_RE.test(value)
+    && new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value;
+}
+
+/**
+ * Validate what a finance source returned for `[from, to]`. The whole result is refused (nothing is
+ * written for that source) when one row breaks the contract.
+ * @returns {Array<object>} rows with every column present (missing columns are 0)
+ */
+export function normalizeModuleDailyRows(rows, { source, from, to }) {
+  const fail = (why) => { throw new TypeError(`Finance source ${source}: ${why}`); };
+  if (!Array.isArray(rows)) fail('dailyStats must resolve to an array');
+  const seen = new Set();
+  return rows.map((row) => {
+    if (!row || typeof row !== 'object') fail('rows must be objects');
+    for (const field of Object.keys(row)) {
+      if (field !== 'date' && field !== 'currency' && !MODULE_STAT_FIELDS.includes(field)) fail(`unknown field ${field}`);
+    }
+    if (!isCalendarDate(row.date)) fail(`invalid date ${row.date}`);
+    if (row.date < from || row.date > to) fail(`date ${row.date} outside ${from}..${to}`);
+    if (typeof row.currency !== 'string' || !/^[A-Za-z0-9._-]{1,16}$/.test(row.currency)) fail(`invalid currency ${row.currency}`);
+    const id = `${row.date}|${row.currency}`;
+    if (seen.has(id)) fail(`duplicate row ${row.date} ${row.currency}`);
+    seen.add(id);
+    const out = { date: row.date, currency: row.currency };
+    for (const field of MODULE_MONEY_FIELDS) {
+      const value = row[field] ?? 0;
+      if (typeof value !== 'number' || !Number.isFinite(value)) fail(`${field} must be a finite number`);
+      if (value < 0 && !MODULE_SIGNED_FIELDS.has(field)) fail(`${field} must not be negative`);
+      out[field] = value;
+    }
+    for (const field of MODULE_COUNT_FIELDS) {
+      const value = row[field] ?? 0;
+      if (!Number.isSafeInteger(value) || value < 0) fail(`${field} must be a non-negative integer`);
+      out[field] = value;
+    }
+    return out;
+  });
+}
+
+/**
+ * Recompute the finance-source rows of one tenant for the day `dateStr` (and each source's
+ * `lookbackDays` before it). Only sources of installed modules the tenant is entitled to are called;
+ * each runs in the tenant's context. A source's rows for the range replace what was stored for that
+ * source (rows it no longer reports are deleted), so a re-run is idempotent. Custodial
+ * `TenantDailyStat` rows are never read or written here.
+ * @param {string|mongoose.Types.ObjectId} tenantId
+ * @param {string} dateStr YYYY-MM-DD (UTC)
+ * @param {{ registry?: { financeSources(tenant): Promise<Array> } }} [options]
+ * @returns {Promise<{ source: string, from: string, to: string, rows: number }[]>}
+ * @throws {AggregateError} after every source ran, when one or more failed (their rows are left as they were)
+ */
+export async function aggregateModuleDailyStats(tenantId, dateStr, { registry = extensions } = {}) {
+  if (!isCalendarDate(dateStr)) throw new TypeError(`Invalid date ${dateStr}`);
+  const tid = new mongoose.Types.ObjectId(tenantId);
+
+  return runAsPlatform('tenant-daily-stat-aggregation', async () => {
+    const sources = await registry.financeSources(tid);
+    if (!sources.length) return [];
+
+    const excludedUserIds = (await User.find({
+      tenantId: tid,
+      $or: [{ isBot: true }, { isSeed: true }],
+    }).distinct('_id')).map(String);
+
+    const results = [];
+    const errors = [];
+    for (const { module, source, lookbackDays, dailyStats } of sources) {
+      const from = addDays(dateStr, -lookbackDays);
+      const to = dateStr;
+      const range = {
+        from,
+        to,
+        start: new Date(`${from}T00:00:00.000Z`),
+        end: new Date(Date.parse(`${to}T00:00:00.000Z`) + DAY_MS),
+        excludedUserIds,
+      };
+      try {
+        const raw = await runWithTenant(tid, () => dailyStats(String(tid), range));
+        const rows = normalizeModuleDailyRows(raw, { source, from, to });
+        const computedAt = new Date();
+        const ops = rows.map(({ date, currency, ...values }) => ({
+          updateOne: {
+            filter: { tenantId: tid, source, date, currency },
+            update: { $set: { ...values, product: module, computedAt } },
+            upsert: true,
+          },
+        }));
+        if (ops.length) await TenantModuleDailyStat.bulkWrite(ops, { ordered: true });
+        // Rows the source no longer reports for the range (for example every round voided).
+        await TenantModuleDailyStat.deleteMany({
+          tenantId: tid,
+          source,
+          date: { $gte: from, $lte: to },
+          $nor: rows.length ? rows.map(({ date, currency }) => ({ date, currency })) : [{ _id: null }],
+        });
+        results.push({ source, from, to, rows: rows.length });
+      } catch (error) {
+        errors.push(Object.assign(error instanceof Error ? error : new Error(String(error)), { source }));
+      }
+    }
+    if (errors.length) {
+      throw new AggregateError(errors, `Finance source aggregation failed: ${errors.map(e => e.source).join(', ')}`);
+    }
+    return results;
+  });
+}
+
+/**
+ * Stored finance-source rows of one tenant (platform/partner read; opt-in for consumers).
+ * @param {{ tenantId: string, from: string, to: string, source?: string }} query
+ */
+export async function getTenantModuleDailyStats({ tenantId, from, to, source } = {}) {
+  return TenantModuleDailyStat.find({
+    tenantId: new mongoose.Types.ObjectId(tenantId),
+    date: { $gte: from, $lte: to },
+    ...(source ? { source } : {}),
+  }).sort({ date: 1, source: 1, currency: 1 }).lean();
 }
 
 // Partner view: explicit fields only (zero PII) and small-cell suppression below 5 active players (§4.3.6, G-6).
