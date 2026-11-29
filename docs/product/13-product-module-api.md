@@ -17,6 +17,75 @@ can consume the public CORE APIs, including `server/src/tenancy/index.js`.
 Install the optional client entry point at `client/src/premium/<name>/module.js` (or `module.jsx`). Vite's
 manifest glob includes only installed modules, in sorted path order. Rebuild the client after installation
 or removal. There are no NC imports, SDK dependencies or NC environment requirements in a CORE-only build.
+Use the scripts below rather than placing the files by hand.
+
+## Installing, verifying and removing a module
+
+Modules are mounted with three scripts in the CORE root. They are generic: a module describes itself in its
+own `package.json`, and CORE contains no module-specific names.
+
+```sh
+npm ci --prefix server && npm ci --prefix client          # CORE dependencies first
+node scripts/install-module.mjs <name> <git-url|directory> --ref <tag>
+node scripts/verify-module.mjs <name>
+npm run build --prefix client                             # then restart the server
+```
+
+`install-module.mjs` places the module at `server/src/premium/<name>` (a `git clone`; `--submodule` uses
+`git submodule add` instead, for installations that track their modules in their own repository; a source
+directory that is not a git repository is copied without `node_modules`). `--ref` checks out a tag, branch
+or commit; production installations always pin a release tag. The script then creates the relative symlink
+`client/src/premium/<name>` → the module's client entry directory and runs the module's install scripts in
+the module root:
+
+| Module `package.json` | Used by the installer |
+| --- | --- |
+| `vip90Module.client` | Client entry directory, relative to the module root (for example `client/src/<dir>`). Without it, the single `client/src/<dir>` containing `module.js`/`module.jsx` is used; a module without one is server-only and gets no link. |
+| `scripts["module:install"]` | Installs the module's server dependencies. Without it the installer runs `npm ci` (with a lockfile) or `npm install`. |
+| `scripts["client:install"]` | Runs after `module:install` when the module has a client entry; it may link host client packages, so the host client dependencies must be installed first. |
+
+The scripts receive `VIP90_HOST_ROOT` (the CORE root). `--skip-deps` mounts the files only;
+`node scripts/install-module.mjs <name> --deps` (re)runs the install scripts later, for example after the
+module or its dependencies changed. The installed commit is printed. In a git checkout of CORE, a cloned
+module and its client link are added to `.git/info/exclude`, so a separately licensed module is never
+committed into the CORE repository by accident. The installer refuses an existing destination and rolls
+back a source that has no `module.js`.
+
+`verify-module.mjs [<name>…]` (all installed modules when no name is given) checks that `module.js` has a
+default export accepted by CORE's manifest contract and that its `key` equals the install name; that the
+client link exists, resolves to the declared client entry and contains a default-exported `module.js`/
+`module.jsx`; that every installed `routes.json` follows the build's rules; and that no CORE file outside
+`server/src/premium/` and `client/src/premium/` imports a module path. `--no-import` checks the server
+manifest statically, without evaluating module code. The exit code is 1 on any error.
+
+`node scripts/remove-module.mjs <name>` reverses the installation: it removes the client link and the
+module directory (deinitialising and removing a submodule; commit the `.gitmodules` change), and refuses a
+module checkout with uncommitted changes unless `--force` is given. Rebuild the client and restart the
+server afterwards. Tenant entitlements naming a removed module are left in place and no longer change
+product mode; remove them as well when the module is retired. The module's own database collections are
+not touched.
+
+### Central (multi-operator) installation
+
+A module is installed **once** per CORE installation, whatever the tenancy mode; there is no per-tenant
+code. With `TENANCY_MODE=multi` (see [12 — Multi-Operator Installation](12-cok-operator.md)), a tenant uses
+a module only when its key is in the tenant's `entitlements.modules`; every other tenant keeps CORE's
+behaviour. Grant the entitlement when provisioning the operator (`entitlements.modules` in the platform or
+partner provisioning request; a partner can only grant modules in its permitted modules). CORE has no API
+yet for changing the entitlements of an existing tenant; until it has, an operator with database access
+changes them directly, for example with `mongosh`:
+
+```js
+db.tenants.updateOne({ key: '<tenant key>' }, { $addToSet: { 'entitlements.modules': '<name>' } })
+db.tenants.updateOne({ key: '<tenant key>' }, { $pull: { 'entitlements.modules': '<name>' } })   // revoke
+```
+
+In single mode the default tenant (`isDefault: true`, key `default`) is the only tenant and is entitled in
+the same way. Entitlements are read per request, so a grant or revocation needs no restart, but a module
+that changes product mode can make existing custodial features unavailable to that tenant: follow the
+module's own migration notes before granting it to a tenant that already has data. Rebuild the client
+after every installation or removal; one client build serves every tenant, and modules select their
+behaviour per tenant from `GET /api/modules`.
 
 ## Server manifest
 
@@ -125,4 +194,5 @@ T1.3 supplies the private module repository, its manifests, versioning and CI. T
 NC prefix list, tenant-aware routers/providers, wallet authentication and profile collection. Its route
 group should use `/nc/*`; taking over `/` needs a separate explicit product decision. Deployment stack
 isolation and per-deployment job activation remain WP3/WP5. CORE adds no NC profile fields or wallet type
-values in this API change.
+values in this API change. T1.6 adds the generic install, verify and remove scripts above; the module
+documents its own installation, environment and version pinning.

@@ -125,6 +125,16 @@ The platform console's "Capacity Measurement" card shows the latest completed 15
 5. Provision the operator with a unique key, legal entity, domain, currency/timezone, and entitlements; deliver the single-use owner invitation securely.
 6. Complete DNS TXT, TLS, PSP/KYC/email tests and, where required, written provider approval. Set the operator to `active` when the checklist is complete.
 
+### Product Modules in a Central Installation
+
+Optional product modules are installed once for the whole central installation with
+`node scripts/install-module.mjs` and rebuilt into the single client; only operators whose
+`entitlements.modules` contains the module key use them, and every other operator keeps the standard
+behaviour. Grant the module in the operator's provisioning request (a partner only within its permitted
+modules). Installation, verification, removal, entitlement changes for existing operators and the rebuild
+step are described in [13 — Product Module Extension API](13-product-module-api.md#installing-verifying-and-removing-a-module).
+A module's own environment variables are documented by the module.
+
 ### Multi-Mode Environment Variables
 
 | Variable | Requirement/default | Effect |
