@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Ürün modüllerinin betikle kurulması, doğrulanması ve kaldırılması
+
+**Eklendi**
+- Ayrı sürümlenen bir ürün modülü artık `node scripts/install-module.mjs <ad> <git-adresi|dizin> --ref <etiket>` ile kurulur: modül `server/src/premium/<ad>` altına klonlanır (`--submodule` ile git alt modülü olarak eklenir), istemci girişi `client/src/premium/<ad>` göreli bağlantısıyla bağlanır ve modülün kendi `module:install` / `client:install` betikleri çalıştırılır. `node scripts/verify-module.mjs [<ad>…]` manifest sözleşmesini, anahtar–ad eşleşmesini, istemci bağlantısını, `routes.json` kurallarını ve çekirdek dosyalarının modül yolu içe aktarmadığını denetler; `node scripts/remove-module.mjs <ad>` kurulumu geri alır (kaydedilmemiş modül değişikliği varsa `--force` olmadan durur). Betikler geneldir, çekirdekte modüle özgü ad yoktur; merkezi (çok operatörlü) kurulumda modül bir kez kurulur ve yalnız `entitlements.modules` alanında modül anahtarı bulunan kiracılarda etkinleşir. Kurulum veya kaldırmadan sonra istemci yeniden derlenmeli ve sunucu yeniden başlatılmalıdır (`docs/product/13-product-module-api.md`). (T1.6)
+
 ### Üç düzeyli uyum politikası ve karar günlüğü
 
 **Eklendi**
