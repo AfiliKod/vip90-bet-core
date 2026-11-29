@@ -55,7 +55,10 @@ async function createPromotion(opts = {}) {
   const Promotion = require('../src/models/Promotion.js').default;
   return await Promotion.create({
     title: opts.title || 'Test Bonus',
-    type: opts.type || 'welcome',
+    // `welcome` became deposit-match on 2026-11-28 (b5e1e61) and now needs a first
+    // deposit; the fixed-amount claim flow under test is `reload` (deposit-match has
+    // its own suite in test/promotionWelcomeDeposit.test.js).
+    type: opts.type || 'reload',
     amount: opts.amount || 100,
     wageringMultiplier: opts.wageringMultiplier || 35,
     deadlineDays: opts.deadlineDays || 30,
@@ -78,7 +81,7 @@ async function testClaimCreatesBonusAndWagering() {
   const user = await createTestUser();
   const promo = await createPromotion({ amount: 200, wageringMultiplier: 30 });
 
-  const req = { params: { id: promo._id.toString() }, body: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
+  const req = { params: { id: promo._id.toString() }, validated: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
   let result;
   const res = { json: (data) => { result = data; } };
   await ctrl.claim(req, res, () => {});
@@ -115,7 +118,7 @@ async function testClaimRejectsDuplicate() {
   promo.claimedBy.push(user._id);
   await promo.save();
 
-  const req = { params: { id: promo._id.toString() }, body: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
+  const req = { params: { id: promo._id.toString() }, validated: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
   let error;
   const res = {};
   await ctrl.claim(req, res, (err) => { error = err; });
@@ -132,7 +135,7 @@ async function testClaimRejectsInactive() {
   const user = await createTestUser();
   const promo = await createPromotion({ isActive: false });
 
-  const req = { params: { id: promo._id.toString() }, body: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
+  const req = { params: { id: promo._id.toString() }, validated: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
   let error;
   const res = {};
   await ctrl.claim(req, res, (err) => { error = err; });
@@ -150,7 +153,7 @@ async function testClaimWithDeadline() {
   const user = await createTestUser();
   const promo = await createPromotion({ amount: 50, deadlineDays: 7 });
 
-  const req = { params: { id: promo._id.toString() }, body: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
+  const req = { params: { id: promo._id.toString() }, validated: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
   let result;
   const res = { json: (data) => { result = data; } };
   await ctrl.claim(req, res, () => {});
@@ -173,7 +176,7 @@ async function testClaimWithCustomWeights() {
   const customWeights = { sports: 2.0, casino_slot: 0.1, casino_live: 0.5 };
   const promo = await createPromotion({ gameWeights: customWeights });
 
-  const req = { params: { id: promo._id.toString() }, body: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
+  const req = { params: { id: promo._id.toString() }, validated: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
   let result;
   const res = { json: (data) => { result = data; } };
   await ctrl.claim(req, res, () => {});
@@ -295,7 +298,7 @@ async function testMultiplePromosStack() {
   const promo2 = await createPromotion({ amount: 50 });
 
   for (const promo of [promo1, promo2]) {
-    const req = { params: { id: promo._id.toString() }, body: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
+    const req = { params: { id: promo._id.toString() }, validated: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
     const res = { json: () => {} };
     await ctrl.claim(req, res, () => {});
   }
@@ -321,12 +324,12 @@ async function testConcurrentClaims() {
 
   const [r1, r2] = await Promise.all([
     new Promise(resolve => {
-      const req = { params: { id: promo._id.toString() }, body: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
+      const req = { params: { id: promo._id.toString() }, validated: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
       const res = { json: resolve };
       ctrl.claim(req, res, () => resolve(null));
     }),
     new Promise(resolve => {
-      const req = { params: { id: promo._id.toString() }, body: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
+      const req = { params: { id: promo._id.toString() }, validated: { acceptedBonusTerms: true }, user: { id: user._id.toString() } };
       const res = { json: resolve };
       ctrl.claim(req, res, () => resolve(null));
     }),

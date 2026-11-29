@@ -188,7 +188,7 @@ test('money services and actual chat:tip/chat:rain handlers refuse noncustodial 
 });
 
 test('singleton money gate resolves the actual single-mode default tenant entitlement', async () => {
-  extensions.register(fixture);
+  if (!extensions.keys().includes(fixture.key)) extensions.register(fixture);
   const query = mock.method(Tenant, 'findById', id => ({ select: () => ({ lean: async () => tenants[String(id)] }) }));
   try {
     setDefaultTenantId(T1);
