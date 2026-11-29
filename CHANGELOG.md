@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Ürün modülleri kendi migration'larını getirebilir
+
+**Eklendi**
+- Sunucu ürün modülü manifesti isteğe bağlı `migrationsDir` alanını (mutlak dizin yolu) kabul eder; kayıt sırasında var olan bir dizin olduğu doğrulanır. Migration koşucusu (`node server/scripts/migrate.js`, sağlık denetimi, güncelleme işleyicisi) CORE migration'larından sonra kurulu modüllerin migration'larını da bulur: önce CORE, sonra modül anahtarı, sonra dosya adı sırasıyla. Modül migration'ları aynı `Migration` kaydına `<modülAnahtarı>:<dosya>` adıyla yazılır, böylece CORE adlarıyla çakışmaz; idempotentlik ve `{ deferred: true }` davranışı aynıdır. `--to` hedef sürümü yalnız CORE migration'larını sınırlar. Modül kurulu değilse davranış değişmez (`docs/product/13-product-module-api.md`). (T2.2)
+
 ### Ürün modüllerinin betikle kurulması, doğrulanması ve kaldırılması
 
 **Eklendi**

@@ -1,8 +1,39 @@
 import { readdir } from 'node:fs/promises';
+import { statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 
 export const custodialProductMode = () => ({ mode: 'custodial', disabledApiPrefixes: [] });
+
+/**
+ * Validate the optional `migrationsDir` manifest field: an absolute path to an
+ * existing directory the migration runner scans. Shared with
+ * `server/migrations/index.js` so a module source is accepted (or refused) the
+ * same way wherever it comes from.
+ * @param {unknown} value
+ * @param {string} [key] module key, for the error message
+ * @returns {string} the validated directory
+ * @throws {TypeError} when the value is not an absolute path to an existing directory
+ */
+export function assertMigrationsDir(value, key = '?') {
+  if (typeof value !== 'string' || value === '') {
+    throw new TypeError(`Invalid migrationsDir for extension ${key}: expected a directory path string`);
+  }
+  if (!isAbsolute(value)) {
+    throw new TypeError(`Invalid migrationsDir for extension ${key}: must be an absolute path`);
+  }
+  let stats;
+  try {
+    stats = statSync(value);
+  } catch {
+    throw new TypeError(`Invalid migrationsDir for extension ${key}: no such directory`);
+  }
+  if (!stats.isDirectory()) {
+    throw new TypeError(`Invalid migrationsDir for extension ${key}: not a directory`);
+  }
+  return value;
+}
+
 export function underPrefix(path, prefix) {
   // Express routes are case-insensitive by default.
   const normalized = path.toLowerCase();
@@ -29,6 +60,7 @@ export function createExtensionRegistry({ findTenant = async () => null, current
     if (manifest.jobs && (typeof manifest.jobs.start !== 'function' || typeof manifest.jobs.stop !== 'function')) {
       throw new TypeError('Jobs require start and stop');
     }
+    if (manifest.migrationsDir !== undefined) assertMigrationsDir(manifest.migrationsDir, manifest.key);
     modules.set(manifest.key, manifest);
   }
 
@@ -119,6 +151,17 @@ export function createExtensionRegistry({ findTenant = async () => null, current
     }
   }
 
+  /**
+   * Installed modules that declare a `migrationsDir`, in registration order.
+   * The migration runner namespaces their migration names with the module key.
+   * @returns {{ key: string, migrationsDir: string }[]}
+   */
+  function migrationDirs() {
+    return [...modules.entries()]
+      .filter(([, manifest]) => typeof manifest.migrationsDir === 'string')
+      .map(([key, manifest]) => ({ key, migrationsDir: manifest.migrationsDir }));
+  }
+
   async function stopJobs() {
     const errors = [];
     for (const [key, { jobs, handle, context }] of [...started].reverse()) {
@@ -142,5 +185,5 @@ export function createExtensionRegistry({ findTenant = async () => null, current
   }
 
   return { register, discover, productMode, productModeInfo, custodialGate, assertCustodialMoney,
-    mount, startJobs, stopJobs, keys: () => [...modules.keys()] };
+    mount, startJobs, stopJobs, keys: () => [...modules.keys()], migrationDirs };
 }
