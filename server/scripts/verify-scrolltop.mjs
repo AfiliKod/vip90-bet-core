@@ -49,8 +49,8 @@ async function main() {
   await page.waitForSelector('input[name="username"]', { state: 'detached', timeout: 15000 });
 
   console.log('🔥 ScrollToTop Doğrulaması\n');
-  await checkPage(page, '/bahis', 'Bahis sayfası');
-  await checkPage(page, '/canli', 'Canlı sayfası');
+  await checkPage(page, '/sports-betting', 'Bahis sayfası');
+  await checkPage(page, '/live-betting', 'Canlı sayfası');
   await checkPage(page, '/', 'Ana sayfa (regresyon)');
   await checkPage(page, '/casino', 'Casino (regresyon)');
 

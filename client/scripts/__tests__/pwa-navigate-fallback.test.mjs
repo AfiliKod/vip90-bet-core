@@ -32,7 +32,7 @@ describe('SW navigate allowlist (gerçek App.jsx tablosu)', () => {
   });
 
   test('uygulama rotaları SW’den servis edilir', () => {
-    for (const p of ['/', '/?x=1', '/bahis', '/bahis/', '/bahis?x=1', '/canli', '/casino',
+    for (const p of ['/', '/?x=1', '/sports-betting', '/sports-betting/', '/sports-betting?x=1', '/live-betting', '/casino',
       '/events/123', '/igames/abc?x=1', '/games/crash', '/admin', '/admin/',
       '/admin/users', '/admin/platform?tab=seo', '/legal/terms', '/about', '/login',
       '/auth/callback', '/forgot-password', '/verify-email']) {
@@ -49,7 +49,7 @@ describe('SW navigate allowlist (gerçek App.jsx tablosu)', () => {
   });
 
   test('rota tablosunda olmayan yollar ağa gider → sunucunun 404’ü geçerli', () => {
-    for (const p of ['/olmayansayfa', '/admin/yok-boyle', '/events/1/2', '/bahis/ek',
+    for (const p of ['/olmayansayfa', '/admin/yok-boyle', '/events/1/2', '/sports-betting/ek',
       '/legal/yok', '/bahisx', '/ADMIN']) {
       assert.equal(servedBySW(p), false, p);
     }
@@ -82,7 +82,7 @@ describe('buildNavigateAllowlist / routePatternToRegExp', () => {
     assert.ok(re.test('/'));
     assert.ok(re.test('/?x=1'));
     assert.ok(re.test('//'));
-    assert.equal(re.test('/bahis'), false);
+    assert.equal(re.test('/sports-betting'), false);
   });
 
   test('boş rota listesi build’i düşürür (sessizce boş allowlist olmaz)', () => {

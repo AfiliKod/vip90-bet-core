@@ -74,8 +74,8 @@ function Footer({ onOpenHelp }) {
     {
       heading: t('nav.sports'),
       items: [
-        { label: t('nav.liveBetting'), to: '/bahis' },
-        { label: t('nav.upcomingMatches'), to: '/bahis' },
+        { label: t('nav.liveBetting'), to: '/live-betting' },
+        { label: t('nav.upcomingMatches'), to: '/sports-betting' },
         { label: t('nav.casino'), to: '/casino' },
         { label: t('nav.promotions'), to: '/promotions' },
       ],

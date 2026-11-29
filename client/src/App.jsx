@@ -106,6 +106,12 @@ function SiteChrome() {
   );
 }
 
+/** Eski yolu yeni yola taşır; query string ve hash korunur. */
+function LegacyRedirect({ to }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={`${to}${search}${hash}`} replace />;
+}
+
 export default function App() {
   const { t } = useTranslation();
   const { init } = useAuthStore();
@@ -162,8 +168,12 @@ export default function App() {
         <Route path="/login" element={<GuestRoute><Suspense fallback={<PageLoader />}><Login /></Suspense></GuestRoute>} />
         <Route path="/auth/callback" element={<Suspense fallback={<PageLoader />}><AuthCallback /></Suspense>} />
         <Route path="/" element={<Layout><Suspense fallback={<PageLoader />}><LandingPage /></Suspense></Layout>} />
-        <Route path="/bahis" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><Bahis /></Suspense></ModuleGate></Layout>} />
-        <Route path="/canli" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><Live /></Suspense></ModuleGate></Layout>} />
+        <Route path="/sports-betting" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><Bahis /></Suspense></ModuleGate></Layout>} />
+        <Route path="/live-betting" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><Live /></Suspense></ModuleGate></Layout>} />
+        {/* Eski Türkçe yollar (1.5.4 öncesi): yer imleri ve kayıtlı slider/kampanya linkleri ölü kalmasın.
+            Sunucu aynı yollara 301 döner (server/src/seo/http.js LEGACY_REDIRECTS); bu, uygulama içi geçişler içindir. */}
+        <Route path="/bahis" element={<LegacyRedirect to="/sports-betting" />} />
+        <Route path="/canli" element={<LegacyRedirect to="/live-betting" />} />
         <Route path="/events/:id" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><EventDetail /></Suspense></ModuleGate></Layout>} />
         <Route path="/casino" element={<Layout><ModuleGate module="casino-content"><Suspense fallback={<PageLoader />}><HomePage /></Suspense></ModuleGate></Layout>} />
         <Route path="/igames/:gameId" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><IgamesGame /></Suspense></ProtectedRoute>} />

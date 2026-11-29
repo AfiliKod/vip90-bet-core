@@ -55,7 +55,7 @@ describe('GET /sitemap.xml', () => {
     const res = await fetch(`${base}/sitemap.xml`);
     assert.match(res.headers.get('content-type'), /application\/xml/);
     const xml = await res.text();
-    for (const p of ['/', '/bahis', '/canli', '/casino', '/about', '/legal/terms']) {
+    for (const p of ['/', '/sports-betting', '/live-betting', '/casino', '/about', '/legal/terms']) {
       assert.ok(xml.includes(`<loc>https://vip90.bet${p}</loc>`), p);
     }
     assert.ok(!xml.includes('/admin'));
@@ -65,7 +65,7 @@ describe('GET /sitemap.xml', () => {
     values = { canonicalBase: 'https://vip90.bet' };
     usable = { betting: false, 'casino-content': true };
     const xml = await (await fetch(`${base}/sitemap.xml`)).text();
-    assert.ok(!xml.includes('/bahis') && !xml.includes('/canli'));
+    assert.ok(!xml.includes('/sports-betting') && !xml.includes('/live-betting'));
     assert.ok(xml.includes('/casino'));
     usable = { betting: true, 'casino-content': true };
   });

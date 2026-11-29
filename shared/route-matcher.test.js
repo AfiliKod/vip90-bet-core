@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { compilePattern, compileRoutes, matchRoute } from './route-matcher.js';
 
 const ROUTES = compileRoutes([
-  '/', '/bahis', '/canli', '/events/:id', '/igames/:gameId',
+  '/', '/sports-betting', '/live-betting', '/events/:id', '/igames/:gameId',
   '/games/crash', '/admin', '/admin/users', '/admin/analytics', '/legal/terms',
 ]);
 
@@ -32,7 +32,7 @@ describe('compilePattern', () => {
 
 describe('matchRoute', () => {
   test('trailing slash eşleşmeyi bozmaz', () => {
-    for (const p of ['/', '/bahis', '/admin', '/legal/terms']) {
+    for (const p of ['/', '/sports-betting', '/admin', '/legal/terms']) {
       assert.ok(has(p), p);
       assert.ok(has(`${p}/`), `${p}/`);
     }
@@ -48,7 +48,7 @@ describe('matchRoute', () => {
   });
 
   test('yok olmayan yollar eşleşmez', () => {
-    for (const p of ['/olmayansayfa', '/admin/yok-boyle', '/events/1/2', '/legal/yok', '/bahis/ek']) {
+    for (const p of ['/olmayansayfa', '/admin/yok-boyle', '/events/1/2', '/legal/yok', '/sports-betting/ek']) {
       assert.equal(has(p), false, p);
     }
   });
@@ -66,8 +66,8 @@ describe('matchRoute', () => {
   });
 
   test('bozuk girdiler atlanır, geçerli olanlar kalır', () => {
-    const c = compileRoutes([null, 42, {}, '/bahis', 'bahis']);
+    const c = compileRoutes([null, 42, {}, '/sports-betting', 'bahis']);
     assert.equal(c.length, 1);
-    assert.ok(matchRoute(c, '/bahis'));
+    assert.ok(matchRoute(c, '/sports-betting'));
   });
 });

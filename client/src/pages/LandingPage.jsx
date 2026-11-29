@@ -102,7 +102,7 @@ export default function LandingPage() {
     hero: <PromoHeroSlider />,
 
     liveBets: liveEvents.length > 0 || !liveLoaded ? (
-      <GameRowSection id="canli-maclar" icon="sensors" title={t('home.landing.liveNow')} subtitle={t('home.landing.liveNowDesc')} viewAllTo="/canli" viewAllLabel={t('home.landing.goLive')}>
+      <GameRowSection id="canli-maclar" icon="sensors" title={t('home.landing.liveNow')} subtitle={t('home.landing.liveNowDesc')} viewAllTo="/live-betting" viewAllLabel={t('home.landing.goLive')}>
         {liveEvents.length > 0 ? liveEvents.map(ev => <MatchCard key={ev._id} event={ev} live />) : skeletons(MatchSkeleton)}
       </GameRowSection>
     ) : null,
@@ -114,7 +114,7 @@ export default function LandingPage() {
     ) : null,
 
     sportsBets: upcomingEvents.length > 0 || upcoming === null ? (
-      <GameRowSection id="one-cikan-maclar" icon="sports_soccer" title={t('home.landing.featuredMatches')} subtitle={t('home.landing.featuredMatchesDesc')} viewAllTo="/bahis" viewAllLabel={t('home.landing.allMatches')}>
+      <GameRowSection id="one-cikan-maclar" icon="sports_soccer" title={t('home.landing.featuredMatches')} subtitle={t('home.landing.featuredMatchesDesc')} viewAllTo="/sports-betting" viewAllLabel={t('home.landing.allMatches')}>
         {upcomingEvents.length > 0 ? upcomingEvents.map(ev => <MatchCard key={ev._id} event={ev} />) : skeletons(MatchSkeleton)}
       </GameRowSection>
     ) : null,
@@ -142,7 +142,7 @@ export default function LandingPage() {
   const categories = [
     ...order.filter(id => ROW_LINKS[id] && SECTIONS[id]).map(id => ({ key: id, icon: ROW_LINKS[id].icon, label: ROW_LINKS[id].label, onClick: () => scrollTo(ROW_LINKS[id].target) })),
     ...(showNewGames ? [{ key: 'newGames', icon: 'fiber_new', label: t('home.sidebar.newGames'), onClick: () => scrollTo('yeni-oyunlar') }] : []),
-    ...(bettingOn ? [{ key: 'sports', icon: 'sports', label: t('nav.sports'), onClick: () => navigate('/bahis') }] : []),
+    ...(bettingOn ? [{ key: 'sports', icon: 'sports', label: t('nav.sports'), onClick: () => navigate('/sports-betting') }] : []),
     ...(casinoOn ? [{ key: 'casino', icon: 'casino', label: t('nav.casino'), onClick: () => navigate('/casino') }] : []),
   ];
 

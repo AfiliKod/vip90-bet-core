@@ -58,9 +58,9 @@ describe('parseRoutes', () => {
   test('statik rotalar kaynak sırasıyla çıkar', () => {
     assert.deepEqual(parse(`
       <Route path="/" element={<Home />} />
-      <Route path="/bahis" element={<Bahis />} />
+      <Route path="/sports-betting" element={<Bahis />} />
       <Route path="/login" element={<Login />} />
-    `), ['/', '/bahis', '/login']);
+    `), ['/', '/sports-betting', '/login']);
   });
 
   test('paramlı segmentler korunur', () => {
@@ -134,7 +134,7 @@ describe('parseRoutes', () => {
 
 describe('buildManifest', () => {
   test('gövde: generatedAt + count + patterns', () => {
-    const out = JSON.parse(buildManifest(['/', '/bahis'], '2026-10-08T00:00:00.000Z'));
-    assert.deepEqual(out, { generatedAt: '2026-10-08T00:00:00.000Z', count: 2, patterns: ['/', '/bahis'] });
+    const out = JSON.parse(buildManifest(['/', '/sports-betting'], '2026-10-08T00:00:00.000Z'));
+    assert.deepEqual(out, { generatedAt: '2026-10-08T00:00:00.000Z', count: 2, patterns: ['/', '/sports-betting'] });
   });
 });

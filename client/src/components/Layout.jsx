@@ -24,7 +24,7 @@ export default function Layout({ children, noSidebar = false }) {
   // korumaya devam ediyor. `noSidebar` yalnız 404 sayfası için: eşleşmeyen
   // yolda sidebar'ın veri çekmesine gerek yok.
   const SIMPLE_PATHS = ['/promotions', '/help', '/profile', '/my-bets', '/settings', '/about', '/career', '/press', '/contact'];
-  const showSidebar = !noSidebar && !pathname.startsWith('/casino') && !pathname.startsWith('/events/') && !pathname.startsWith('/legal') && pathname !== '/' && pathname !== '/bahis' && pathname !== '/canli' && !SIMPLE_PATHS.includes(pathname);
+  const showSidebar = !noSidebar && !pathname.startsWith('/casino') && !pathname.startsWith('/events/') && !pathname.startsWith('/legal') && pathname !== '/' && pathname !== '/sports-betting' && pathname !== '/live-betting' && !SIMPLE_PATHS.includes(pathname);
 
   return (
     <div className="pb-14 lg:pb-0 relative" style={{ height: 'calc(100vh - 56px)' }}>
