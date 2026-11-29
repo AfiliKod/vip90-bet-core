@@ -94,6 +94,13 @@ Its methods are `register(manifest)`, `wrapApp(element)`, `routeGroups()`, `hide
 before rendering. Registration does not mark a lazy CORE locale as loaded or discard its dictionary.
 The four `admin.productMode.*` messages belong to CORE and are available in all eight dictionaries.
 
+For direct HTTP navigation and PWA navigation fallback, an installed client module also supplies
+`client/src/premium/<name>/routes.json`: a JSON array of concrete absolute route patterns such as
+`["/example", "/example/play/:game"]`. Build tools merge this metadata with CORE's routes without
+importing module JSX or SDKs. List both variants of optional parameters explicitly; root overrides,
+wildcards and query strings are rejected. Keep this list consistent with the module's route group.
+Missing metadata contributes no routes; removing the module removes its patterns on the next build.
+
 ## CORE admin gates
 
 `client/src/utils/custodialFeatures.js` maps admin features to the APIs they use. The server supplies the

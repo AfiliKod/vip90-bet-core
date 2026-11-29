@@ -19,8 +19,7 @@
  * `/bahis/` eşleşmeli, `/events/1/2` ya da `/admin/yok-boyle` **eşleşmemeli**
  * (sunucu onlara 404 veriyor).
  */
-import { readFileSync } from 'fs';
-import { APP_JSX, parseRoutes } from './emit-route-manifest.mjs';
+import { APP_JSX, appRoutePatterns } from './emit-route-manifest.mjs';
 
 const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -45,5 +44,5 @@ export function buildNavigateAllowlist(patterns) {
 
 /** Gerçek `App.jsx` rota tablosundan allowlist (build sırasında çağrılır). */
 export function appNavigateAllowlist(appPath = APP_JSX) {
-  return buildNavigateAllowlist(parseRoutes(readFileSync(appPath, 'utf8')));
+  return buildNavigateAllowlist(appRoutePatterns(appPath));
 }

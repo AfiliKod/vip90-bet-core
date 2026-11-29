@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### İstemci eklentilerinin HTTP ve PWA rota bildirimi
+
+**Eklendi**
+- Kurulu istemci eklentileri `routes.json` ile kendi rota desenlerini derlemeye ekleyebilir; HTTP rota bildirimi ve servis çalışanı aynı listeyi kullanır. Böylece eklenti sayfasına doğrudan giriş 404'e düşmez; eklenti kaldırıldığında desenleri sonraki derlemeden çıkar. Çekirdek, eklenti JSX dosyalarını veya SDK bağımlılıklarını bu işlem için yüklemez. (T1.4)
+
 ### Karışık tenancy modu açılış koruması
 
 **Kırılan Değişiklikler**
