@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Üst menüdeki Casino bağlantısı `/casino`'ya gider
+
+**Düzeltildi**
+- Masaüstü üst menüdeki "Casino" bağlantısı hâlâ `/`'e gidiyordu; `/` artık bağımsız açılış sayfası olduğundan casino lobisine değil açılış sayfasına düşülüyordu. Bağlantı `/casino`'ya çevrildi (aktif vurgusu zaten `/casino`'ya bakıyordu). Alt menü, alt bilgi ve mobil arama zaten `/casino` kullanıyordu.
+
 ## [1.5.3] — 2026-11-28
 
 ### Hoş geldin bonusu ilk para yatırmaya bağlı

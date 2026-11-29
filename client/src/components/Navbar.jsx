@@ -51,7 +51,7 @@ export default function Navbar() {
           {logo ? <img src={logo} alt={siteName || 'Logo'} className="h-8 w-auto object-contain" /> : <><span className="text-2xl">💎</span> {siteName}</>}
         </Link>
         <div className="hidden lg:flex items-center gap-1 flex-1 overflow-x-auto">
-          <Link to="/" className={`relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(casinoActive)}`}>{t('nav.casino')}</Link>
+          <Link to="/casino" className={`relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(casinoActive)}`}>{t('nav.casino')}</Link>
           <NavLink to="/bahis" end className={({isActive}) => `relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(isActive)}`}>{t('home.sports.title')}</NavLink>
           <NavLink to="/canli" className={({isActive}) => `relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(isActive)}`}>{t('nav.liveBetting')}</NavLink>
           <NavLink to="/promotions" className={({isActive}) => `relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(isActive)}`}>{t('nav.promotions')}</NavLink>
