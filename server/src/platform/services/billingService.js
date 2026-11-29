@@ -1,6 +1,5 @@
 import PartnerStatement from '../../models/PartnerStatement.js';
 import StatementLine from '../../models/StatementLine.js';
-import TenantDailyStat from '../../models/TenantDailyStat.js';
 import PartnerOperatorLink from '../../models/PartnerOperatorLink.js';
 import OperatorFeePlan from '../../models/OperatorFeePlan.js';
 import Partner from '../../models/Partner.js';
@@ -18,6 +17,7 @@ import {
   findActiveFeePlan,
 } from './commissionCalculator.js';
 import { writePlatformLevelAudit } from './platformAudit.js';
+import { loadFinanceDailyRows } from '../../services/financeDailyRows.js';
 
 
 
@@ -72,10 +72,15 @@ export async function generatePartnerStatements({ partnerId, periodStart, period
 
     const links = await PartnerOperatorLink.find({ partnerId }).lean();
     const tenantIds = links.map((link) => link.tenantId);
-    const stats = await TenantDailyStat.find({
-      tenantId: { $in: tenantIds },
-      date: { $gte: periodStart, $lte: periodEnd },
-    }).lean();
+    // Custodial daily stats merged with product module figures (one shared helper, never added twice).
+    const { rows: stats, warnings: currencyWarnings } = await loadFinanceDailyRows({
+      tenantIds,
+      from: periodStart,
+      to: periodEnd,
+    });
+    if (currencyWarnings.length) {
+      console.warn(`[billing] ${currencyWarnings.length} product module figure group(s) left out of partner ${partner.key}'s statements: no reporting currency mapping`);
+    }
     const feePlans = await OperatorFeePlan.find({ tenantId: { $in: tenantIds } }).lean();
 
     // Fetch referenced NgrDefinition records for any links or partner terms where base === 'ngr' or model === 'revshare_ngr'
@@ -191,9 +196,19 @@ export async function generatePartnerStatements({ partnerId, periodStart, period
       }
 
       const ngrDefinitionsUsed = Array.from(ngrDefsUsedMap.values());
+      // Product module fee revenue is operator income outside GGR/NGR: its own figure, never a line amount.
+      const feeRevenueRows = stats.filter((stat) => (stat.currency || 'TRY') === currency && stat.feeRevenue !== undefined);
+      const { feeRevenue: _staleFeeRevenue, moduleCurrencyWarnings: _staleWarnings, ...previousMetadata } = statement.metadata || {};
       statement.metadata = {
-        ...(statement.metadata || {}),
+        ...previousMetadata,
         ...(ngrDefinitionsUsed.length > 0 ? { ngrDefinitionsUsed } : {}),
+        ...(feeRevenueRows.length > 0 ? {
+          feeRevenue: {
+            amount: fromMinorUnits(feeRevenueRows.reduce((sum, stat) => sum + toMinorUnits(stat.feeRevenue || 0), 0)),
+            count: feeRevenueRows.reduce((sum, stat) => sum + (stat.feeRevenueCount || 0), 0),
+          },
+        } : {}),
+        ...(currencyWarnings.length > 0 ? { moduleCurrencyWarnings: currencyWarnings } : {}),
       };
 
       await statement.save();

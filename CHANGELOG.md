@@ -18,6 +18,19 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### NGR, gelir paylaşımı ve faturalama ürün modülü rakamlarını içerir
+
+**Değişti**
+- İş ortağı ekstreleri ve gelir paylaşımı, NGR, platformlar arası ve spor bahsi oran raporları ile iş ortağı metrikleri günlük satırlarını tek ortak birleştirmeden (`server/src/services/financeDailyRows.js`) okur: modül kaynaklarının `casinoTurnover`, `casinoGgr`, `sportsTurnover`, `sportsGgrRealized`, `bonusCost` ve `providerFees` değerleri aynı kiracı, gün ve raporlama para biriminin emanetli değerlerine bir kez eklenir; böylece GGR, NGR bileşenleri ve kesintileri ile ciro tabanlarına girer. Yalnız modül rakamı olan bir gün, emanetli sütunları sıfır olan bir satır olur. Modül satırı olmayan kiracının çıktıları birebir aynıdır. (T7.3)
+- `feeRevenue` / `feeRevenueCount` operatör geliridir; GGR, NGR ya da komisyon tabanı değildir. Ekstrede `metadata.feeRevenue` (`{ amount, count }`), raporlarda `feeRevenue` sütunu ve toplamı, iş ortağı metriklerinde `totals.feeRevenue` / `feeRevenueCount` olarak ayrı gösterilir; bu alanlar yalnız dönemde modül rakamı varsa bulunur. Modül rakamı içeren günden hesaplanan ekstre satırı modül payını `metadata.moduleFigures` alanında taşır. (T7.3)
+
+**Eklendi**
+- Platform düzeyinde modül para birimi → raporlama para birimi tablosu: modül para birimi başına bir platform ayarı `finance.moduleCurrency.<sembol>` = `{ "currency": "<CORE kodu>", "rate": <sayı> }`. `finance-001-module-currency-map` migration'ı (çok kiracılı modda; tek modda ertelenir) `tUSD` ve `USDC` için `USD`, oran `1` kayıtlarını ekler, var olan kaydı değiştirmez. Ne CORE para birimi ne de geçerli eşlemesi olan modül satırı hiçbir toplama girmez; raporlar ve iş ortağı metrikleri `warnings` (`MODULE_CURRENCY_UNMAPPED`), ekstreler `metadata.moduleCurrencyWarnings` döndürür. (T7.3)
+- Günlük toplama işi: sunucu her gün 00:30 UTC'de etkin ve askıdaki her kiracı için dün ve bugünün istatistiklerini (kiracının etkin para biriminde emanetli satır, ardından yetkili modül kaynakları kendi geriye bakış günleriyle) yeniden hesaplar. İdempotenttir; dağıtık kilit olmadığından tek uygulama örneği varsayılır (`docs/product/12-cok-operator.md`). (T7.3)
+
+**Kırılan Değişiklikler**
+- Ürün modülü rakamı olan kiracılar için iş ortağı ekstre tutarları, rapor toplamları ve metrikler artık modül GGR'ını içerir; rapor/metrik yanıtlarına isteğe bağlı `feeRevenue`, `feeRevenueCount` ve `warnings` alanları, ekstre `metadata`'sına `feeRevenue` ve `moduleCurrencyWarnings` eklenebilir. Modül rakamı olmayan kurulumlarda yanıt biçimi ve tutarlar değişmez. Düzenlenmiş (`issued`/`settled`) ekstreler yeniden hesaplanmaz. (T7.3)
+
 ### Ürün modülleri için finans kaynakları
 
 **Eklendi**
