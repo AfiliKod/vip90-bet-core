@@ -108,6 +108,27 @@ console.log('\n━━━ Security Suites (node:test, test/security/) ━━━')
   }
 }
 
+// Regression suites use the same guarded node:test preload as root npm test.
+console.log('\n━━━ Single-operator Regression Suites (node:test) ━━━');
+{
+  const fs = require('fs');
+  const dir = path.join(__dirname, '..', 'test', 'regression');
+  const files = fs.existsSync(dir)
+    ? fs.readdirSync(dir).filter(f => f.endsWith('.test.js')).sort().map(f => path.join(dir, f))
+    : [];
+  if (files.length) {
+    const start = Date.now();
+    const r = spawnSync('node', [
+      '--test', '--experimental-test-module-mocks',
+      '--import', path.join(__dirname, '..', 'test', 'helpers', 'await-model-indexes.mjs'),
+      ...files,
+    ], { cwd: path.join(__dirname, '../..'), stdio: 'inherit', env: { ...process.env, NODE_ENV: 'test' } });
+    const duration = ((Date.now() - start) / 1000).toFixed(1);
+    results.push({ name: 'test/regression/*.test.js', label: 'Regression', status: r.status, duration, type: 'regression' });
+    if (r.status !== 0) allOk = false;
+  }
+}
+
 // Summary
 console.log('\n' + '═'.repeat(60));
 console.log('📊 GENEL ÖZET');
