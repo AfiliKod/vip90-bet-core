@@ -34,6 +34,7 @@ import { initDefaultSegments } from './services/playerSegment.js';
 import { initDefaultSmsTemplates } from './services/smsTemplate.js';
 import { initDefaultSmsSender } from './services/smsSender.js';
 import { assertTenancyStartup, getTenancyMode, refreshTenantIdBackfillGate } from './config/tenancy.js';
+import { assertTenancyModeMatchesDatabase } from './tenancy/modeGuard.js';
 import { runTenancyBoot } from './tenancy/defaultTenant.js';
 import { startDemoJobs } from './jobs/demoJobs.js';
 import { startCapacitySampler } from './services/capacityMetrics.js';
@@ -174,8 +175,31 @@ process.on('uncaughtException', (err) => {
   process.exit(1);
 });
 
+// Mixed-mode startup guard: no model may auto-build indexes until the tenancy mode
+// has been checked against the database below. A single-mode process on a
+// multi-tenant database would recreate User's global unique indexes through
+// autoIndex and silently break per-tenant uniqueness (migration 0010).
+mongoose.set('autoIndex', false);
+
 connectDB()
   .then(async () => {
+    try {
+      await assertTenancyModeMatchesDatabase();
+    } catch (err) {
+      console.error('Tenancy mode guard error:', err.message);
+      errorLogger.critical('tenancy_mode_guard', err.message);
+      process.exit(1);
+      return;
+    }
+    // Mode matches the database: build exactly what autoIndex would have built for
+    // the models compiled so far; models compiled later index normally again.
+    mongoose.set('autoIndex', true);
+    // Like autoIndex, a failed build is logged, not fatal.
+    const modelNames = mongoose.modelNames();
+    const indexBuilds = await Promise.allSettled(modelNames.map((name) => mongoose.model(name).createIndexes()));
+    indexBuilds.forEach((result, i) => {
+      if (result.status === 'rejected') console.error(`Index build failed for ${modelNames[i]}:`, result.reason?.message);
+    });
     // Admin-adjusted crypto limits/rate/network survive a restart (V17); never throws.
     await hydrateCryptoSettings({ force: true });
     await runTenancyBoot();

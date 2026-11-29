@@ -43,6 +43,8 @@ This group has no separate environment variables for partners or billing: partne
 
 `PLATFORM_HOST` is used only in setup flows that accept a host name or an origin with a scheme; `platform.example.com` is sufficient. See [12 — Multi-Operator Installation](12-cok-operator.md) for the detailed operating flow.
 
+A process started with `TENANCY_MODE` unset or `single` refuses to boot against a central database: at startup the server counts tenants that are not `closed`, and with more than one it logs `TENANCY_MODE_MISMATCH` and exits — start it with `TENANCY_MODE=multi`. Before this guard, such a misconfigured process re-created the old global unique indexes on `User` through Mongoose autoIndex and silently broke per-tenant uniqueness. Single-tenant installs and correctly configured multi installs are unaffected; automatic index building only pauses until this check passes (`server/src/tenancy/modeGuard.js`).
+
 
 Description of the keys in `server/.env.example`, checked against the code that reads them. Example files contain a few variables the code does **not** read; those are marked below (and the root `.env.example` is an older file that additionally lists variables that no longer exist, such as the rate-limit tunables). In the Docker path the file is the root `.env` (see `.env.docker.example`), not `server/.env`.
 
