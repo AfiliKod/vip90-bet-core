@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Ürün modülleri için platform rotaları
+
+**Eklendi**
+- Ürün modülleri `platformRoutes` ile `/api/platform/modules/<modülAnahtarı>` altında platform rotaları sunabilir. Bu rotalar kiracı yetkisinden bağımsızdır; çok kiracılı modda platform ana makinesi, platform personeli ve `platform:tenants:manage` yetkisiyle korunur.
+
 ### Ürün modülleri kendi migration'larını getirebilir
 
 **Eklendi**

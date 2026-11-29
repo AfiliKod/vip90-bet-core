@@ -96,6 +96,7 @@ are optional:
 | --- | --- | --- |
 | `productMode` | `(tenant) => { mode, disabledApiPrefixes } \| null`, optionally async | Called only when this module key occurs in `tenant.entitlements.modules`. The first non-null provider wins; `null` delegates to the next provider. `mode` is `custodial` or `noncustodial`; prefixes are absolute `/api/…` paths. |
 | `rawBodyRoutes` | `[{ path, router }]` | Express routers mounted after tenant resolution, the API rate limiter, admin IP allowlist and custodial gate, **before every CORE body parser**. The module supplies its own raw parser, size limit, authentication and HMAC verification. |
+| `platformRoutes` | `[{ path, router }]` | Multi-mode platform-only routers at `/api/platform/modules/<key><path>`, where `path` starts with `/`. CORE applies the platform host guard, platform staff authentication and `platform:tenants:manage` permission; tenant entitlement is not checked. Routers may add stricter checks. Unavailable in single mode. |
 | `routes` | `[{ path, router }]` | Express routers mounted after CORE JSON/urlencoded parsing, sanitization and cookies, before CORE route fallbacks. `path` starts with `/api/`. The entitlement is checked on each request. Module routes must provide their own authentication/authorization. |
 | `profileRoutes` | Express router / middleware | Merged at `/api/users/me`, after CORE `requireAuth`, before CORE `/me` handlers. Paths are relative to `/me`: `router.get('/profile', …)` serves `/api/users/me/profile`. An entitled module can handle a CORE `/me` path; calling `next()` retains the CORE fallback. Validation and module profile storage belong to the module. |
 | `jobs` | `{ start(context), stop(handle, context) }`, optionally async | `start` returns an opaque handle. Context is `{ app, httpServer, io }`. CORE starts jobs after database/tenancy boot, before listening, and awaits stops before disconnecting MongoDB on shutdown. |
@@ -129,7 +130,7 @@ CORE owns the following runtime methods on `extensions` from `server/src/extensi
 - `extensions.productModeInfo(req): Promise<{ productMode, disabledApiPrefixes }>` — public response shape.
 - `extensions.custodialGate(req, res, next)` — answers `410` with `error.code: 'CUSTODIAL_DISABLED'` for a disabled API prefix or its descendants. Matching follows Express's default case-insensitive path semantics and uses segment boundaries.
 - `extensions.assertCustodialMoney(tenantId?): Promise<void>` — throws the same status/code for a noncustodial tenant. Without an explicit id it uses the current tenant context, or the default tenant in single mode. `sendTip` and `createRain` call it before balance work, covering both HTTP and Socket.IO. `chat:error` includes the code on refusal.
-- `extensions.mount(appOrRouter, 'rawBodyRoutes' | 'routes' | 'profileRoutes'): void` — installs entitlement-aware dispatchers.
+- `extensions.mount(appOrRouter, 'rawBodyRoutes' | 'routes' | 'profileRoutes' | 'platformRoutes'): void` — installs dispatchers; `platformRoutes` must only be mounted behind the CORE platform guard.
 - `extensions.startJobs(context): Promise<void>` / `extensions.stopJobs(): Promise<void>` — lifecycle calls.
 - `extensions.migrationDirs(): { key, migrationsDir }[]` — installed modules that ship migrations.
 

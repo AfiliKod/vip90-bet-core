@@ -67,10 +67,15 @@ const REPORTS_READ = 'platform:reports:read';
 const BILLING_READ = 'platform:billing:read';
 const BILLING_MANAGE = 'platform:billing:manage';
 
-export function createPlatformRouter() {
+export function createPlatformRouter(extensionRegistry) {
   const router = Router();
 
   router.use(requireStaff('platform'));
+  if (extensionRegistry) {
+    const modules = Router();
+    extensionRegistry.mount(modules, 'platformRoutes');
+    router.use('/modules', requireStaffPermission(TENANTS_MANAGE), modules);
+  }
 
   router.get('/system/scope-gates', requireStaffPermission(TENANTS_MANAGE), getScopeGates);
   router.get('/system/capacity', requireStaffPermission(TENANTS_MANAGE), getCapacity);
