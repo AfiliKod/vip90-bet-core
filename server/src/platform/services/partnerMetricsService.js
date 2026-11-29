@@ -1,5 +1,6 @@
-import TenantDailyStat from '../../models/TenantDailyStat.js';
 import PartnerOperatorLink from '../../models/PartnerOperatorLink.js';
+import { loadFinanceDailyRows } from '../../services/financeDailyRows.js';
+import { fromMinorUnits, toMinorUnits } from './commissionCalculator.js';
 
 export async function getPartnerLinkedTenantIds(partnerId) {
   const links = await PartnerOperatorLink.find({ partnerId, validTo: null }).select('tenantId').lean();
@@ -11,16 +12,6 @@ export function applySmallCellSuppression(activePlayers) {
     return '<5';
   }
   return activePlayers;
-}
-
-function statsFilter(tenantIds, { from, to } = {}) {
-  const filter = { tenantId: { $in: tenantIds } };
-  if (from || to) {
-    filter.date = {};
-    if (from) filter.date.$gte = from;
-    if (to) filter.date.$lte = to;
-  }
-  return filter;
 }
 
 function emptyTotals() {
@@ -48,20 +39,31 @@ function sumStats(stats) {
     totals.withdrawals += s.withdrawals || 0;
     totals.activePlayers += s.activePlayers || 0;
   }
+  // Product module fee revenue (operator income outside GGR) appears only when a module reported it.
+  const feeRows = stats.filter((s) => s.feeRevenue !== undefined);
+  if (feeRows.length > 0) {
+    totals.feeRevenue = fromMinorUnits(feeRows.reduce((sum, s) => sum + toMinorUnits(s.feeRevenue || 0), 0));
+    totals.feeRevenueCount = feeRows.reduce((sum, s) => sum + (s.feeRevenueCount || 0), 0);
+  }
   totals.activePlayers = applySmallCellSuppression(totals.activePlayers);
   return totals;
 }
 
+/** Custodial daily stats merged with product module figures (services/financeDailyRows.js). */
+async function loadStats(tenantIds, { from, to } = {}) {
+  return loadFinanceDailyRows({ tenantIds, from, to });
+}
+
 export async function getPortfolioMetrics(partnerId, { from, to } = {}) {
   const tenantIds = await getPartnerLinkedTenantIds(partnerId);
-  const stats = await TenantDailyStat.find(statsFilter(tenantIds, { from, to })).lean();
+  const { rows: stats, warnings } = await loadStats(tenantIds, { from, to });
   // Totals only: raw per-day rows would expose unsuppressed small cells (K27).
-  return { tenantCount: tenantIds.length, totals: sumStats(stats) };
+  return { tenantCount: tenantIds.length, totals: sumStats(stats), ...(warnings.length ? { warnings } : {}) };
 }
 
 export async function getTenantMetrics(partnerId, tenantId, { from, to } = {}) {
   const linked = await PartnerOperatorLink.exists({ partnerId, tenantId, validTo: null });
   if (!linked) return { metrics: null };
-  const stats = await TenantDailyStat.find(statsFilter([tenantId], { from, to })).lean();
-  return { metrics: sumStats(stats) };
+  const { rows: stats, warnings } = await loadStats([tenantId], { from, to });
+  return { metrics: sumStats(stats), ...(warnings.length ? { warnings } : {}) };
 }

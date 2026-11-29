@@ -1,8 +1,8 @@
-import TenantDailyStat from '../../models/TenantDailyStat.js';
 import OperatorFeePlan from '../../models/OperatorFeePlan.js';
 import PartnerStatement from '../../models/PartnerStatement.js';
 import Tenant from '../../models/Tenant.js';
 import Partner from '../../models/Partner.js';
+import { loadFinanceDailyRows } from '../../services/financeDailyRows.js';
 import { roundMoney, findActiveFeePlan, toMinorUnits, fromMinorUnits, multiplyMinorUnitsByRate } from './commissionCalculator.js';
 
 /**
@@ -16,8 +16,10 @@ import { roundMoney, findActiveFeePlan, toMinorUnits, fromMinorUnits, multiplyMi
  * @returns {Promise<{ report: Array<object>, totals: object, currency: string, period: { from: string, to: string } }>}
  */
 export async function getCrossTenantPerformanceReport({ from, to, groupBy = 'tenant', currency = 'TRY' }) {
-  const match = { date: { $gte: from, $lte: to }, currency };
-  const stats = await TenantDailyStat.find(match).populate('tenantId', 'key name').lean();
+  // Custodial daily stats merged with product module figures (services/financeDailyRows.js).
+  const { rows: stats, warnings } = await loadFinanceDailyRows({ from, to, currency, populateTenant: 'key name' });
+  // Product module fee revenue is operator income, never GGR: its own column, present only when reported.
+  const withFeeRevenue = stats.some((s) => s.feeRevenue !== undefined);
 
   const grouped = {};
   const totals = {
@@ -27,6 +29,7 @@ export async function getCrossTenantPerformanceReport({ from, to, groupBy = 'ten
     sportsGgrRealized: 0,
     totalGgr: 0,
     activePlayers: 0,
+    ...(withFeeRevenue ? { feeRevenue: 0 } : {}),
   };
 
   for (const s of stats) {
@@ -44,6 +47,7 @@ export async function getCrossTenantPerformanceReport({ from, to, groupBy = 'ten
         sportsGgrRealized: 0,
         totalGgr: 0,
         activePlayers: 0,
+        ...(withFeeRevenue ? { feeRevenue: 0 } : {}),
       };
     }
 
@@ -68,6 +72,11 @@ export async function getCrossTenantPerformanceReport({ from, to, groupBy = 'ten
     totals.sportsGgrRealized += sGgr;
     totals.totalGgr += totGgr;
     totals.activePlayers += actPlayers;
+
+    if (withFeeRevenue) {
+      item.feeRevenue += s.feeRevenue || 0;
+      totals.feeRevenue += s.feeRevenue || 0;
+    }
   }
 
   for (const item of Object.values(grouped)) {
@@ -76,6 +85,7 @@ export async function getCrossTenantPerformanceReport({ from, to, groupBy = 'ten
     item.sportsTurnover = roundMoney(item.sportsTurnover);
     item.sportsGgrRealized = roundMoney(item.sportsGgrRealized);
     item.totalGgr = roundMoney(item.totalGgr);
+    if (withFeeRevenue) item.feeRevenue = roundMoney(item.feeRevenue);
   }
 
   totals.casinoTurnover = roundMoney(totals.casinoTurnover);
@@ -83,8 +93,15 @@ export async function getCrossTenantPerformanceReport({ from, to, groupBy = 'ten
   totals.sportsTurnover = roundMoney(totals.sportsTurnover);
   totals.sportsGgrRealized = roundMoney(totals.sportsGgrRealized);
   totals.totalGgr = roundMoney(totals.totalGgr);
+  if (withFeeRevenue) totals.feeRevenue = roundMoney(totals.feeRevenue);
 
-  return { report: Object.values(grouped), totals, currency, period: { from, to } };
+  return {
+    report: Object.values(grouped),
+    totals,
+    currency,
+    period: { from, to },
+    ...(warnings.length ? { warnings } : {}),
+  };
 }
 
 /**
@@ -97,9 +114,7 @@ export async function getCrossTenantPerformanceReport({ from, to, groupBy = 'ten
  * @returns {Promise<{ report: Array<object>, totals: object, currency: string, period: { from: string, to: string } }>}
  */
 export async function getSportsbookOddsReport({ from, to, currency = 'TRY' }) {
-  const stats = await TenantDailyStat.find({ date: { $gte: from, $lte: to }, currency })
-    .populate('tenantId', 'key name')
-    .lean();
+  const { rows: stats, warnings } = await loadFinanceDailyRows({ from, to, currency, populateTenant: 'key name' });
 
   // Every plan that may have applied in the period; each day uses the plan
   // valid on that day (K20), the fixed fee uses the plan valid at period end.
@@ -157,7 +172,13 @@ export async function getSportsbookOddsReport({ from, to, currency = 'TRY' }) {
     totals.totalFee = roundMoney(totals.totalFee + item.totalFee);
   }
 
-  return { report: Object.values(byTenant), totals, currency, period: { from, to } };
+  return {
+    report: Object.values(byTenant),
+    totals,
+    currency,
+    period: { from, to },
+    ...(warnings.length ? { warnings } : {}),
+  };
 }
 
 /**

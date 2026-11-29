@@ -220,8 +220,8 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
     );
     assert.deepEqual(
       report.single.deferred.map((m) => m.name),
-      ['platform-001-bootstrap', 'tenancy-006-user-unique-per-tenant', 'compliance-001-policies'],
-      '0009, 0010 and 0011 defer in single mode',
+      ['platform-001-bootstrap', 'tenancy-006-user-unique-per-tenant', 'compliance-001-policies', 'finance-001-module-currency-map'],
+      '0009, 0010, 0011 and 0012 defer in single mode',
     );
     stateAfterU1 = report.state;
 
@@ -355,7 +355,7 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
     assert.equal(secondReport.single.skipped, 7, 'all 7 applied migrations skipped');
     assert.deepEqual(
       secondReport.single.deferred.map((m) => m.name),
-      ['platform-001-bootstrap', 'tenancy-006-user-unique-per-tenant', 'compliance-001-policies'],
+      ['platform-001-bootstrap', 'tenancy-006-user-unique-per-tenant', 'compliance-001-policies', 'finance-001-module-currency-map'],
     );
     assert.deepEqual(
       secondReport.state.counts,
@@ -436,8 +436,8 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
     assert.equal(multiReport.ok, true);
     assert.deepEqual(
       multiReport.multi.applied.map((m) => m.name),
-      ['platform-001-bootstrap', 'tenancy-006-user-unique-per-tenant', 'compliance-001-policies'],
-      'deferred 0009, 0010 and 0011 apply on switch to multi mode',
+      ['platform-001-bootstrap', 'tenancy-006-user-unique-per-tenant', 'compliance-001-policies', 'finance-001-module-currency-map'],
+      'deferred 0009, 0010, 0011 and 0012 apply on switch to multi mode',
     );
     assert.equal(multiReport.multi.skipped, 7);
     assert.equal(multiReport.multi.deferred.length, 0);
@@ -492,7 +492,7 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
         assert.equal(report.error, null);
         assert.equal(report.ok, true, JSON.stringify(report.assertions.filter(a => !a.ok)));
         assert.equal(report.multi.applied.length, 0, 'second multi run is idempotent');
-        assert.equal(report.multi.skipped, 10);
+        assert.equal(report.multi.skipped, 11);
         const users = mongoose.connection.db.collection('users');
         const original = await users.findOne({ username: LEGACY_FIXTURE_CREDENTIALS.player1Username });
         const tenantId = new mongoose.Types.ObjectId();

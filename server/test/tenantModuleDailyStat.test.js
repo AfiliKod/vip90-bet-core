@@ -186,14 +186,14 @@ describe('aggregation', () => {
     assert.equal(await TenantDailyStat.countDocuments({ tenantId: ENTITLED, currency: 'TRY' }), 1);
     assert.deepEqual(figures((await TenantDailyStat.findOne({ tenantId: ENTITLED, currency: 'TRY' })).toObject()), baseline);
 
-    // Custodial readers see only the custodial collection.
+    // The custodial collection is unchanged; an unmapped module currency never reaches a finance reader.
     const stored = await TenantDailyStat.find({ tenantId: ENTITLED, date: DAY, currency: 'TRY' }).lean();
     assert.equal(stored.length, 1);
     assert.equal(stored[0].casinoGgr, 25);
     assert.equal(stored[0].casinoTurnover, 40);
     const partner = await getPartnerDailyMetrics({ tenantId: ENTITLED, from: '2026-11-18', to: DAY });
     assert.deepEqual(partner.map(r => [r.date, r.currency, r.casinoGgr, r.casinoTurnover]).sort(),
-      [[DAY, 'TRY', 25, 40], [DAY, 'USD', 0, 0]], 'partner view reads custodial rows only');
+      [[DAY, 'TRY', 25, 40], [DAY, 'USD', 0, 0]], 'partner view: the unmapped module currency (TOK) is excluded');
   });
 
   test('a recomputation replaces the range: changed rows update, rows no longer reported are deleted', async () => {

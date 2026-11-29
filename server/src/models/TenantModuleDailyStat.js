@@ -8,11 +8,12 @@ const { ObjectId } = mongoose.Schema.Types;
  * `TenantDailyStat`: never tenantScoped, written only by the aggregation (services/tenantDailyStat.js).
  *
  * It is kept apart from `TenantDailyStat` on purpose: that collection holds the custodial totals
- * CORE computes from its own ledger, and every existing consumer (NGR, revenue share, billing,
- * reports, partner metrics) keeps reading it unchanged. A module row is keyed by its `source`
+ * CORE computes from its own ledger. A module row is keyed by its `source`
  * (`<moduleKey>:<sourceKey>`), so recomputing a day replaces that source's rows and can never add
  * module figures to the custodial ones. The money columns reuse `TenantDailyStat`'s names and units
- * (major units of `currency`) so a consumer that opts in can sum both explicitly.
+ * (major units of `currency`). Finance consumers (NGR, revenue share, billing, reports, partner
+ * metrics) read both through one merge, `services/financeDailyRows.js`, which maps `currency` to a
+ * reporting currency and keeps `feeRevenue` out of GGR.
  */
 const tenantModuleDailyStatSchema = new mongoose.Schema({
   tenantId: { type: ObjectId, ref: 'Tenant', required: true, index: true },

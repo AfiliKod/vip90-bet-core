@@ -21,6 +21,7 @@ import { startBonusExpiryJob } from './jobs/bonusExpiry.js';
 import { startCloseStaleGameSessionsJob } from './jobs/closeStaleGameSessions.js';
 import { startKycExpiryJob } from './jobs/kycExpiry.js';
 import { startCryptoWithdrawalReconcileJob } from './jobs/cryptoWithdrawalReconcile.js';
+import { startTenantDailyStatsJob } from './jobs/tenantDailyStats.js';
 import { hydrateCryptoSettings } from './services/cryptoSettings.js';
 import { initSentry } from './services/sentry.js';
 import { errorLogger } from './services/errorLogger.js';
@@ -256,6 +257,8 @@ connectDB()
     startCloseStaleGameSessionsJob();
     startKycExpiryJob();
     startCryptoWithdrawalReconcileJob();
+    // T7.3: daily NGR/billing inputs (custodial + product module figures) at 00:30 UTC.
+    startTenantDailyStatsJob();
     // Sistem e-postaları: eksik varsayılan (demo) şablonları ekle + zamanlanmış
     // gönderim işini başlat — panel "Sistem E-postaları" sayfası açılışta dolu gelsin.
     import('./services/mailTemplates.js')

@@ -209,11 +209,17 @@ figures twice. A source that throws or returns an invalid result leaves its stor
 sources still run and the call then rejects with an `AggregateError` whose errors carry `source`. The
 custodial row has already been written at that point.
 
-**Consumers.** NGR, revenue share, billing, platform reports and partner metrics read `TenantDailyStat`
-only, so their totals do not change when a module is installed. Including module figures is an explicit
-opt-in per consumer (`getTenantModuleDailyStats({ tenantId, from, to, source? })` reads the stored rows);
-the consumer decides how a module currency maps to its reporting currency. Without a module that declares
-`financeSources`, no tenant lookup happens and nothing is written to `TenantModuleDailyStat`.
+**Consumers.** NGR, revenue share, partner statements, platform reports and partner metrics read their
+daily rows through one shared merge, `loadFinanceDailyRows` (`server/src/services/financeDailyRows.js`),
+which adds a module's GGR, turnover, bonus and provider-fee columns to the custodial columns of the same
+tenant, day and reporting currency and carries `feeRevenue` / `feeRevenueCount` as operator income outside
+GGR and NGR. A module currency that is not a CORE currency is converted only through the platform table
+`finance.moduleCurrency.<symbol>`; rows in an unmapped currency are excluded and reported as warnings. A
+tenant without module rows reads exactly its `TenantDailyStat` documents. Details:
+[Multi-operator installation](12-cok-operator.md#product-module-figures-in-ngr-revenue-share-and-billing).
+`getTenantModuleDailyStats({ tenantId, from, to, source? })` still returns the stored rows as reported.
+The server runs `aggregateTenantDailyStat` for every active or suspended tenant daily at 00:30 UTC for
+yesterday and today, so each source is asked for `[yesterday − lookbackDays, today]` every day.
 
 The module guarantees that what it reports is not also in CORE's custodial ledger; CORE keeps the two
 apart by storage.

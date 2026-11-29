@@ -8,6 +8,7 @@ import TenantModuleDailyStat from '../models/TenantModuleDailyStat.js';
 import ProviderFeeSchedule from '../models/ProviderFeeSchedule.js';
 import { runAsPlatform, runWithTenant } from '../tenancy/context.js';
 import { extensions } from '../extensions/index.js';
+import { loadFinanceDailyRows } from './financeDailyRows.js';
 import { fromMinorUnits, multiplyMinorUnitsByRate, toMinorUnits } from '../platform/services/commissionCalculator.js';
 
 const DAY_MS = 86_400_000;
@@ -293,7 +294,8 @@ export async function aggregateModuleDailyStats(tenantId, dateStr, { registry = 
 }
 
 /**
- * Stored finance-source rows of one tenant (platform/partner read; opt-in for consumers).
+ * Stored finance-source rows of one tenant, as reported (module currency, no merge). Finance consumers
+ * read them merged with the custodial rows through `loadFinanceDailyRows` (services/financeDailyRows.js).
  * @param {{ tenantId: string, from: string, to: string, source?: string }} query
  */
 export async function getTenantModuleDailyStats({ tenantId, from, to, source } = {}) {
@@ -305,11 +307,15 @@ export async function getTenantModuleDailyStats({ tenantId, from, to, source } =
 }
 
 // Partner view: explicit fields only (zero PII) and small-cell suppression below 5 active players (§4.3.6, G-6).
+// Product module figures are included through the shared merge (services/financeDailyRows.js); a day a
+// module reported for also carries its fee revenue (operator income, not GGR).
 export async function getPartnerDailyMetrics({ tenantId, from, to }) {
-  const rows = await TenantDailyStat.find({
-    tenantId: new mongoose.Types.ObjectId(tenantId),
-    date: { $gte: from, $lte: to },
-  }).sort({ date: 1 }).lean();
+  const { rows } = await loadFinanceDailyRows({
+    tenantIds: [new mongoose.Types.ObjectId(tenantId)],
+    from,
+    to,
+    sort: { date: 1 },
+  });
 
   return rows.map((row) => ({
     date: row.date,
@@ -329,5 +335,6 @@ export async function getPartnerDailyMetrics({ tenantId, from, to }) {
     newPlayers: row.newPlayers,
     depositors: row.depositors,
     ftd: row.ftd,
+    ...(row.feeRevenue !== undefined ? { feeRevenue: row.feeRevenue, feeRevenueCount: row.feeRevenueCount } : {}),
   }));
 }
