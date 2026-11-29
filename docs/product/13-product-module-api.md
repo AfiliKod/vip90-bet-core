@@ -99,6 +99,7 @@ are optional:
 | `routes` | `[{ path, router }]` | Express routers mounted after CORE JSON/urlencoded parsing, sanitization and cookies, before CORE route fallbacks. `path` starts with `/api/`. The entitlement is checked on each request. Module routes must provide their own authentication/authorization. |
 | `profileRoutes` | Express router / middleware | Merged at `/api/users/me`, after CORE `requireAuth`, before CORE `/me` handlers. Paths are relative to `/me`: `router.get('/profile', …)` serves `/api/users/me/profile`. An entitled module can handle a CORE `/me` path; calling `next()` retains the CORE fallback. Validation and module profile storage belong to the module. |
 | `jobs` | `{ start(context), stop(handle, context) }`, optionally async | `start` returns an opaque handle. Context is `{ app, httpServer, io }`. CORE starts jobs after database/tenancy boot, before listening, and awaits stops before disconnecting MongoDB on shutdown. |
+| `migrationsDir` | absolute directory path (string) | The module's data migrations. Registration fails unless it is an absolute path to an existing directory. See [Module migrations](#module-migrations). |
 
 Product providers receive a lean Tenant projection (`_id`, `key`, `entitlements`), not a process-wide
 product setting. No provider, absent module, absent tenant, or no matching entitlement yields
@@ -117,6 +118,7 @@ export default {
   routes: [{ path: '/api/nc', router: ncRouter }],
   profileRoutes: ncProfileRouter,
   jobs: { start: startSupervisor, stop: stopSupervisor },
+  migrationsDir: fileURLToPath(new URL('./server/migrations/', import.meta.url)),
 };
 ```
 
@@ -129,6 +131,7 @@ CORE owns the following runtime methods on `extensions` from `server/src/extensi
 - `extensions.assertCustodialMoney(tenantId?): Promise<void>` — throws the same status/code for a noncustodial tenant. Without an explicit id it uses the current tenant context, or the default tenant in single mode. `sendTip` and `createRain` call it before balance work, covering both HTTP and Socket.IO. `chat:error` includes the code on refusal.
 - `extensions.mount(appOrRouter, 'rawBodyRoutes' | 'routes' | 'profileRoutes'): void` — installs entitlement-aware dispatchers.
 - `extensions.startJobs(context): Promise<void>` / `extensions.stopJobs(): Promise<void>` — lifecycle calls.
+- `extensions.migrationDirs(): { key, migrationsDir }[]` — installed modules that ship migrations.
 
 `GET /api/modules` retains its `modules` list and additionally publishes `productMode` and
 `disabledApiPrefixes`. Mode is still returned if the legacy module listing fails. Responses use `no-store`.
@@ -141,6 +144,30 @@ Jobs start once per installed manifest and stop once in reverse order; failed st
 started jobs, and a stop failure does not prevent other module stops. A failing `start` must clean up any
 resources it allocated before throwing. This is a process lifecycle hook: deployment selection, per-tenant
 job activation, leases and the tenant stack supervisor are later work (WP3/WP5), owned by the add-on.
+
+## Module migrations
+
+A module that declares `migrationsDir` ships migrations in the same format as CORE's
+`server/migrations/`: one ES module per file with a default export `{ version, up, name?, description? }`;
+files starting with `_` (shared helpers) and non-`.js` files are ignored, and a file that breaks the
+contract is an error, never skipped.
+
+- **Discovery.** `discoverMigrations()` (`server/migrations/index.js`) reads CORE's directory, then runs the
+  same one-time extension discovery as app boot (`discoverExtensions()`), so `node server/scripts/migrate.js`,
+  the health check and the upgrade handler see the installed modules without loading the app. A caller
+  that passes its own directory gets that directory alone.
+- **Names.** A module migration is recorded as `<moduleKey>:<file name without .js>` (for example
+  `nc:0001_nc_tenant_backfill`) in the same `Migration` collection, so it can never collide with a CORE
+  name. The file's own `name` field is not used for modules.
+- **Order.** All CORE migrations first (semver, then name, as before), then each module in key order, its
+  migrations by file name. A module's `version` is its own release line: it does not reorder it against
+  CORE and is not compared with a CORE `targetVersion` (`migrate.js --to`, the update handler), which
+  bounds CORE migrations only.
+- **Semantics.** Unchanged: a migration is recorded only after `up()` succeeds, recorded ones are skipped,
+  and `up()` returning `{ deferred: true }` leaves it unrecorded for a later run. Module migrations run
+  without a tenant context; they should use native collections (or document why a CORE platform context
+  is needed) and be idempotent.
+- Without installed modules that declare `migrationsDir`, discovery and ordering are exactly CORE's.
 
 ## Client manifest
 

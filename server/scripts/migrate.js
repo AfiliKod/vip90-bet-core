@@ -21,6 +21,8 @@ const targetVersion = toIndex !== -1 ? process.argv[toIndex + 1] : undefined;
 
 try {
   await connectDB();
+  // CORE migrations plus those of installed product modules (manifest `migrationsDir`, run as
+  // `<moduleKey>:<file>` after CORE's); discovery imports the module manifests like app boot does.
   const migrations = await discoverMigrations();
   const Migration = (await import('../src/models/Migration.js')).default;
 

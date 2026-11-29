@@ -24,15 +24,32 @@ export function compareVersions(a, b) {
   return 0;
 }
 
+/** CORE migrations have rank 0; product module migrations 1.. (migrations/index.js). */
+const rankOf = (m) => m.sourceRank ?? 0;
+
+/**
+ * CORE first (semver, then name, as before), then each product module in key
+ * order, its migrations by file name. A module's `version` is its own release
+ * line, so it neither reorders it against CORE nor is compared with CORE's
+ * `targetVersion`.
+ */
+function compareMigrations(a, b) {
+  const rank = rankOf(a) - rankOf(b);
+  if (rank) return rank;
+  if (rankOf(a) === 0) return compareVersions(a.version, b.version) || String(a.name).localeCompare(String(b.name));
+  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+}
+
 /**
  * @param {Array<{version:string,name:string,up:Function}>} migrations
  * @param {() => Promise<string[]>} getApplied — işaretli migration adları
  * @param {(m:{name:string,version:string}) => Promise<void>} markApplied
  */
 export function createMigrationRunner({ migrations, getApplied, markApplied }) {
-  const sorted = [...migrations].sort(
-    (a, b) => compareVersions(a.version, b.version) || String(a.name).localeCompare(String(b.name)),
-  );
+  const sorted = [...migrations].sort(compareMigrations);
+  // targetVersion is a CORE release: it bounds CORE migrations only.
+  const withinTarget = (m, targetVersion) =>
+    !targetVersion || rankOf(m) !== 0 || compareVersions(m.version, targetVersion) <= 0;
 
   async function pending() {
     const applied = new Set(await getApplied());
@@ -41,19 +58,15 @@ export function createMigrationRunner({ migrations, getApplied, markApplied }) {
 
   /**
    * @param {{targetVersion?:string, onApply?:(m)=>void}} opts
-   * targetVersion verilirse yalnızca o sürüme DAHİL (≤) migration'lar koşar.
+   * targetVersion verilirse yalnızca o sürüme DAHİL (≤) CORE migration'ları koşar;
+   * ürün modülü migration'ları bu sınırdan etkilenmez.
    */
   async function applyAll({ targetVersion, onApply } = {}) {
     const appliedSet = new Set(await getApplied());
     const awaiting = sorted.filter(m => !appliedSet.has(m.name));
-    const applicable = targetVersion
-      ? awaiting.filter(m => compareVersions(m.version, targetVersion) <= 0)
-      : awaiting;
+    const applicable = awaiting.filter(m => withinTarget(m, targetVersion));
     // Zaten uygulanmış olduğu için atlananlar (hedefin üzerindekiler dahil değil)
-    const skipped = sorted.filter(m =>
-      appliedSet.has(m.name) &&
-      (!targetVersion || compareVersions(m.version, targetVersion) <= 0)
-    ).length;
+    const skipped = sorted.filter(m => appliedSet.has(m.name) && withinTarget(m, targetVersion)).length;
 
     const applied = [];
     const deferred = [];
