@@ -55,6 +55,12 @@ Every PR adds its own entry under `## [Yayınlanmadı]`. To cut a release:
 3. The merge commit is tagged `vX.Y.Z` and a GitHub Release is created for the
    section in `CHANGELOG.md`.
 
+Versions are tracked **only in this repository**: the `vX.Y.Z` tag, the GitHub
+Release and the `[X.Y.Z]` section are cut here. A downstream distribution that
+pulls the core (for example one that adds private extensions) carries the
+version it pulled in its `package.json` files and names the pulled core tag in
+its own changelog; it does not cut, tag or release versions of its own.
+
 Pick the number by SemVer: something that breaks the install, an API consumer
 or the schema → major, a new feature → minor, a fix → patch. The running version
 is read from the `version` field of the `GET /api/health` response.
