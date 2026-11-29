@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Karışık tenancy modu açılış koruması
+
+**Kırılan Değişiklikler**
+- `TENANCY_MODE` tanımsız (veya `single`) başlatılan bir süreç, birden çok açık (`closed` olmayan) kiracı barındıran bir veritabanına karşı artık açılışta durur: `TENANCY_MODE_MISMATCH` hatası loglanır ve süreç çıkar; çözüm sunucuyu `TENANCY_MODE=multi` ile başlatmaktır. Önceden aynı hatalı kurulum, Mongoose autoIndex üzerinden `User`'ın kiracıdan bağımsız eski genel benzersiz indekslerini yeniden oluşturup kiracı başına benzersizliği sessizce bozuyordu (migration 0010). Tek kiracıyla çalışan single kurulumlar ve doğru yapılandırılmış multi kurulumlar etkilenmez; açılışta otomatik indeks oluşturma yalnız mod denetimi bitene kadar duraklatılır, geçince kaldığı yerden devam eder (`server/src/tenancy/modeGuard.js`).
+
 ### Çok kiracılı kurulumlarda kimlikler kiracı başına benzersiz
 
 **Kırılan Değişiklikler**
