@@ -1,10 +1,15 @@
 import Tenant from '../../models/Tenant.js';
 import Domain from '../../models/Domain.js';
+import { extensions } from '../../extensions/index.js';
 
 // Modules whose content provider must approve each operator in writing (K22).
 export const PROVIDER_APPROVAL_MODULES = ['casino-content', 'igames'];
 
-export async function evaluateGoLiveChecklist(tenantId) {
+/**
+ * @param {any} tenantId
+ * @param {{ registry?: { goLiveGates(tenant: object): Array } }} [options] — the extension registry (tests)
+ */
+export async function evaluateGoLiveChecklist(tenantId, { registry = extensions } = {}) {
   const tenant = await Tenant.findById(tenantId);
   if (!tenant) throw new Error('Tenant not found');
 
@@ -44,6 +49,24 @@ export async function evaluateGoLiveChecklist(tenantId) {
       detail: primaryDomain?.verifiedAt ? 'DNS and TLS active' : 'DNS TXT verification or TLS pending',
     },
   };
+
+  // Installed modules the tenant is entitled to add their own gates (`goLiveGates`), reported as
+  // `<module>.<gate>`; a gate that throws fails closed. They also gate suspended → active.
+  const plainTenant = tenant.toObject ? tenant.toObject() : tenant;
+  for (const gate of registry.goLiveGates(plainTenant)) {
+    let result;
+    try {
+      result = await gate.evaluate(plainTenant);
+    } catch (error) {
+      result = { passed: false, detail: `Gate check failed: ${error?.message || error}` };
+    }
+    gates[gate.gate] = {
+      passed: result?.passed === true,
+      ...(result?.required !== undefined ? { required: Boolean(result.required) } : {}),
+      detail: String(result?.detail ?? ''),
+      module: gate.module,
+    };
+  }
 
   const allPassed = Object.values(gates).every((gate) => gate.passed);
   return { tenantId, allPassed, gates };

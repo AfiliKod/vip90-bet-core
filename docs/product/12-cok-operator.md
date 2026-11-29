@@ -64,7 +64,7 @@ Complete the console checklist before setting an operator to `active`:
 - email delivery test;
 - verified DNS and active TLS for the primary domain.
 
-The status lifecycle is `provisioning → active ⇄ suspended → closed`. `closed` is terminal. On closure, deletion cannot occur before the configured audit-retention period and five years.
+The status lifecycle is `provisioning → active ⇄ suspended → closed`. `closed` is terminal. On closure, deletion cannot occur before the configured audit-retention period and five years. A suspended operator's domains answer `503 TENANT_SUSPENDED` and a closed one's `404 TENANT_CLOSED`, except for the paths an installed module declares in `windDownRoutes` (money still owed to players, such as the non-custodial module's withdrawals and exits). The go-live checklist that gates every transition to `active` (including the resume of a suspended operator) also includes the gates of the operator's modules (`<module>.<gate>`, e.g. `nc.deployment`); see `13-product-module-api.md`.
 
 ## Staff Access and the Write Exception
 

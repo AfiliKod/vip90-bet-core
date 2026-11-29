@@ -71,11 +71,20 @@ export async function resolveTenantByHost(host) {
 
 /**
  * Resolve the request hostname to a tenant and bind it to the request context.
- * @param {{ getTenancyMode?: () => 'single'|'multi' }} [options]
+ *
+ * A `suspended` (503) or `closed` (404) tenant is refused, except for a request that
+ * `windDownRoute(req, tenant)` accepts (an installed module's `windDownRoutes`: obligations
+ * owed to players such as exits). Such a request is bound to the tenant with
+ * `req.tenant.status`, and the module decides what it still serves.
+ * @param {{
+ *   getTenancyMode?: () => 'single'|'multi',
+ *   windDownRoute?: (req: import('express').Request, tenant: object) => boolean,
+ * }} [options]
  * @returns {import('express').RequestHandler}
  */
 export function resolveTenantHost(options = {}) {
   const resolveMode = options.getTenancyMode || getTenancyMode;
+  const windDownRoute = options.windDownRoute || (() => false);
 
   return async function tenantHostResolution(req, res, next) {
     try {
@@ -110,17 +119,19 @@ export function resolveTenantHost(options = {}) {
         if (!tenant) {
           return res.status(404).json({ error: 'TENANT_NOT_FOUND', message: 'Domain not registered' });
         }
-        const tenantDoc = await Tenant.findById(tenant.id).select('status').lean();
+        const tenantDoc = await Tenant.findById(tenant.id).select('status entitlements').lean();
         if (tenantDoc?.status === 'provisioning' && !isStaffPath(req)) {
           return res.status(503).json({ error: 'TENANT_NOT_READY', message: 'Tenant is currently being provisioned' });
         }
-        if (tenantDoc?.status === 'suspended') {
+        const windingDown = (tenantDoc?.status === 'suspended' || tenantDoc?.status === 'closed')
+          && windDownRoute(req, tenantDoc);
+        if (tenantDoc?.status === 'suspended' && !windingDown) {
           return res.status(503).json({ error: 'TENANT_SUSPENDED', message: 'Tenant is suspended' });
         }
-        if (tenantDoc?.status === 'closed') {
+        if (tenantDoc?.status === 'closed' && !windingDown) {
           return res.status(404).json({ error: 'TENANT_CLOSED', message: 'Tenant is closed' });
         }
-        req.tenant = tenant;
+        req.tenant = windingDown ? { ...tenant, status: tenantDoc.status } : tenant;
       }
 
       return runWithTenant(req.tenant.id, next, { brandId: req.tenant.brandId ?? null });
