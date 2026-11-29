@@ -1,5 +1,7 @@
 import User from '../models/User.js';
 import { createError } from './error.js';
+import { meetsMinimumAge } from '../compliance/rules.js';
+import { loadPlatformDefault } from '../compliance/data.js';
 
 /**
  * 18+ kapısı — para oynatılan her yolda ZORUNLU.
@@ -53,12 +55,11 @@ export function hasAgeConsent(user) {
   return Boolean(user.ageVerifiedAt || user.ageConfirmedAt);
 }
 
-/** 18 yaş sınırı (oyuncu saate göre). Doğum tarihi 18'den küçükse false. */
-export function isAdultDateOfBirth(dob, now = new Date()) {
-  if (!dob) return null;                      // bilinmiyor → beyan yeterli
-  const birth = dob instanceof Date ? dob : new Date(dob);
-  if (Number.isNaN(birth.getTime())) return null;
-  const eighteen = new Date(birth);
-  eighteen.setFullYear(eighteen.getFullYear() + 18);
-  return eighteen <= now;
+/**
+ * Minimum-age check on a date of birth (null when unknown: the declaration is
+ * enough). `minimumAge` comes from the compliance policy (T2.3); without one
+ * the shipped platform default policy's value applies (18).
+ */
+export function isAdultDateOfBirth(dob, now = new Date(), minimumAge = loadPlatformDefault().rules.minimumAge) {
+  return meetsMinimumAge(dob, minimumAge, now);
 }

@@ -1,0 +1,195 @@
+/**
+ * Compliance policy rules (T2.3, ADR D6): pure functions, no database.
+ *
+ * A policy document carries typed rules at one of three levels: platform,
+ * jurisdiction, operator. Every rule here is a hard stop, merged so that the
+ * strictest value wins. Because each merge is monotonic (union, max, min,
+ * intersection, OR), a lower level can tighten a higher level but never loosen
+ * it. No country, licence or jurisdiction is named in code: all of that is data
+ * (see `policies/`).
+ */
+
+export const POLICY_LEVELS = Object.freeze(['platform', 'jurisdiction', 'operator']);
+
+/** Actions a decision can be requested for. */
+export const COMPLIANCE_ACTIONS = Object.freeze(['register', 'deposit', 'withdraw', 'play', 'bet']);
+
+/** Actions the KYC rule can require approved KYC for (registration has no KYC yet). */
+export const KYC_ACTIONS = Object.freeze(['deposit', 'withdraw', 'play', 'bet']);
+
+export const DEPOSIT_LIMIT_PERIODS = Object.freeze(['daily', 'weekly', 'monthly']);
+
+/** Reason codes returned in decisions (stable; clients and logs key on them). */
+export const REASONS = Object.freeze({
+  COUNTRY_BLOCKED: 'COUNTRY_BLOCKED',
+  AGE_BELOW_MINIMUM: 'AGE_BELOW_MINIMUM',
+  KYC_REQUIRED: 'KYC_REQUIRED',
+  CURRENCY_NOT_ALLOWED: 'CURRENCY_NOT_ALLOWED',
+  PRODUCT_BLOCKED: 'PRODUCT_BLOCKED',
+  DEPOSIT_LIMIT_EXCEEDED: 'DEPOSIT_LIMIT_EXCEEDED',
+});
+
+const upperList = (list) => [...new Set((Array.isArray(list) ? list : [])
+  .map((v) => String(v).trim().toUpperCase()).filter(Boolean))].sort();
+const lowerList = (list) => [...new Set((Array.isArray(list) ? list : [])
+  .map((v) => String(v).trim().toLowerCase()).filter(Boolean))].sort();
+const positiveOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+
+/**
+ * Canonical form of one level's rules. Missing values mean "no opinion" at this
+ * level; an empty or missing `allowedCurrencies` means "unrestricted".
+ * @param {object} [rules]
+ */
+export function normalizeRules(rules = {}) {
+  const r = rules || {};
+  const limits = r.depositLimits || {};
+  const currencies = upperList(r.allowedCurrencies);
+  return {
+    blockedCountries: upperList(r.blockedCountries),
+    minimumAge: Number.isInteger(r.minimumAge) && r.minimumAge > 0 ? r.minimumAge : null,
+    kycRequiredFor: lowerList(r.kycRequiredFor).filter((a) => KYC_ACTIONS.includes(a)),
+    allowedCurrencies: currencies.length ? currencies : null,
+    blockedProducts: lowerList(r.blockedProducts),
+    depositLimits: Object.fromEntries(DEPOSIT_LIMIT_PERIODS.map((p) => [p, positiveOrNull(limits[p])])),
+    selfExclusionRequired: r.selfExclusionRequired === true,
+  };
+}
+
+/** Rules with no opinion on anything: the identity element of `mergeRules`. */
+export function emptyRules() {
+  return normalizeRules({});
+}
+
+/**
+ * Merge any number of levels; the strictest value wins for every rule.
+ *   blockedCountries, kycRequiredFor, blockedProducts → union
+ *   minimumAge                                        → maximum
+ *   allowedCurrencies                                 → intersection (null = unrestricted)
+ *   depositLimits.*                                   → minimum (null = no limit)
+ *   selfExclusionRequired                             → OR
+ * Order does not matter (commutative and associative), so "operator only
+ * tightens" holds by construction.
+ * @param {object[]} levels
+ */
+export function mergeRules(levels) {
+  const all = levels.map(normalizeRules);
+  const union = (key) => [...new Set(all.flatMap((r) => r[key]))].sort();
+  const ages = all.map((r) => r.minimumAge).filter((v) => v != null);
+  let currencies = null;
+  for (const r of all) {
+    if (!r.allowedCurrencies) continue;
+    currencies = currencies ? currencies.filter((c) => r.allowedCurrencies.includes(c)) : [...r.allowedCurrencies];
+  }
+  const depositLimits = {};
+  for (const p of DEPOSIT_LIMIT_PERIODS) {
+    const values = all.map((r) => r.depositLimits[p]).filter((v) => v != null);
+    depositLimits[p] = values.length ? Math.min(...values) : null;
+  }
+  return {
+    blockedCountries: union('blockedCountries'),
+    minimumAge: ages.length ? Math.max(...ages) : null,
+    kycRequiredFor: union('kycRequiredFor'),
+    // An empty intersection is kept as [] on purpose: nothing is allowed.
+    allowedCurrencies: currencies,
+    blockedProducts: union('blockedProducts'),
+    depositLimits,
+    selfExclusionRequired: all.some((r) => r.selfExclusionRequired),
+  };
+}
+
+/** Whole years between `dob` and `now`, or null when unknown. */
+export function ageInYears(dob, now = new Date()) {
+  if (!dob) return null;
+  const birth = dob instanceof Date ? dob : new Date(dob);
+  if (Number.isNaN(birth.getTime())) return null;
+  let age = now.getFullYear() - birth.getFullYear();
+  const m = now.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age -= 1;
+  return age;
+}
+
+/**
+ * Whether `dob` meets `minimumAge` at `now` (null when the date is unknown).
+ * Same arithmetic as the pre-policy 18+ check: birthday + N years <= now.
+ */
+export function meetsMinimumAge(dob, minimumAge, now = new Date()) {
+  if (!dob) return null;
+  const birth = dob instanceof Date ? dob : new Date(dob);
+  if (Number.isNaN(birth.getTime())) return null;
+  if (!minimumAge) return true;
+  const threshold = new Date(birth);
+  threshold.setFullYear(threshold.getFullYear() + minimumAge);
+  return threshold <= now;
+}
+
+/**
+ * Evaluate an effective policy for one action. Pure: no I/O, no logging.
+ *
+ * `subject` fields are optional; a rule whose input is unknown is not
+ * evaluated, except KYC: when the policy requires KYC for the action, a
+ * missing `kyc` value counts as not approved (fail closed).
+ *   country        ISO 3166-1 alpha-2
+ *   dateOfBirth    Date | ISO string
+ *   kyc            'approved' | 'missing' | 'not_enforced'
+ *   currency, product, amount
+ *   depositTotals  { daily, weekly, monthly } already deposited in the period
+ *
+ * @param {{ rules: object, policyVersions: object }} policy effective policy
+ * @param {string} action one of COMPLIANCE_ACTIONS
+ * @param {object} [subject]
+ * @param {{ now?: Date }} [options]
+ */
+export function evaluatePolicy(policy, action, subject = {}, { now = new Date() } = {}) {
+  if (!COMPLIANCE_ACTIONS.includes(action)) throw new TypeError(`Unknown compliance action: ${action}`);
+  const rules = policy.rules;
+  const reasons = [];
+  const deny = (code, rule, extra = {}) => reasons.push({ code, rule, ...extra });
+
+  const country = subject.country ? String(subject.country).toUpperCase() : null;
+  if (country && rules.blockedCountries.includes(country)) deny(REASONS.COUNTRY_BLOCKED, 'blockedCountries');
+
+  if (rules.minimumAge && meetsMinimumAge(subject.dateOfBirth, rules.minimumAge, now) === false) {
+    deny(REASONS.AGE_BELOW_MINIMUM, 'minimumAge', { minimumAge: rules.minimumAge });
+  }
+
+  const kycRequired = rules.kycRequiredFor.includes(action);
+  if (kycRequired && subject.kyc !== 'approved' && subject.kyc !== 'not_enforced') {
+    deny(REASONS.KYC_REQUIRED, 'kycRequiredFor');
+  }
+
+  const currency = subject.currency ? String(subject.currency).toUpperCase() : null;
+  if (currency && rules.allowedCurrencies && !rules.allowedCurrencies.includes(currency)) {
+    deny(REASONS.CURRENCY_NOT_ALLOWED, 'allowedCurrencies');
+  }
+
+  const product = subject.product ? String(subject.product).toLowerCase() : null;
+  if (product && rules.blockedProducts.includes(product)) deny(REASONS.PRODUCT_BLOCKED, 'blockedProducts');
+
+  if (action === 'deposit') {
+    const amount = Number(subject.amount) || 0;
+    const totals = subject.depositTotals || {};
+    for (const p of DEPOSIT_LIMIT_PERIODS) {
+      const cap = rules.depositLimits[p];
+      if (cap != null && (Number(totals[p]) || 0) + amount > cap) {
+        deny(REASONS.DEPOSIT_LIMIT_EXCEEDED, `depositLimits.${p}`, { limit: cap });
+      }
+    }
+  }
+
+  return {
+    action,
+    allowed: reasons.length === 0,
+    reasons,
+    requirements: { kyc: kycRequired, minimumAge: rules.minimumAge },
+    policyVersions: policy.policyVersions,
+  };
+}
+
+/** Which subject facts an evaluation needs, so callers load only what matters. */
+export function subjectNeeds(rules, action) {
+  return {
+    kyc: rules.kycRequiredFor.includes(action),
+    dateOfBirth: rules.minimumAge != null,
+    depositTotals: action === 'deposit' && DEPOSIT_LIMIT_PERIODS.some((p) => rules.depositLimits[p] != null),
+  };
+}
