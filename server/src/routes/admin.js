@@ -23,6 +23,7 @@ import seoAdminRouter from './seoAdmin.js';
 import { requirePlatformInMultiMode } from '../middleware/platformOnly.js';
 import { requireDemoFlag, getDemoFlags } from '../config/tenancy.js';
 import partnerGrantsRouter from './partnerGrants.js';
+import complianceRouter from './compliance.js';
 
 // V1 — demo yönetici yıkıcı işlemleri yapamaz (bayrak DB'den taze okunur)
 const blockDemoAdmin = createDemoAdminBlock({
@@ -31,6 +32,8 @@ const blockDemoAdmin = createDemoAdminBlock({
 
 const r = Router();
 r.use('/partner-grants', partnerGrantsRouter);
+// Compliance policy (T2.3): staff tokens, so mounted before the player-admin chain.
+r.use('/compliance', complianceRouter);
 r.use(requireAuth, requireAdmin, auditLog('ADMIN_ACTION'));
 
 // Modül yönetimi (M3) — kendi router'ı, controllers/modules.js'te

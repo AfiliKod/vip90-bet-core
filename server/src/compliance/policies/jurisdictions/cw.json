@@ -1,0 +1,32 @@
+{
+  "jurisdiction": {
+    "code": "CW",
+    "name": "Curaçao",
+    "description": "Curaçao gaming licence (first licence candidate, ADR D6). Seeded baseline; review with legal counsel before go-live.",
+    "requirements": {
+      "minimumAge": 18,
+      "kycRequired": true,
+      "kycLevel1Required": true,
+      "selfExclusionRequired": true,
+      "defaultCurrency": "USD"
+    },
+    "technical": {
+      "timezone": "America/Curacao"
+    }
+  },
+  "note": "Curaçao baseline: 18+, approved KYC before withdrawal, self-exclusion must be offered. Country restrictions and deposit caps are left to the licence terms and legal review; add them as a new version.",
+  "rules": {
+    "blockedCountries": [],
+    "minimumAge": 18,
+    "kycRequiredFor": [
+      "withdraw"
+    ],
+    "blockedProducts": [],
+    "depositLimits": {
+      "daily": null,
+      "weekly": null,
+      "monthly": null
+    },
+    "selfExclusionRequired": true
+  }
+}

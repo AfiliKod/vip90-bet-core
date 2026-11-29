@@ -49,6 +49,16 @@ import {
   updateNgrDefinition,
   createNewVersion,
 } from '../controllers/platformNgrController.js';
+import {
+  getPlatformPolicy,
+  putPlatformPolicy,
+  getJurisdictionPolicy,
+  putJurisdictionPolicy,
+  getTenantEffectivePolicy,
+  putTenantJurisdictions,
+} from '../controllers/platformComplianceController.js';
+import { validate } from '../../middleware/validate.js';
+import { writePolicySchema, tenantJurisdictionsSchema } from '../../validators/compliance.js';
 
 const TENANTS_MANAGE = 'platform:tenants:manage';
 const ROLES_MANAGE = 'platform:roles:manage';
@@ -97,6 +107,14 @@ export function createPlatformRouter() {
   router.post('/billing/statements/:id/adjustments', requireStaffPermission(BILLING_MANAGE), addAdjustmentHandler);
   router.post('/billing/statements/:id/void', requireStaffPermission(BILLING_MANAGE), voidStatementHandler);
   router.get('/billing/statements/:id/export', requireStaffPermission(BILLING_READ), exportStatementCsvHandler);
+
+  // Compliance policy levels (T2.3, ADR D6). Same permission as operator control.
+  router.get('/compliance/platform-policy', requireStaffPermission(TENANTS_MANAGE), getPlatformPolicy);
+  router.put('/compliance/platform-policy', requireStaffPermission(TENANTS_MANAGE), validate(writePolicySchema), putPlatformPolicy);
+  router.get('/compliance/jurisdictions/:jurisdictionId/policy', requireStaffPermission(TENANTS_MANAGE), getJurisdictionPolicy);
+  router.put('/compliance/jurisdictions/:jurisdictionId/policy', requireStaffPermission(TENANTS_MANAGE), validate(writePolicySchema), putJurisdictionPolicy);
+  router.get('/compliance/tenants/:id/policy', requireStaffPermission(TENANTS_MANAGE), getTenantEffectivePolicy);
+  router.put('/compliance/tenants/:id/jurisdictions', requireStaffPermission(TENANTS_MANAGE), validate(tenantJurisdictionsSchema), putTenantJurisdictions);
 
   router.get('/reports/cross-tenant', requireStaffPermission(REPORTS_READ), getCrossTenantReportHandler);
   router.get('/reports/sportsbook-odds', requireStaffPermission(REPORTS_READ), getSportsbookReportHandler);

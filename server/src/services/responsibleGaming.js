@@ -110,6 +110,20 @@ function effectiveMonthlyStats(user) {
 }
 
 /**
+ * Deposits already made in the current day/week/month (stale periods count as
+ * zero, same reading as the limit checks). Used by the compliance gate for
+ * policy deposit caps (T2.3).
+ */
+export function depositTotals(user) {
+  if (!user) return { daily: 0, weekly: 0, monthly: 0 };
+  return {
+    daily: effectiveDailyStats(user).deposits || 0,
+    weekly: effectiveWeeklyStats(user).deposits || 0,
+    monthly: effectiveMonthlyStats(user).deposits || 0,
+  };
+}
+
+/**
  * Check deposit limits.
  */
 function checkDepositLimits(user, amount) {

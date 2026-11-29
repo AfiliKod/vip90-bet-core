@@ -17,6 +17,8 @@ import { signAccess, signRefresh, setRefreshCookie, issueSession, reserveTwoFact
 import { claimChallenge, markChallengeUsed, recordChallengeFailure, acquireChallenge, releaseChallenge } from '../services/twoFactorChallenge.js';
 import { verifySecondFactor, writeBackupCodes } from '../services/twoFactorAuth.js';
 import { getTenancyMode } from '../config/tenancy.js';
+import { currentComplianceTenantId, evaluate as evaluateCompliance, resolvePolicy as resolveCompliancePolicy } from '../compliance/service.js';
+import { complianceError } from '../middleware/complianceGate.js';
 
 async function enrichWithIgamesBalance(user, obj) {
   try {
@@ -96,10 +98,17 @@ export async function register(req, res, next) {
     const now = new Date();
     // 18+ beyanı: beyan → ageConfirmedAt, doğum tarihi 18+ kanıtlıyorsa
     // ayrıca ageVerifiedAt (2026-10-08; daha önce hiç yazılmıyordu).
-    const dobAdult = dateOfBirth ? isAdultDateOfBirth(dateOfBirth, now) : null;
+    // Minimum age comes from the compliance policy (T2.3; platform default 18);
+    // the decision is logged with its policy versions.
+    const compliance = await evaluateCompliance('register', { dateOfBirth }, {
+      tenantId: currentComplianceTenantId(), now, source: 'auth.register',
+    });
+    const minimumAge = compliance.requirements.minimumAge;
+    const dobAdult = dateOfBirth ? isAdultDateOfBirth(dateOfBirth, now, minimumAge) : null;
     if (dobAdult === false) {
-      throw createError(422, 'AGE_NOT_ELIGIBLE', '18 yaşından küçük oyuncular kaydolamaz');
+      throw createError(422, 'AGE_NOT_ELIGIBLE', `${minimumAge} yaşından küçük oyuncular kaydolamaz`);
     }
+    if (!compliance.allowed) throw complianceError(compliance);
     const verificationRequired = isEmailVerificationRequired();
     const user = await User.create({
       username, email, password, referredBy: referredById,
@@ -371,9 +380,15 @@ export async function ageConfirm(req, res, next) {
     const { confirmed, dateOfBirth } = req.validated || {};
     const now = new Date();
 
-    const dobAdult = dateOfBirth ? isAdultDateOfBirth(dateOfBirth, now) : null;
+    // Age confirmation is part of the registration decision (T2.3): same
+    // policy minimum age, logged with the player as subject.
+    const compliance = await evaluateCompliance('register', { userId: req.user.id, dateOfBirth }, {
+      tenantId: currentComplianceTenantId(), now, source: 'auth.age-confirm',
+    });
+    const minimumAge = compliance.requirements.minimumAge;
+    const dobAdult = dateOfBirth ? isAdultDateOfBirth(dateOfBirth, now, minimumAge) : null;
     if (dobAdult === false) {
-      return next(createError(422, 'AGE_NOT_ELIGIBLE', '18 yaşından küçük oyuncular casino oyunlarına erişemez'));
+      return next(createError(422, 'AGE_NOT_ELIGIBLE', `${minimumAge} yaşından küçük oyuncular casino oyunlarına erişemez`));
     }
 
     const update = { ageConfirmedAt: now };
