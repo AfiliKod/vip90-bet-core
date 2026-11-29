@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [1.5.4] — 2026-11-29
+
 ### Oyuncu yolları İngilizce: `/sports-betting`, `/live-betting`; Casino bağlantısı `/casino`'ya gider
 
 **Değişti**
