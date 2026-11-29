@@ -101,6 +101,7 @@ are optional:
 | `profileRoutes` | Express router / middleware | Merged at `/api/users/me`, after CORE `requireAuth`, before CORE `/me` handlers. Paths are relative to `/me`: `router.get('/profile', …)` serves `/api/users/me/profile`. An entitled module can handle a CORE `/me` path; calling `next()` retains the CORE fallback. Validation and module profile storage belong to the module. |
 | `jobs` | `{ start(context), stop(handle, context) }`, optionally async | `start` returns an opaque handle. Context is `{ app, httpServer, io }`. CORE starts jobs after database/tenancy boot, before listening, and awaits stops before disconnecting MongoDB on shutdown. |
 | `migrationsDir` | absolute directory path (string) | The module's data migrations. Registration fails unless it is an absolute path to an existing directory. See [Module migrations](#module-migrations). |
+| `financeSources` | `[{ key, dailyStats(tenantId, range), lookbackDays? }]` | Daily finance figures the module contributes to tenant daily statistics, stored apart from CORE's custodial totals. Called only for tenants entitled to the module. See [Module finance sources](#module-finance-sources). |
 
 Product providers receive a lean Tenant projection (`_id`, `key`, `entitlements`), not a process-wide
 product setting. No provider, absent module, absent tenant, or no matching entitlement yields
@@ -133,6 +134,7 @@ CORE owns the following runtime methods on `extensions` from `server/src/extensi
 - `extensions.mount(appOrRouter, 'rawBodyRoutes' | 'routes' | 'profileRoutes' | 'platformRoutes'): void` — installs dispatchers; `platformRoutes` must only be mounted behind the CORE platform guard.
 - `extensions.startJobs(context): Promise<void>` / `extensions.stopJobs(): Promise<void>` — lifecycle calls.
 - `extensions.migrationDirs(): { key, migrationsDir }[]` — installed modules that ship migrations.
+- `extensions.financeSources(tenantOrId): Promise<{ module, key, source, lookbackDays, dailyStats }[]>` — finance sources of the installed modules the tenant is entitled to; no tenant lookup when none is installed.
 
 `GET /api/modules` retains its `modules` list and additionally publishes `productMode` and
 `disabledApiPrefixes`. Mode is still returned if the legacy module listing fails. Responses use `no-store`.
@@ -169,6 +171,52 @@ contract is an error, never skipped.
   without a tenant context; they should use native collections (or document why a CORE platform context
   is needed) and be idempotent.
 - Without installed modules that declare `migrationsDir`, discovery and ordering are exactly CORE's.
+
+## Module finance sources
+
+A module whose play or fees never pass through CORE's custodial ledger (`Transaction`, `CasinoRound`,
+`Bet`) reports its daily figures through `financeSources`. Each entry:
+
+| Field | Contract |
+| --- | --- |
+| `key` | Lowercase letters, digits and hyphens, unique within the module. Rows are stored under `source = '<moduleKey>:<key>'`. |
+| `lookbackDays` | Optional integer `0`–`31` (default `0`). Aggregating day `D` asks the source for `[D − lookbackDays, D]`, so figures that change after their day (a late void) are corrected. |
+| `dailyStats(tenantId, range)` | Optionally async. `tenantId` is the hex id; `range` is `{ from, to, start, end, excludedUserIds }`: `from`/`to` are inclusive UTC `YYYY-MM-DD` days, `start`/`end` the half-open `Date` interval `[from 00:00, to + 1 day 00:00)`, `excludedUserIds` the tenant's bot and seed user ids as strings. Runs in the tenant's context (`runWithTenant`). Resolves to an array of rows. |
+
+A row is `{ date, currency, …columns }`, one per day and currency, with `date` inside the range. Columns
+reuse `TenantDailyStat`'s names and units (major units of `currency`, as `Number`); every column is
+optional and defaults to `0`:
+
+| Column | Meaning |
+| --- | --- |
+| `casinoTurnover`, `casinoGgr` | Casino-style stakes and house result (`casinoGgr` may be negative). |
+| `sportsTurnover`, `sportsGgrRealized` | Sports stakes and realized house result (may be negative). |
+| `bonusCost`, `providerFees` | Costs, as in `TenantDailyStat`. |
+| `feeRevenue`, `feeRevenueCount` | Operator income outside GGR (for example relay or service fees) and its event count. Never part of GGR. |
+| `rounds`, `activePlayers` | Settled rounds and distinct players (integers). |
+
+Unknown fields, a day outside the range, a duplicate `(date, currency)`, a non-finite number, a negative
+value in a non-GGR column or a non-integer count refuse the source's whole result.
+
+**Aggregation and storage.** `aggregateTenantDailyStat(tenantId, day)` first recomputes the custodial
+`TenantDailyStat` row exactly as before, then calls `aggregateModuleDailyStats(tenantId, day)`
+(`server/src/services/tenantDailyStat.js`; pass `{ moduleSources: false }` to skip it). That function
+asks each entitled source for its range and writes the rows to the platform collection
+`TenantModuleDailyStat`, unique on `(tenantId, source, date, currency)`, with `product` set to the module
+key. The source's rows for the range **replace** what was stored for that source: returned rows are
+upserted and rows it no longer reports are deleted, so a re-run is idempotent and a source can never add its
+figures twice. A source that throws or returns an invalid result leaves its stored rows untouched; the other
+sources still run and the call then rejects with an `AggregateError` whose errors carry `source`. The
+custodial row has already been written at that point.
+
+**Consumers.** NGR, revenue share, billing, platform reports and partner metrics read `TenantDailyStat`
+only, so their totals do not change when a module is installed. Including module figures is an explicit
+opt-in per consumer (`getTenantModuleDailyStats({ tenantId, from, to, source? })` reads the stored rows);
+the consumer decides how a module currency maps to its reporting currency. Without a module that declares
+`financeSources`, no tenant lookup happens and nothing is written to `TenantModuleDailyStat`.
+
+The module guarantees that what it reports is not also in CORE's custodial ledger; CORE keeps the two
+apart by storage.
 
 ## Client manifest
 

@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Ürün modülleri için finans kaynakları
+
+**Eklendi**
+- Sunucu ürün modülü manifesti isteğe bağlı `financeSources` kancasını kabul eder: `[{ key, dailyStats(tenantId, aralık), lookbackDays? }]`. Kayıt sırasında doğrulanır (benzersiz anahtar, fonksiyon, `lookbackDays` 0–31). `aggregateTenantDailyStat` önce emanetli `TenantDailyStat` satırını eskisi gibi hesaplar, ardından yalnız modüle yetkili kiracılar için kurulu modüllerin kaynaklarını kiracı bağlamında çağırır ve gelen gün/para birimi satırlarını ayrı `TenantModuleDailyStat` koleksiyonuna `(tenantId, source, date, currency)` anahtarıyla yazar. Kaynağın aralıktaki satırları öncekilerin yerini alır, bu yüzden yeniden çalıştırma idempotenttir ve modül rakamları emanetli rakamlara iki kez eklenemez. Sütunlar `TenantDailyStat` adlarını ve birimlerini kullanır; GGR dışı operatör geliri `feeRevenue` sütunundadır. NGR, gelir paylaşımı, faturalama, raporlar ve iş ortağı metrikleri `TenantDailyStat`'ı okumaya devam eder, toplamları değişmez; modül rakamlarını dahil etmek tüketici başına ayrı bir karardır. Modül kurulu değilse davranış aynıdır (`docs/product/13-product-module-api.md`). (T7.2)
+
 ### Ürün modülleri için platform rotaları
 
 **Eklendi**

@@ -51,6 +51,8 @@ const LEGACY_UNIQUE_INDEXES = {
   // name_1 key, so it can never fail on existing single-mode data. Reviewed 2026-11-12.
   // New platform models in İP-3/İP-5 (no legacy data). Reviewed 2026-11-12.
   TenantDailyStat: [{ keys: { tenantId: 1, brandId: 1, date: 1, currency: 1 }, options: { unique: true, background: true } }],
+  // T7.2 platform model for module finance sources (no legacy data). Reviewed 2026-11-29.
+  TenantModuleDailyStat: [{ keys: { tenantId: 1, source: 1, date: 1, currency: 1 }, options: { unique: true, background: true } }],
   StaffAccount: [{ keys: { email: 1 }, options: { unique: true, background: true } }],
   // İP-9b platform model (no legacy data). Reviewed 2026-11-13.
   Partner: [{ keys: { key: 1 }, options: { unique: true, background: true } }],
