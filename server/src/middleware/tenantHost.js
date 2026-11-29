@@ -13,7 +13,7 @@ function normalizeHost(host) {
 
 // Platform paths are served only on PLATFORM_HOST when it is configured; without
 // it (development), the path alone decides. A tenant domain never serves them.
-function isPlatformRequest(host, req) {
+export function isPlatformRequest(host, req) {
   const platformHost = process.env.PLATFORM_HOST ? normalizeHost(process.env.PLATFORM_HOST) : null;
   if (platformHost) return host === platformHost;
   const path = req?.path || req?.originalUrl || '';

@@ -61,7 +61,7 @@ import riskRoutes from './routes/risk.js';
 import healthRoutes from './routes/health.js';
 import { createSeoPublicRouter, createSpaFallback, createSecurityHeaders } from './seo/http.js';
 import { getSiteName } from './branding/index.js';
-import { resolveTenantHost } from './middleware/tenantHost.js';
+import { resolveTenantHost, isPlatformRequest } from './middleware/tenantHost.js';
 import { resolveInternalTenant } from './middleware/internalTenant.js';
 import manifestRoutes from './routes/manifest.js';
 import { createPlatformRouter } from './platform/routes/index.js';
@@ -297,7 +297,10 @@ export function createApp({ extensionRegistry = extensions } = {}) {
   app.use('/api/staff/auth', staffAuthRoutes);
   app.use('/api/staff/auth/2fa', staff2faRoutes);
   if (getTenancyMode() === 'multi') {
-    app.use('/api/platform', createPlatformRouter());
+    app.use('/api/platform', (req, res, next) => {
+      if (!isPlatformRequest(req.hostname, { path: req.originalUrl })) return res.status(404).json({ error: 'NOT_FOUND', message: 'Not found' });
+      return next();
+    }, createPlatformRouter(extensionRegistry));
     app.use('/api/partner', createPartnerRouter());
   } else {
     app.use('/api/platform', (req, res) => res.status(404).json({ error: 'NOT_FOUND', message: 'Platform API is only available in multi-tenant mode' }));

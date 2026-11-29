@@ -56,6 +56,9 @@ export function createExtensionRegistry({ findTenant = async () => null, current
         if (!route.path?.startsWith('/api/') || typeof route.router !== 'function') throw new TypeError(`Invalid ${hook}`);
       }
     }
+    if (manifest.platformRoutes !== undefined && (!Array.isArray(manifest.platformRoutes)
+      || manifest.platformRoutes.some(route => !route || typeof route.path !== 'string'
+        || !route.path.startsWith('/') || typeof route.router !== 'function'))) throw new TypeError('Invalid platformRoutes');
     if (manifest.profileRoutes && typeof manifest.profileRoutes !== 'function') throw new TypeError('Invalid profileRoutes');
     if (manifest.jobs && (typeof manifest.jobs.start !== 'function' || typeof manifest.jobs.stop !== 'function')) {
       throw new TypeError('Jobs require start and stop');
@@ -141,6 +144,10 @@ export function createExtensionRegistry({ findTenant = async () => null, current
         ? (manifest.profileRoutes ? [{ path: '/me', router: manifest.profileRoutes }] : [])
         : manifest[hook] || [];
       for (const { path, router } of routes) {
+        if (hook === 'platformRoutes') {
+          app.use(`/${key}${path}`, router);
+          continue;
+        }
         app.use(path, async (req, res, next) => {
           try {
             if (!entitled(await requestTenant(req), key)) return next();
