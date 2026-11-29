@@ -102,6 +102,8 @@ are optional:
 | `jobs` | `{ start(context), stop(handle, context) }`, optionally async | `start` returns an opaque handle. Context is `{ app, httpServer, io }`. CORE starts jobs after database/tenancy boot, before listening, and awaits stops before disconnecting MongoDB on shutdown. |
 | `migrationsDir` | absolute directory path (string) | The module's data migrations. Registration fails unless it is an absolute path to an existing directory. See [Module migrations](#module-migrations). |
 | `financeSources` | `[{ key, dailyStats(tenantId, range), lookbackDays? }]` | Daily finance figures the module contributes to tenant daily statistics, stored apart from CORE's custodial totals. Called only for tenants entitled to the module. See [Module finance sources](#module-finance-sources). |
+| `windDownRoutes` | `['/api/…', …]` path prefixes | Kept served for a `suspended` or `closed` tenant entitled to the module (obligations owed to players, e.g. withdrawals and exits); everything else of that tenant stays `503 TENANT_SUSPENDED` / `404 TENANT_CLOSED`. CORE binds such a request with `req.tenant.status`; the module decides what it still serves. See [Tenant lifecycle hooks](#tenant-lifecycle-hooks). |
+| `goLiveGates` | `[{ key, evaluate(tenant) }]` | Gates the module adds to the tenant go-live checklist (provisioning → active and suspended → active), reported as `<module>.<key>`. Called only for tenants entitled to the module. See [Tenant lifecycle hooks](#tenant-lifecycle-hooks). |
 
 Product providers receive a lean Tenant projection (`_id`, `key`, `entitlements`), not a process-wide
 product setting. No provider, absent module, absent tenant, or no matching entitlement yields
@@ -135,6 +137,8 @@ CORE owns the following runtime methods on `extensions` from `server/src/extensi
 - `extensions.startJobs(context): Promise<void>` / `extensions.stopJobs(): Promise<void>` — lifecycle calls.
 - `extensions.migrationDirs(): { key, migrationsDir }[]` — installed modules that ship migrations.
 - `extensions.financeSources(tenantOrId): Promise<{ module, key, source, lookbackDays, dailyStats }[]>` — finance sources of the installed modules the tenant is entitled to; no tenant lookup when none is installed.
+- `extensions.windDownRoute(path, tenant): boolean` — whether a path stays served for a suspended or closed tenant (a `windDownRoutes` prefix of a module the tenant is entitled to).
+- `extensions.goLiveGates(tenant): { module, key, gate, evaluate }[]` — go-live gates of the modules the tenant is entitled to.
 
 `GET /api/modules` retains its `modules` list and additionally publishes `productMode` and
 `disabledApiPrefixes`. Mode is still returned if the legacy module listing fails. Responses use `no-store`.
@@ -223,6 +227,25 @@ yesterday and today, so each source is asked for `[yesterday − lookbackDays, t
 
 The module guarantees that what it reports is not also in CORE's custodial ledger; CORE keeps the two
 apart by storage.
+
+## Tenant lifecycle hooks
+
+A suspended or closed operator may still owe its players money held by a module (the non-custodial module's
+channel sessions and vault balances). Two optional hooks let a module honour that without CORE knowing the product:
+
+- **`windDownRoutes`.** Tenant host resolution (`resolveTenantHost`) refuses a `suspended` tenant with `503` and a
+  `closed` one with `404`, except for a request under a `windDownRoutes` prefix of an installed module the tenant is
+  entitled to. That request is bound to the tenant like any other, with `req.tenant.status` set to `suspended` or
+  `closed`; the module refuses whatever it no longer serves (new deposits, new sessions) and serves the rest
+  (withdrawals, closes, settlement callbacks). Matching uses `/api/` prefixes with segment boundaries, case-insensitive.
+  A `provisioning` tenant is not affected.
+- **`goLiveGates`.** `evaluateGoLiveChecklist(tenantId)` adds each gate of the entitled modules as
+  `gates['<module>.<key>'] = { passed, detail, required?, module }`. `evaluate(tenant)` receives the lean tenant and
+  answers `{ passed, detail?, required? }`; a gate that throws fails closed. Since `transitionTenantStatus` runs the
+  checklist for every transition to `active`, a failing gate refuses both go-live and the resume of a suspended
+  tenant (`409 CHECKLIST_INCOMPLETE`, the gate named); the platform `force` with a reason overrides, audited as before.
+
+Without these hooks CORE behaves as before.
 
 ## Client manifest
 

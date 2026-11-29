@@ -18,6 +18,12 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Ürün modülleri için kiracı yaşam döngüsü kancaları
+
+**Eklendi**
+- Sunucu ürün modülü manifesti isteğe bağlı `windDownRoutes` kancasını kabul eder: `/api/` ile başlayan yol önekleri. Askıya alınmış (`suspended`) ya da kapatılmış (`closed`) bir kiracının alan adına gelen istek, kiracı o modüle yetkiliyse ve yol bu öneklerden birinin altındaysa artık reddedilmez: kiracıya bağlanır, `req.tenant.status` askı/kapanış durumunu taşır ve modül neyi hâlâ sunacağına kendisi karar verir (ör. oyuncuya borçlu olunan para çekme ve çıkışlar). Kiracının diğer tüm istekleri eskisi gibi `503 TENANT_SUSPENDED` / `404 TENANT_CLOSED` alır; kanca tanımlı değilse davranış değişmez. (T8.4)
+- Sunucu ürün modülü manifesti isteğe bağlı `goLiveGates` kancasını kabul eder: `[{ key, evaluate(tenant) }]`. Kiracının canlıya alma listesi (`evaluateGoLiveChecklist`) modüle yetkili kiracılar için bu kapıları `<modül>.<anahtar>` adıyla ekler; hata fırlatan kapı başarısız sayılır. `transitionTenantStatus` her `active` geçişinde listeyi çalıştırdığından başarısız bir modül kapısı hem canlıya almayı hem askıdaki kiracının yeniden etkinleştirilmesini `409 CHECKLIST_INCOMPLETE` ile reddeder; platformun gerekçeli `force` geçersiz kılması eskisi gibi çalışır ve denetim kaydına yazılır. Ayrıntılar: `docs/product/13-product-module-api.md` „Tenant lifecycle hooks". (T8.4)
+
 ### NGR, gelir paylaşımı ve faturalama ürün modülü rakamlarını içerir
 
 **Değişti**

@@ -62,6 +62,42 @@ export function assertFinanceSources(value, key = '?') {
   }
 }
 
+/** Tenant statuses during which CORE stops serving a tenant's host, except a module's `windDownRoutes`. */
+export const WIND_DOWN_TENANT_STATUSES = Object.freeze(['suspended', 'closed']);
+
+/**
+ * Validate the optional `windDownRoutes` manifest field: `/api/` path prefixes the module keeps
+ * serving while its tenant is `suspended` or `closed` (obligations owed to players, e.g. exits).
+ * @param {unknown} value
+ * @param {string} [key] module key, for the error message
+ * @throws {TypeError} when an entry is not an `/api/` prefix
+ */
+export function assertWindDownRoutes(value, key = '?') {
+  if (!Array.isArray(value) || value.some(p => typeof p !== 'string' || !p.startsWith('/api/') || p.length < 6)) {
+    throw new TypeError(`Invalid windDownRoutes for extension ${key}: expected /api/ path prefixes`);
+  }
+}
+
+/**
+ * Validate the optional `goLiveGates` manifest field: `[{ key, evaluate(tenant) }]` with unique keys;
+ * `evaluate` answers `{ passed, detail?, required? }` for CORE's tenant go-live checklist.
+ * @param {unknown} value
+ * @param {string} [key] module key, for the error message
+ * @throws {TypeError} when an entry breaks the contract
+ */
+export function assertGoLiveGates(value, key = '?') {
+  const fail = (why) => { throw new TypeError(`Invalid goLiveGates for extension ${key}: ${why}`); };
+  if (!Array.isArray(value)) fail('expected an array');
+  const seen = new Set();
+  for (const gate of value) {
+    if (!gate || typeof gate !== 'object') fail('expected objects');
+    if (typeof gate.key !== 'string' || !KEY_PATTERN.test(gate.key)) fail('invalid gate key');
+    if (seen.has(gate.key)) fail(`duplicate gate key ${gate.key}`);
+    seen.add(gate.key);
+    if (typeof gate.evaluate !== 'function') fail(`gate ${gate.key} needs an evaluate function`);
+  }
+}
+
 export function underPrefix(path, prefix) {
   // Express routes are case-insensitive by default.
   const normalized = path.toLowerCase();
@@ -93,6 +129,8 @@ export function createExtensionRegistry({ findTenant = async () => null, current
     }
     if (manifest.migrationsDir !== undefined) assertMigrationsDir(manifest.migrationsDir, manifest.key);
     if (manifest.financeSources !== undefined) assertFinanceSources(manifest.financeSources, manifest.key);
+    if (manifest.windDownRoutes !== undefined) assertWindDownRoutes(manifest.windDownRoutes, manifest.key);
+    if (manifest.goLiveGates !== undefined) assertGoLiveGates(manifest.goLiveGates, manifest.key);
     modules.set(manifest.key, manifest);
   }
 
@@ -222,6 +260,36 @@ export function createExtensionRegistry({ findTenant = async () => null, current
       })));
   }
 
+  /**
+   * Whether a request path stays served while its tenant is `suspended` or `closed`: true only under a
+   * `windDownRoutes` prefix of an installed module the tenant is entitled to. CORE's tenant host
+   * resolution asks this before refusing the host; the module decides what it serves there.
+   * @param {string} path the request path (`req.path` at app level)
+   * @param {object|null} tenant a lean tenant with `entitlements`
+   * @returns {boolean}
+   */
+  function windDownRoute(path, tenant) {
+    for (const [key, manifest] of modules) {
+      if (!manifest.windDownRoutes?.length || !entitled(tenant, key)) continue;
+      if (manifest.windDownRoutes.some(prefix => underPrefix(String(path ?? ''), prefix))) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Go-live gates of the installed modules the tenant is entitled to, in registration order.
+   * `gate` is `<moduleKey>.<gateKey>`, the key CORE's checklist reports it under.
+   * @param {object|null} tenant a lean tenant with `entitlements`
+   * @returns {{ module: string, key: string, gate: string, evaluate: Function }[]}
+   */
+  function goLiveGates(tenant) {
+    return [...modules.entries()]
+      .filter(([key, manifest]) => manifest.goLiveGates?.length && entitled(tenant, key))
+      .flatMap(([key, manifest]) => manifest.goLiveGates.map(g => ({
+        module: key, key: g.key, gate: `${key}.${g.key}`, evaluate: g.evaluate,
+      })));
+  }
+
   async function stopJobs() {
     const errors = [];
     for (const [key, { jobs, handle, context }] of [...started].reverse()) {
@@ -245,5 +313,6 @@ export function createExtensionRegistry({ findTenant = async () => null, current
   }
 
   return { register, discover, productMode, productModeInfo, custodialGate, assertCustodialMoney,
-    mount, startJobs, stopJobs, keys: () => [...modules.keys()], migrationDirs, financeSources };
+    mount, startJobs, stopJobs, keys: () => [...modules.keys()], migrationDirs, financeSources,
+    windDownRoute, goLiveGates };
 }

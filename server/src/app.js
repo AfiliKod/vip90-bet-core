@@ -192,7 +192,8 @@ export function createApp({ extensionRegistry = extensions } = {}) {
   app.use(compression({ level: 6, threshold: 1024 })); // Phase E2
   // Product callback routers need the tenant before any body parser consumes the stream.
   app.use(resolveInternalTenant());
-  app.use(resolveTenantHost());
+  // A suspended or closed tenant keeps the modules' wind-down routes (exits owed to players).
+  app.use(resolveTenantHost({ windDownRoute: (req, tenant) => extensionRegistry.windDownRoute(req.path, tenant) }));
   app.use('/api', globalLimiter);
   // Preserve the admin IP boundary even for raw-body extension endpoints.
   app.use('/api/admin', createAdminIpAllowlist());
