@@ -8,7 +8,7 @@ async function findTargetOdd() {
   const data = await res.json();
   const events = data.events ?? [];
   for (const event of events) {
-    // /bahis sayfası canlı (status==='live') event'leri listeden hariç tutuyor
+    // /sports-betting sayfası canlı (status==='live') event'leri listeden hariç tutuyor
     // (bkz. client/src/pages/Bahis.jsx:63 — baseEvents = events.filter(e => e.status !== 'live')),
     // bu yüzden hedef event'in gerçekten sayfada render edileceğinden emin olmak için
     // canlı olmayan (yaklaşan) bir event seçiyoruz.
@@ -75,7 +75,7 @@ async function main() {
   const token = await page.evaluate(() => localStorage.getItem('accessToken'));
   if (!token) throw new Error("accessToken localStorage'da bulunamadı — admin girişi başarısız oldu mu?");
 
-  await page.goto(`${CLIENT_BASE}/bahis`, { waitUntil: 'networkidle' });
+  await page.goto(`${CLIENT_BASE}/sports-betting`, { waitUntil: 'networkidle' });
 
   console.log('🔥 Oran Değişim Renklendirmesi Doğrulaması\n');
 
@@ -90,7 +90,7 @@ async function main() {
     await page.waitForTimeout(800); // socket.io odds:update + React render için
 
     const upFlashed = await checkFlashClass(page, upText, 'ring-green-400');
-    if (upFlashed === null) throw new Error(`Yükseltilmiş oran (${upText}) sayfada bulunamadı — MiniEventCard render edilmemiş olabilir (event /bahis listesinde görünmüyor mu?)`);
+    if (upFlashed === null) throw new Error(`Yükseltilmiş oran (${upText}) sayfada bulunamadı — MiniEventCard render edilmemiş olabilir (event /sports-betting listesinde görünmüyor mu?)`);
     if (!upFlashed) throw new Error('Oran yükselince ring-green-400 class\'ı uygulanmadı');
     console.log(`  ✓ Oran yükselince (${oldText} → ${upText}) yeşil flash (ring-green-400) uygulandı`);
 

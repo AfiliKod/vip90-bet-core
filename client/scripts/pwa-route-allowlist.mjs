@@ -16,7 +16,7 @@
  *
  * Workbox eşleştirmeyi `url.pathname + url.search` üzerinde yapar; bu yüzden
  * desen sonuna `(?:\/)?(?:[?#]|$)` konur: `/admin/platform?tab=seo` ve
- * `/bahis/` eşleşmeli, `/events/1/2` ya da `/admin/yok-boyle` **eşleşmemeli**
+ * `/sports-betting/` eşleşmeli, `/events/1/2` ya da `/admin/yok-boyle` **eşleşmemeli**
  * (sunucu onlara 404 veriyor).
  */
 import { readFileSync } from 'fs';

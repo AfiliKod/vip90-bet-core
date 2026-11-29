@@ -4,13 +4,13 @@ import { placeSingleBet, verifyBetSlip, clearBetSlip, calculatePotentialWin } fr
 import { waitForScoreUpdate, waitForOddsUpdate, subscribeToEvent } from '../utils/socket-helpers.js';
 import { SELECTORS } from '../fixtures/test-data.js';
 
-test.describe('Live Betting (/canli)', () => {
+test.describe('Live Betting (/live-betting)', () => {
   let initialBalance;
 
   test.beforeEach(async ({ page }) => {
     await login(page);
     initialBalance = await getBalance(page);
-    await page.goto('/canli');
+    await page.goto('/live-betting');
     await page.waitForLoadState('networkidle');
     await expect(page.locator(SELECTORS.liveEventCard)).toBeVisible({ timeout: 10000 });
   });

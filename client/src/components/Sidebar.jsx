@@ -27,7 +27,7 @@ export default function Sidebar() {
 
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const isLivePage = pathname === '/canli';
+  const isLivePage = pathname === '/live-betting';
 
   const favoriteSports = useSettingsStore(s => s.preferences.favoriteSports);
 
@@ -118,7 +118,7 @@ export default function Sidebar() {
   function onLeagueClick({ sport, country, league }) {
     if (useSummaryTree) {
       setFocusLeague({ sport, country, league });
-      if (pathname !== '/bahis') navigate('/bahis');
+      if (pathname !== '/sports-betting') navigate('/sports-betting');
     } else {
       setLeagueFilter(sport, league);
     }

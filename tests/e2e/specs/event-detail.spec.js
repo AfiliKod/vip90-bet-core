@@ -87,9 +87,9 @@ test.describe('Event Detail Page (/event/:id)', () => {
     await verifyBetSlip(page, 1, 'single', oddValue);
   });
 
-  test('should navigate back to /bahis', async ({ page }) => {
+  test('should navigate back to /sports-betting', async ({ page }) => {
     await page.click(SELECTORS.backButton);
-    await expect(page).toHaveURL(/\/bahis/);
+    await expect(page).toHaveURL(/\/sports-betting/);
   });
 
   test('should show odds flash animation on update', async ({ page }) => {

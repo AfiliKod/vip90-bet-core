@@ -18,6 +18,18 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Oyuncu yolları İngilizce: `/sports-betting`, `/live-betting`; Casino bağlantısı `/casino`'ya gider
+
+**Değişti**
+- Spor bahisleri sayfası `/bahis` → `/sports-betting`, canlı bahis sayfası `/canli` → `/live-betting`. Menüler, alt menü, alt bilgi, mobil arama, açılış sayfası, promo slider'ları, etkinlik detayındaki geri bağlantıları, sayfa başlıkları ve `sitemap.xml` yeni yolları kullanır.
+- Eski yollar çalışmaya devam eder: sunucu `/bahis` ve `/canli` isteklerine **301** ile yeni yolu döner (query string korunur; `LEGACY_REDIRECTS`, `server/src/seo/http.js`), istemci de uygulama içi geçişte aynı yönlendirmeyi yapar. Yer imleri, arama motoru indeksi ve panelde kayıtlı eski slider/kampanya bağlantıları kırılmaz.
+
+**Düzeltildi**
+- Masaüstü üst menüdeki "Casino" bağlantısı hâlâ `/`'e gidiyordu; `/` artık bağımsız açılış sayfası olduğundan casino lobisine değil açılış sayfasına düşülüyordu. Bağlantı `/casino`'ya çevrildi.
+- Alt bilgideki "Canlı Bahis" bağlantısı spor bahisleri sayfasına gidiyordu; artık canlı bahis sayfasına gider.
+
+**Operatör için:** işlem gerekmez. Panelde (slider, kampanya, statik sayfa) `/bahis` ya da `/canli` yazılı bağlantılar yönlendirmeyle çalışır; fırsat bulduğunuzda yeni yollara güncelleyebilirsiniz.
+
 ## [1.5.3] — 2026-11-28
 
 ### Hoş geldin bonusu ilk para yatırmaya bağlı
