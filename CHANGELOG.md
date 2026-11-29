@@ -18,6 +18,17 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Üç düzeyli uyum politikası ve karar günlüğü
+
+**Eklendi**
+- Uyum kuralları artık veridir ve üç düzeyde tanımlanır: platform → yetki alanı (`Jurisdiction` kataloğu + `Tenant.jurisdictionIds`) → operatör. Engellenen ülkeler, asgari yaş, KYC gereken işlemler, izinli para birimleri, engellenen ürünler, zorunlu yatırım üst sınırları ve kendini dışlama şartı birleştirilirken en katı değer kazanır; operatör platform ya da yetki alanı kuralını yalnız sıkılaştırabilir, gevşetemez. Her değişiklik yeni bir politika sürümü olarak eklenir (yerinde güncelleme yok, eşzamanlı yazımda `409 POLICY_VERSION_CONFLICT`). Kodda hiçbir ülke ya da lisans adı geçmez. (T2.3 / D6)
+- Her uyum kararı, onu üreten her düzeyin politika sürümüyle birlikte operatöre ait, yalnız eklenebilir `compliancedecisions` günlüğüne yazılır; günlükte kimlik dışında kişisel veri (doğum tarihi, ülke, tutar) tutulmaz. Karar okunamaz ya da günlüğe yazılamazsa işlem reddedilir. (T2.3 / D6)
+- Platform API'si (`/api/platform/compliance/*`, `platform:tenants:manage`): platform ve yetki alanı politikalarını okuma/yazma, operatörün etkin politikası, operatörü yetki alanlarına bağlama. Operatör yönetim API'si (`/api/admin/compliance`, personel token'ı, `admin:settings:read`/`write`): etkin politika, operatör düzeyi yazımı ve karar günlüğü. Ayrıntı: `docs/product/14-compliance-policy.md`. (T2.3)
+- Curaçao (`CW`) ilk lisans adayı olarak veri dosyasıyla gelir (`server/src/compliance/policies/jurisdictions/cw.json`): 18+, çekimden önce onaylı KYC, kendini dışlama seçeneği zorunlu. Migration `0011` (`compliance-001-policies`) yalnız çok kiracılı kurulumlarda platform varsayılanını ve Curaçao politikasını tohumlar, karar günlüğü indekslerini kurar; tekrar çalıştırmak güvenlidir. Çok kiracılı kurulumlar yükseltmede `node server/scripts/migrate.js` çalıştırmalıdır; tek kiracılı kurulumlarda migration ertelenir. (T2.3)
+
+**Değişti**
+- Kayıt ve 18+ onayındaki asgari yaş, para yatırma (banka ve `transactions` uçları) ve çekim KYC kapısı artık etkin uyum politikasından okunur ve her karar günlüğe yazılır. Politika tanımlanmamışsa gelen platform varsayılanı (sürüm 0) önceki davranışın aynısıdır: kayıtta 18+, KYC modülü açıkken yalnız çekimde onaylı KYC, başka kısıt yok. Yatırma artık yetki alanı ya da operatör politikası isterse KYC, asgari yaş ve zorunlu üst sınır nedeniyle `403 KYC_REQUIRED` / `AGE_NOT_ELIGIBLE` / `LIMIT_EXCEEDED` / `COMPLIANCE_BLOCKED` dönebilir. (T2.3)
+
 ### İstemci eklentilerinin HTTP ve PWA rota bildirimi
 
 **Eklendi**

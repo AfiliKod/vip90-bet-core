@@ -86,6 +86,10 @@ These two groups are available only under `TENANCY_MODE=multi`; they return 404 
 | GET | /api/platform/billing/statements/:id/export | platform:billing:read | Returns the statement CSV. |
 | GET | /api/platform/reports/cross-tenant, /api/platform/reports/sportsbook-odds, /api/platform/reports/partner-balances, /api/platform/reports/commercial-balances | platform:reports:read | Returns cross-platform reports. |
 | GET | /api/platform/reports/cross-tenant/export, /api/platform/reports/sportsbook-odds/export | platform:reports:read | Returns the corresponding platform report as CSV. |
+| GET, PUT | /api/platform/compliance/platform-policy | platform:tenants:manage | Reads or appends a platform compliance policy version ([14 — Compliance Policy](14-compliance-policy.md)). |
+| GET, PUT | /api/platform/compliance/jurisdictions/:jurisdictionId/policy | platform:tenants:manage | Reads or appends a jurisdiction compliance policy version. |
+| GET | /api/platform/compliance/tenants/:id/policy | platform:tenants:manage | Shows an operator's effective compliance policy and the version of each level. |
+| PUT | /api/platform/compliance/tenants/:id/jurisdictions | platform:tenants:manage | Links an operator to catalogue jurisdictions. |
 
 ### /api/partner/*
 
@@ -324,6 +328,8 @@ Player page: `/responsible-gaming` (`client/src/pages/ResponsibleGaming.jsx`).
 | `POST /me/self-exclusion` | `activateSelfExclusionSchema` |
 
 Admin side: `/api/admin/responsible-gaming` (permission `admin:rg:manage`) — `GET /players` (`admin:rg:read`), `POST /restrict/:userId`, `DELETE /restrict/:userId` (both audited as `RESPONSIBLE_GAMING_RESTRICT`/`_LIFT`), `GET /audit` (`admin:rg:read`).
+
+Compliance policy: `/api/admin/compliance` (staff token; `admin:settings:read` / `admin:settings:write`) — `GET /policy` (effective policy, every level and version), `PUT /policy` (append an operator version `{ rules, note?, expectedVersion? }`; it can only tighten platform and jurisdiction rules), `GET /decisions` (this operator's decision log). Details: [14 — Compliance Policy](14-compliance-policy.md).
 
 ### Promotions — `/api/promotions` (`routes/promotions.js`)
 

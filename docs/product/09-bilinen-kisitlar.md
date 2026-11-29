@@ -44,7 +44,7 @@ Both are implemented and **off by default**. Turnstile turns on when `TURNSTILE_
 
 ## KYC — withdrawal gate RESOLVED 2026-10-03
 
-With the `kyc-verification` module enabled, every player withdrawal (bank, transactions, crypto) requires an approved KYC (`403 KYC_REQUIRED`, `server/src/middleware/kycGate.js`), and `expireOldKyc()` now runs daily. What remains: with the module disabled (a new install starts with it enabled, but the operator can switch it off in the wizard or under Settings → Modules) nothing is required; deposits and bets are never gated by KYC; the older `checkKycRequired`/`requireKyc` helpers (amount-based `KYC_REQUIREMENTS`) are still unused.
+With the `kyc-verification` module enabled, every player withdrawal (bank, transactions, crypto) requires an approved KYC (`403 KYC_REQUIRED`, `server/src/middleware/kycGate.js`), and `expireOldKyc()` now runs daily. Which actions need KYC is now set by the compliance policy (`kycRequiredFor`, [14 — Compliance Policy](14-compliance-policy.md)); the platform default lists only withdrawal, and a jurisdiction or operator policy can add deposits (bank and transactions deposit routes). What remains: with the module disabled (a new install starts with it enabled, but the operator can switch it off in the wizard or under Settings → Modules) nothing is required; bets and game launches are not gated by KYC yet; the older `checkKycRequired`/`requireKyc` helpers (amount-based `KYC_REQUIREMENTS`) are still unused.
 
 ## Casino provider routes and setup wizard keys — RESOLVED 2026-10-03
 

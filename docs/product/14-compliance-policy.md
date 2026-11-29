@@ -1,0 +1,124 @@
+# 14 — Compliance Policy
+
+Compliance rules are data, set at three levels and merged into one effective policy per operator (tenant):
+
+```text
+platform  →  jurisdiction(s) linked to the tenant  →  operator (the tenant itself)
+```
+
+Every rule is a **hard stop** and the **strictest value wins**. An operator can tighten what the platform or a jurisdiction requires, never loosen it. No country, licence or jurisdiction is named in code: the platform default and each jurisdiction ship as JSON data and can be changed through the platform API.
+
+Every evaluation is written to an append-only, tenant-scoped **decision log** together with the policy version of each level that produced it.
+
+## Rules
+
+| Rule | Meaning | Merge across levels |
+|---|---|---|
+| `blockedCountries` | ISO 3166-1 alpha-2 codes; the action is refused when the subject's country is listed | union |
+| `minimumAge` | Minimum age in whole years, checked against a known date of birth | maximum |
+| `kycRequiredFor` | Actions (`deposit`, `withdraw`, `play`, `bet`) that need approved KYC | union |
+| `allowedCurrencies` | Currencies allowed; missing means unrestricted | intersection (two disjoint lists leave nothing allowed) |
+| `blockedProducts` | Product slugs refused (for example `sports`, `casino`) | union |
+| `depositLimits.daily/weekly/monthly` | Mandatory caps on deposits per period, on top of the player's own responsible-gaming limits | minimum |
+| `selfExclusionRequired` | Self-exclusion must be offered (go-live requirement) | OR |
+
+A missing value means "no opinion at this level". Because every merge is monotonic (union, maximum, minimum, intersection, OR), the order of levels does not matter and an operator value that is looser than the platform or a jurisdiction simply has no effect.
+
+Actions: `register` (registration and age confirmation), `deposit`, `withdraw`, `play` (game launch), `bet`.
+
+### KYC rule and the KYC module
+
+`kycRequiredFor` applies while KYC is operated on the install, with the same switches as the existing withdrawal gate: with the `kyc-verification` module disabled, or "KYC enabled" switched off, the requirement is not enforced; an unreadable module or licence state follows `KYC_FAILURE_POLICY` (`block` by default). A jurisdiction that requires KYC therefore also needs the KYC module enabled for that operator; the go-live checklist (T8.3) is where that is verified.
+
+## Levels and versions
+
+Policies are stored in the `compliancepolicies` collection. Each change appends a new document; nothing is updated in place.
+
+| Level | Scope key | Written by |
+|---|---|---|
+| Platform | `platform` | Platform staff (`/api/platform/compliance/platform-policy`) |
+| Jurisdiction | `jurisdiction:<Jurisdiction _id>` | Platform staff (`/api/platform/compliance/jurisdictions/:id/policy`) |
+| Operator | `operator:<Tenant _id>` | The operator's staff (`/api/admin/compliance/policy`) |
+
+- `version` starts at 1 and increases by one per change of the same scope; the highest version is current. A unique index on `(scopeKey, version)` makes a concurrent writer fail with `409 POLICY_VERSION_CONFLICT`. Writers may send `expectedVersion` (the version they last read; `0` when none exists) as an optimistic lock.
+- Jurisdictions come from the existing `Jurisdiction` catalogue; a tenant is linked to them through `Tenant.jurisdictionIds`. All linked jurisdictions apply (strictest wins across them). A caller may narrow evaluation to one linked jurisdiction (`resolvePolicy({ tenantId, jurisdictionId })`).
+- A tenant id with no `Tenant` document has no jurisdiction links; the platform level and any stored operator level still apply.
+- A linked jurisdiction without a stored policy contributes no rules and is reported with `version: null`, so the gap shows in every decision.
+- When no platform policy is stored, the shipped platform default applies as **version 0**. It reproduces the behaviour before the resolver: 18+ at registration and age confirmation, approved KYC before withdrawal, nothing else.
+- The effective policy is cached per tenant for 30 seconds; a write in the same process clears the cache. In a multi-process install another process sees a change within 30 seconds.
+
+## Decision log
+
+Collection `compliancedecisions`, tenant-owned, append-only (updates and deletes are refused by the model). One row per evaluation:
+
+| Field | Content |
+|---|---|
+| `tenantId` | Operator |
+| `action`, `allowed` | What was decided |
+| `reasons[]` | `{ code, rule }`, for example `{ code: 'COUNTRY_BLOCKED', rule: 'blockedCountries' }` |
+| `policyVersions` | `{ platform, jurisdiction: [{ id, code, version }], operator }` |
+| `subjectType`, `subjectId` | `player` and the user id, or `none` (registration, before the account exists) |
+| `source` | Enforcement point, for example `auth.register`, `bank.deposit`, `kyc.withdraw` |
+| `createdAt` | Time of the decision |
+
+No personal data beyond ids is stored: no date of birth, country, amount or document data. Indexes: `(tenantId, createdAt)`, `(tenantId, subjectId, createdAt)`, `(tenantId, action, allowed, createdAt)`.
+
+Evaluation fails closed: if the policy cannot be read or the decision cannot be logged, the action is refused (`503 COMPLIANCE_POLICY_UNAVAILABLE` or the database error). Before the default tenant exists (a fresh single install during setup) there is nowhere to log, and the decision is returned unlogged with one warning line.
+
+Reason codes: `COUNTRY_BLOCKED`, `AGE_BELOW_MINIMUM`, `KYC_REQUIRED`, `CURRENCY_NOT_ALLOWED`, `PRODUCT_BLOCKED`, `DEPOSIT_LIMIT_EXCEEDED`. Gate errors returned to players: `403 AGE_NOT_ELIGIBLE` (`422` at registration and age confirmation, as before), `403 KYC_REQUIRED`, `403 LIMIT_EXCEEDED`, otherwise `403 COMPLIANCE_BLOCKED`; `details.reasons` and `details.decisionId` identify the logged decision.
+
+## Shipped policy data
+
+`server/src/compliance/policies/`:
+
+- `platform-default.json` — the platform default described above.
+- `jurisdictions/*.json` — one file per jurisdiction: the `Jurisdiction` catalogue entry (`code`, `name`, `requirements`, …) and its first policy. `cw.json` is **Curaçao** (ISO code `CW`), the first licence candidate: 18+, approved KYC before withdrawal, self-exclusion must be offered. Country restrictions and deposit caps are left to the licence terms and legal review; record them as a new version through the platform API.
+
+Migration `0011` (`compliance-001-policies`, multi mode only) seeds this data and builds the decision-log indexes. It is idempotent: an existing catalogue entry with the same code and any existing policy are left untouched; only missing ones are created at version 1. Single-operator installs defer it (as with `0009` and `0010`) and use the shipped default as version 0; the migration runs when the install switches to multi mode.
+
+Adding a jurisdiction: add a JSON file (it is seeded on the next migration run of a fresh install) or create the catalogue entry and `PUT` its policy through the platform API.
+
+## API
+
+Platform-only (`/api/platform`, platform staff, permission `platform:tenants:manage`):
+
+| Method | Path | Body | Purpose |
+|---|---|---|---|
+| GET | `/compliance/platform-policy` | | Current platform policy (version 0 shipped default when none is stored) and history |
+| PUT | `/compliance/platform-policy` | `{ rules, note?, expectedVersion? }` | New platform version |
+| GET | `/compliance/jurisdictions/:jurisdictionId/policy` | | Current jurisdiction policy and history |
+| PUT | `/compliance/jurisdictions/:jurisdictionId/policy` | `{ rules, note?, expectedVersion? }` | New jurisdiction version |
+| GET | `/compliance/tenants/:id/policy` | | A tenant's effective policy, levels and versions |
+| PUT | `/compliance/tenants/:id/jurisdictions` | `{ jurisdictionIds }` | Link a tenant to catalogue jurisdictions |
+
+Tenant admin (`/api/admin/compliance`, staff token; partner staff refused; platform staff read-only unless they hold a platform write grant):
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/policy` | `admin:settings:read` | Effective policy, every level and the operator history |
+| PUT | `/policy` | `admin:settings:write` | New operator version `{ rules, note?, expectedVersion? }`; the response shows the resulting effective policy |
+| GET | `/decisions?limit=&subjectId=&action=` | `admin:settings:read` | Newest decisions of this operator |
+
+Writes are audited (`COMPLIANCE_POLICY_UPDATED`, `TENANT_JURISDICTIONS_UPDATED`). Invalid bodies return `400 VALIDATION_ERROR`.
+
+## Enforcement points
+
+Wired:
+
+| Point | Action | Rules evaluated |
+|---|---|---|
+| `POST /api/auth/register` | `register` | minimum age (from the date of birth, when given) |
+| `POST /api/auth/age-confirm` | `register` | minimum age (from the date of birth, when given) |
+| `POST /api/bank/deposit`, `POST /api/transactions/deposit` | `deposit` | minimum age, KYC, deposit caps (facts are loaded only when the policy needs them) |
+| Withdrawal KYC gate (`/api/bank/withdraw`, `/api/transactions/withdraw`, `/api/crypto/withdraw-request`, chat tip cash-out) | `withdraw` | KYC |
+
+Follow-up (not wired yet):
+
+- Game launch (`/api/igames`, `/api/inhouse`, in-house provider) and bet placement: `play`/`bet` with `blockedProducts` and KYC. The 18+ consent gate (`ageGate.js`) still checks only that a consent record exists; a minimum age above 18 is enforced only where a date of birth is known.
+- Country source: no trusted geolocation exists in CORE yet, so `blockedCountries` is evaluated only when a caller supplies a country.
+- `allowedCurrencies` at wallet, deposit-currency and crypto-network selection.
+- Slikair and crypto deposit routes, and payment-method restrictions from the `Jurisdiction` catalogue (`allowedPaymentMethods`).
+- Cross-operator hard stops (shared sanctions screening, self-exclusion across operators): T2.4.
+- Go-live checklist item "jurisdiction policy set" and KYC module enabled where required: T8.3.
+- Retention and archiving of the decision log.
+- Console and admin-panel screens for the API above.
