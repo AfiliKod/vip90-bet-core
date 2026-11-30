@@ -4,7 +4,7 @@
  */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGoogleAuthConfigStore, getGoogleAuthSettings, defaultRedirectUri } from '../src/config/googleAuthConfig.js';
+import { createGoogleAuthConfigStore, getGoogleAuthSettings, defaultRedirectUri, resolveDefaultRedirectUri } from '../src/config/googleAuthConfig.js';
 import { createGoogleAuthSettingsHandlers } from '../src/controllers/integrationSettings.js';
 import { updateGoogleAuthSettingsSchema } from '../src/validators/admin.js';
 
@@ -57,6 +57,23 @@ describe('Google giriş ayarları', () => {
     assert.equal(defaultRedirectUri({ CLIENT_URL: 'https://app.example.com/, https://www.example.com' }), 'https://app.example.com/api/auth/google/callback');
     const { store, env } = make({ CLIENT_URL: 'https://app.example.com' });
     assert.equal((await getGoogleAuthSettings(store, env)).redirectUri, 'https://app.example.com/api/auth/google/callback');
+  });
+
+  test('multi mode: an empty redirect URI follows the tenant primary domain, never CLIENT_URL', async () => {
+    const { store, env } = make({ TENANCY_MODE: 'multi', CLIENT_URL: 'https://platform.example.com' });
+    await store.update({ clientId: 'id-db', clientSecret: 'secret-db-123456' });
+    const tenantBaseUrl = async () => 'https://operator.example.com';
+    const c = await getGoogleAuthSettings(store, env, { tenantBaseUrl });
+    assert.equal(c.redirectUri, 'https://operator.example.com/api/auth/google/callback');
+    assert.equal(c.active, true);
+    assert.equal(await resolveDefaultRedirectUri(env, { tenantBaseUrl }), 'https://operator.example.com/api/auth/google/callback');
+    // Without a verified primary domain there is no safe return address: login stays off.
+    const none = await getGoogleAuthSettings(store, env, { tenantBaseUrl: async () => { throw new Error('no primary domain'); } });
+    assert.equal(none.redirectUri, null);
+    assert.equal(none.active, false);
+    // A configured redirect URI still wins.
+    await store.update({ redirectUri: 'https://configured.example.com/cb' });
+    assert.equal((await getGoogleAuthSettings(store, env, { tenantBaseUrl })).redirectUri, 'https://configured.example.com/cb');
   });
 });
 

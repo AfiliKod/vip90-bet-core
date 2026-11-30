@@ -18,6 +18,15 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Çok operatörlü emanetli regresyon matrisi (T10.2)
+
+**Düzeltildi**
+- Çok kiracılı modda Google girişi: panelde yönlendirme adresi (redirect URI) boş bırakılan kiracı için varsayılan artık kiracının birincil doğrulanmış alan adı + `/api/auth/google/callback`'tir; önceden platformun `CLIENT_URL` adresi kullanılıyordu, Google oyuncuyu başka bir alan adına döndürüyor ve OAuth state o kiracıda reddedildiği için giriş `INVALID_STATE` ile başarısız oluyordu. Doğrulanmış birincil alan adı olmayan kiracıda Google girişi kapalı görünür. Yönetim kartının gösterdiği varsayılan adres de aynı kuralı izler. Tek modda davranış değişmez.
+- Cüzdanla giriş nonce'u artık kiracı ve adres başına saklanır (OAuth state gibi): aynı cüzdan iki operatörde aynı anda giriş açtığında ikinci nonce birincinin yerine geçmez, bir operatörün alan adında imzalanan mesaj diğerinde `401 INVALID_NONCE` alır. Tek modda davranış değişmez.
+
+**Eklendi**
+- `server/test/multiOperatorMatrix.test.js`: kabul satırları M1, M2, M5 iki kiracı ve iki alan adıyla gerçek uygulama üzerinden HTTP ile (aynı e-posta/kullanıcı adı/cüzdan, şifre sıfırlama, Google girişi, defter verisinden günlük istatistik, NGR, iş ortağı ekstreleri, raporlar ve metrikler).
+
 ### Ürün modülleri için kiracı yaşam döngüsü kancaları
 
 **Eklendi**

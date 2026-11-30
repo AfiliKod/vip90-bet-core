@@ -4,6 +4,7 @@ import User from '../models/User.js';
 import { createError } from '../middleware/error.js';
 import { issueSession } from './session.js';
 import { createProviderUser, providerUsernameCandidates } from './providerUsername.js';
+import { getCurrentTenantId } from '../tenancy/context.js';
 
 /**
  * EVM wallet signature verification and authentication service
@@ -42,11 +43,20 @@ export function generateAuthMessage(nonce, siteName = 'VIP90.bet') {
  * Store nonce for wallet authentication
  * In production, this should be in Redis with TTL
  */
-const nonceStore = new Map(); // address -> { nonce, expiresAt }
+const nonceStore = new Map(); // `${tenant}|${address}` -> { nonce, expiresAt }
+
+// A nonce belongs to the tenant of the request that issued it (as OAuth state does):
+// a message signed for one operator's host is not accepted on another's, and the same
+// wallet signing in at two operators does not overwrite the other's pending nonce.
+// Single mode: one (default or empty) tenant on both sides, behaviour unchanged.
+function nonceKey(address) {
+  const tenantId = getCurrentTenantId();
+  return `${tenantId == null ? '' : String(tenantId)}|${address.toLowerCase()}`;
+}
 
 export function setAuthNonce(address) {
   const nonce = crypto.randomBytes(16).toString('hex');
-  const normalized = address.toLowerCase();
+  const normalized = nonceKey(address);
   nonceStore.set(normalized, {
     nonce,
     expiresAt: Date.now() + 5 * 60 * 1000, // 5 minutes
@@ -55,7 +65,7 @@ export function setAuthNonce(address) {
 }
 
 export function getAuthNonce(address) {
-  const normalized = address.toLowerCase();
+  const normalized = nonceKey(address);
   const entry = nonceStore.get(normalized);
   if (!entry) return null;
   if (Date.now() > entry.expiresAt) {
@@ -66,7 +76,7 @@ export function getAuthNonce(address) {
 }
 
 export function consumeAuthNonce(address) {
-  const normalized = address.toLowerCase();
+  const normalized = nonceKey(address);
   const entry = nonceStore.get(normalized);
   if (entry) nonceStore.delete(normalized);
   return entry?.nonce || null;
