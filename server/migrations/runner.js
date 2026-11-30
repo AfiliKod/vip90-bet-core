@@ -85,7 +85,39 @@ export function createMigrationRunner({ migrations, getApplied, markApplied }) {
     return { applied, skipped, deferred };
   }
 
-  return { pending, applyAll };
+  /**
+   * List mode (U7): classify every migration without applying anything.
+   * - `applied`: recorded in the migrations collection;
+   * - `pending`: not recorded, the next run applies it;
+   * - `deferred`: not recorded, and its `deferredReason()` probe says it cannot run on this
+   *   install now (the next run would return `{ deferred: true }` and leave it pending);
+   * - `beyondTarget`: not recorded, above `targetVersion` (CORE migrations only);
+   * - `unknown`: recorded names no discovered migration carries (a removed module, a renamed file).
+   * The probe is evaluated against the database as it is now: a precondition that an earlier
+   * pending migration of the same run would establish (for example a default tenant) is still
+   * reported as deferred until that migration has run.
+   * @param {{ targetVersion?: string }} [opts]
+   */
+  async function report({ targetVersion } = {}) {
+    const recorded = await getApplied();
+    const appliedSet = new Set(recorded);
+    const out = { applied: [], pending: [], deferred: [], beyondTarget: [], unknown: [] };
+    for (const m of sorted) {
+      const entry = { name: m.name, version: m.version, module: m.module ?? null };
+      if (appliedSet.has(m.name)) out.applied.push(entry);
+      else if (!withinTarget(m, targetVersion)) out.beyondTarget.push(entry);
+      else {
+        const reason = typeof m.deferredReason === 'function' ? await m.deferredReason() : null;
+        if (reason) out.deferred.push({ ...entry, reason: String(reason) });
+        else out.pending.push(entry);
+      }
+    }
+    const known = new Set(sorted.map(m => m.name));
+    out.unknown = recorded.filter(name => !known.has(name)).sort();
+    return out;
+  }
+
+  return { pending, applyAll, report };
 }
 
 /**

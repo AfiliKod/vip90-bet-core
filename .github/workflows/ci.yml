@@ -69,3 +69,44 @@ jobs:
       # database on localhost; a shared URI makes parallel files wipe each other.
       - name: Test
         run: npm test
+
+  # Mandatory upgrade suite, synthetic rows (T10.7): L1 (pre-tenancy fixture) through U1, U3,
+  # U6 (interrupted at several points and rerun), U6b and U7 with CORE's migrations only (no
+  # product module is installed in CI). The L2 rows (U2, U3, U6–U8 on the sanitised production
+  # snapshot) need the archive kept outside the repository: run them locally,
+  # `UPGRADE_FIXTURES_DIR=<dir> npm run test:upgrade` (scripts/upgrade-harness/README.md).
+  upgrade:
+    name: upgrade suite (synthetic)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: MongoDB (single-node replica set)
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:7 --replSet rs0
+          for i in $(seq 1 30); do
+            docker exec mongo mongosh --quiet --eval 'db.adminCommand("ping")' >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker exec mongo mongosh --quiet --eval 'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "localhost:27017" }] })'
+          for i in $(seq 1 60); do
+            docker exec mongo mongosh --quiet --eval 'quit(rs.status().ok === 1 ? 0 : 1)' >/dev/null 2>&1 && exit 0
+            sleep 1
+          done
+          echo 'MongoDB replica set did not become ready' >&2
+          exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm ci --prefix server
+      - name: Upgrade suite (L1, U1 U3 U6 U6b U7)
+        run: npm run test:upgrade -- --synthetic-only --json-out upgrade-suite.json
+      - name: Upgrade suite summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-suite
+          path: upgrade-suite.json
+          if-no-files-found: ignore

@@ -183,9 +183,14 @@ Source: `server/scripts/healthcheck.js`, `server/src/health/checks.js`.
 ```bash
 node server/scripts/migrate.js              # applies all pending
 node server/scripts/migrate.js --to 0.3.0   # up to a specific version
+node server/scripts/migrate.js --list       # applies nothing: lists every migration as applied / pending / deferred
 ```
 
 These are idempotent — re-running is safe, already applied migrations are skipped. `healthcheck.js` shows pending migrations as warnings.
+
+`--list` (add `--json` for a machine-readable report) shows what the next run would do: `applied` (recorded), `pending` (the next run applies it), `deferred` with the reason (it cannot run on this install now, for example a multi-mode-only migration in single mode; it stays pending and applies once it can), `unknown` (a recorded name no installed migration carries, e.g. a removed product module). Run it before an upgrade to see the steps.
+
+**Upgrade verification.** Every release is checked by the mandatory upgrade suite, `npm run test:upgrade` (acceptance rows U1–U8, `scripts/upgrade-harness/README.md`): a pre-tenancy synthetic install and a sanitised production snapshot are upgraded in single mode, switched to multi mode, interrupted half-way and rerun (same end state), listed before applying, and the previous release is started on the upgraded database. Upgrading a single-mode install leaves it startable by the previous release; the switch to multi mode drops the global User identity uniques and is a one-way step (roll back by restoring the backup taken before the switch).
 
 Migrations are applied only by running `migrate.js` yourself; the server does not apply them on start. Current data migrations:
 

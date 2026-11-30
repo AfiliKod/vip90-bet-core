@@ -5,6 +5,8 @@
  * Kullanım:
  *   node scripts/migrate.js                 → tüm bekleyenler
  *   node scripts/migrate.js --to 0.3.0      → hedef sürüme kadar
+ *   node scripts/migrate.js --list [--json] → nothing is applied: lists every migration as
+ *                                             applied / pending / deferred (with the reason)
  *
  * Kurulum sonrası ilk koşu K2 sihirbazı tarafından tetiklenebilir ya da
  * operatör bir kez çalıştırır; tekrar çalıştırmak güvenlidir (idempotent).
@@ -18,6 +20,23 @@ import { createMigrationRunner } from '../migrations/runner.js';
 
 const toIndex = process.argv.indexOf('--to');
 const targetVersion = toIndex !== -1 ? process.argv[toIndex + 1] : undefined;
+const listOnly = process.argv.includes('--list');
+const asJson = process.argv.includes('--json');
+
+function printReport(report) {
+  if (asJson) {
+    console.log(JSON.stringify(report, null, 2));
+    return;
+  }
+  for (const m of report.applied) console.log(`applied   ${m.name} (${m.version})`);
+  for (const m of report.pending) console.log(`pending   ${m.name} (${m.version})`);
+  for (const m of report.deferred) console.log(`deferred  ${m.name} (${m.version}): ${m.reason}`);
+  for (const m of report.beyondTarget) console.log(`beyond    ${m.name} (${m.version}): above --to ${targetVersion}`);
+  for (const name of report.unknown) console.log(`unknown   ${name}: recorded, but no installed migration has this name`);
+  console.log(`Summary: ${report.applied.length} applied, ${report.pending.length} pending, ${report.deferred.length} deferred`
+    + `${report.beyondTarget.length ? `, ${report.beyondTarget.length} beyond target` : ''}`
+    + `${report.unknown.length ? `, ${report.unknown.length} unknown` : ''}`);
+}
 
 try {
   await connectDB();
@@ -33,6 +52,12 @@ try {
       await Migration.updateOne({ name }, { $setOnInsert: { name, version } }, { upsert: true });
     },
   });
+
+  if (listOnly) {
+    printReport(await runner.report({ targetVersion }));
+    await mongoose.disconnect();
+    process.exit(0);
+  }
 
   const result = await runner.applyAll({ targetVersion });
   for (const m of result.applied) console.log(`✔ ${m.name} (${m.version}) uygulandı`);

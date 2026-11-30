@@ -15,6 +15,10 @@ export default {
   name: 'compliance-001-policies',
   version: '1.6.0',
   description: 'T2.3: seed platform default and jurisdiction compliance policies; decision log indexes',
+  /** List mode (`migrate.js --list`): why `up()` would defer now, or null. */
+  deferredReason() {
+    return getTenancyMode() !== 'multi' ? 'multi mode only (TENANCY_MODE=multi)' : null;
+  },
   async up() {
     if (getTenancyMode() !== 'multi') return { deferred: true };
     const { buildCompoundIndexes } = await import('../src/tenancy/indexBuilder.js');

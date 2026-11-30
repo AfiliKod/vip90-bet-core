@@ -24,6 +24,20 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 - Sunucu ürün modülü manifesti isteğe bağlı `windDownRoutes` kancasını kabul eder: `/api/` ile başlayan yol önekleri. Askıya alınmış (`suspended`) ya da kapatılmış (`closed`) bir kiracının alan adına gelen istek, kiracı o modüle yetkiliyse ve yol bu öneklerden birinin altındaysa artık reddedilmez: kiracıya bağlanır, `req.tenant.status` askı/kapanış durumunu taşır ve modül neyi hâlâ sunacağına kendisi karar verir (ör. oyuncuya borçlu olunan para çekme ve çıkışlar). Kiracının diğer tüm istekleri eskisi gibi `503 TENANT_SUSPENDED` / `404 TENANT_CLOSED` alır; kanca tanımlı değilse davranış değişmez. (T8.4)
 - Sunucu ürün modülü manifesti isteğe bağlı `goLiveGates` kancasını kabul eder: `[{ key, evaluate(tenant) }]`. Kiracının canlıya alma listesi (`evaluateGoLiveChecklist`) modüle yetkili kiracılar için bu kapıları `<modül>.<anahtar>` adıyla ekler; hata fırlatan kapı başarısız sayılır. `transitionTenantStatus` her `active` geçişinde listeyi çalıştırdığından başarısız bir modül kapısı hem canlıya almayı hem askıdaki kiracının yeniden etkinleştirilmesini `409 CHECKLIST_INCOMPLETE` ile reddeder; platformun gerekçeli `force` geçersiz kılması eskisi gibi çalışır ve denetim kaydına yazılır. Ayrıntılar: `docs/product/13-product-module-api.md` „Tenant lifecycle hooks". (T8.4)
 
+### Zorunlu yükseltme test takımı (T10.7)
+
+**Eklendi**
+- `npm run test:upgrade` (`scripts/upgrade-harness/suite.mjs`): kabul satırları U1–U8'i yükseltme düzeneğiyle yalıtılmış test MongoDB'sinde (`sh scripts/test-env.sh up`) koşturur ve JSON özet basar; bir satır başarısızsa çıkış kodu 1'dir. L1 (sentetik, kiracılık öncesi kurulum) her zaman; L2 (temizlenmiş üretim anlık görüntüsü) depo dışındaki arşiv varsa (`--l2`, `$UPGRADE_L2_ARCHIVE` ya da `$UPGRADE_FIXTURES_DIR/L2-*.archive`) koşar. Her satır yalnız CORE migration'larıyla ve kurulu ürün modülleriyle ayrı ayrı denenir. Kapsam: tek modda yükseltme (her migration tasarlandığı gibi uygulanır ya da ertelenir, `E11000` yok, eski yönetici ve oyuncu gerçek giriş denetleyicileriyle girer, L2'de eski hesap ve `tenantId`'siz hesap için in-house tur), çok moda geçiş (`0009` şimdi koşar, global User tekilleri düşer, başka belge değişmez), birkaç noktada yarıda kesip yeniden koşma ve iki kez koşma (koleksiyon sayıları, indeks tanımları ve belge karmaları aynı), listeleme kipi, önceki sürümün yükseltilmiş L2 veritabanında açılması (`scripts/upgrade-harness/rollback.mjs`, varsayılan `origin/main`).
+- `node server/scripts/migrate.js --list [--json]`: hiçbir şey uygulamadan her migration'ı `applied` / `pending` / `deferred` (gerekçesiyle) / `unknown` olarak listeler. Migration tanımları isteğe bağlı salt okunur `deferredReason()` yoklaması taşıyabilir; `0009`–`0012` çok mod gerektirdiğini bildirir. Koşucuda `report()`; düzenekte `run.mjs --list`, `--no-modules`, `--hashes`.
+- CI'da `upgrade suite (synthetic)` işi: L1 üzerinde U1, U3, U6, U6b, U7 (modülsüz). L2 satırları arşiv gerektirdiği için yerelde elle koşar.
+
+**Düzeltildi**
+- Yeni migration `0013_tenancy_compound_indexes_refresh.js` (`tenancy-007-compound-indexes-refresh`, 1.6.0, tek ve çok mod): G4 kaydedildikten sonra kayda giren kiracı bileşik indeksleri, G4'ü daha önce koşmuş kurulumlara hiç ulaşmıyordu (1.5.x üretim görüntüsünde tek modda `compliancedecisions.tenant_*`). Aynı çevrimiçi kurucuyu yeniden koşar: eksikleri `createIndex` ile kurar, mevcutları korur, hiçbir şey düşürmez; idempotenttir. Yükseltmeden sonra `node server/scripts/migrate.js` çalıştırın.
+
+**Değişti**
+- `server/test/upgrade/legacyUpgrade.test.js` kurulu ürün modüllerinin migration'larını da bekler: CORE beklentileri birebir, her modül migration'ı bir kez uygulanmış ya da ertelenmiş olmalıdır (önceden NC modülü kuruluyken başarısız oluyordu).
+- Kurulum belgesi (`docs/product/01-kurulum.md`) listeleme kipini ve yükseltme doğrulamasını anlatır: tek modda yükseltilen kurulum önceki sürümle açılabilir; çok moda geçiş tek yönlüdür (geri dönüş, geçişten önce alınan yedekten yapılır).
+
 ### NGR, gelir paylaşımı ve faturalama ürün modülü rakamlarını içerir
 
 **Değişti**
