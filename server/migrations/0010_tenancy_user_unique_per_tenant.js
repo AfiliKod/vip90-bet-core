@@ -6,6 +6,10 @@ export default {
   name: 'tenancy-006-user-unique-per-tenant',
   version: '1.5.0',
   description: 'D3: replace global User identity uniques with verified per-tenant uniques in multi mode',
+  /** List mode (`migrate.js --list`): why `up()` would defer now, or null. */
+  deferredReason() {
+    return getTenancyMode() !== 'multi' ? 'multi mode only (TENANCY_MODE=multi)' : null;
+  },
   async up() {
     if (getTenancyMode() !== 'multi') return { deferred: true };
 

@@ -97,6 +97,54 @@ describe('createMigrationRunner', () => {
   });
 });
 
+describe('createMigrationRunner report() — list mode (U7)', () => {
+  test('classifies applied / pending / deferred / beyond target / unknown without applying anything', async () => {
+    let ran = 0;
+    const up = async () => { ran += 1; };
+    const runner = createMigrationRunner({
+      migrations: [
+        mig('0.1.0', 'm1', up),
+        { ...mig('0.2.0', 'm2_multi', up), deferredReason: async () => 'multi mode only' },
+        { ...mig('0.3.0', 'm3_probe_null', up), deferredReason: () => null },
+        mig('0.9.0', 'm9_beyond', up),
+        { version: '0.1.0', name: 'mod:0001_x', up, module: 'mod', sourceRank: 1 },
+      ],
+      getApplied: async () => ['m1', 'removed_module:0001_gone'],
+      markApplied: async () => { throw new Error('report() must not mark anything'); },
+    });
+    const r = await runner.report({ targetVersion: '0.5.0' });
+    assert.strictEqual(ran, 0, 'no migration ran');
+    assert.deepStrictEqual(r.applied.map(m => m.name), ['m1']);
+    assert.deepStrictEqual(r.pending.map(m => m.name), ['m3_probe_null', 'mod:0001_x']);
+    assert.deepStrictEqual(r.deferred, [{ name: 'm2_multi', version: '0.2.0', module: null, reason: 'multi mode only' }]);
+    assert.deepStrictEqual(r.beyondTarget.map(m => m.name), ['m9_beyond']);
+    assert.deepStrictEqual(r.unknown, ['removed_module:0001_gone']);
+    assert.strictEqual(r.pending[1].module, 'mod');
+  });
+
+  test('the report predicts the next applyAll when no earlier migration changes a later probe', async () => {
+    const recorded = [];
+    let multi = false;
+    const runner = createMigrationRunner({
+      migrations: [
+        mig('0.1.0', 'a'),
+        { ...mig('0.2.0', 'b'), deferredReason: () => (multi ? null : 'multi only'), up: async () => (multi ? undefined : { deferred: true }) },
+      ],
+      getApplied: async () => [...recorded],
+      markApplied: async (m) => { recorded.push(m.name); },
+    });
+    const before = await runner.report();
+    const run = await runner.applyAll();
+    assert.deepStrictEqual(run.applied.map(m => m.name), before.pending.map(m => m.name));
+    assert.deepStrictEqual(run.deferred.map(m => m.name), before.deferred.map(m => m.name));
+    const after = await runner.report();
+    assert.deepStrictEqual(after.applied.map(m => m.name), ['a']);
+    assert.deepStrictEqual(after.deferred.map(m => m.name), ['b']);
+    multi = true;
+    assert.deepStrictEqual((await runner.report()).pending.map(m => m.name), ['b']);
+  });
+});
+
 describe('createApplyMigration — registerUpdateHandler bağlantısı', () => {
   test('{version} hedefiyle applyAll çağırır ve özet döner', async () => {
     let appliedList = [];

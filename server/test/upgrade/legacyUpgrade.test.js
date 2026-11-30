@@ -45,6 +45,38 @@ import {
 } from '../../../scripts/upgrade-harness/sanitise.mjs';
 import { scanArchive, scanDatabase } from '../../../scripts/upgrade-harness/scan.mjs';
 import { rewriteTestDatabaseUri } from '../../../scripts/lib/testDbGuard.mjs';
+import { discoverMigrations } from '../../migrations/index.js';
+
+// CORE's expectations are exact. Installed product modules (manifest `migrationsDir`) add their
+// own migrations after CORE's, named `<moduleKey>:<file>`; this file does not know which modules
+// are installed, so each of their migrations must be applied or deferred exactly once per pass.
+const CORE_SINGLE_APPLIED = [
+  '0001_baseline',
+  '0003_rotate_seed_passwords',
+  'tenancy-001-default-tenant',
+  'tenancy-002-backfill-tenant-id',
+  'tenancy-003-compound-indexes',
+  'tenancy-004-staff-accounts',
+  'tenancy-005-settings',
+  'tenancy-007-compound-indexes-refresh',
+];
+const CORE_MULTI_ONLY = [
+  'platform-001-bootstrap',
+  'tenancy-006-user-unique-per-tenant',
+  'compliance-001-policies',
+  'finance-001-module-currency-map',
+];
+const MODULE_MIGRATIONS = (await discoverMigrations()).filter((m) => m.module).map((m) => m.name);
+const isModule = (name) => MODULE_MIGRATIONS.includes(name);
+const names = (list) => list.map((m) => m.name);
+const coreOnly = (list) => names(list).filter((n) => !isModule(n));
+const moduleOnly = (list) => names(list).filter(isModule);
+
+/** Every installed module migration was either applied or deferred in this pass, once. */
+function assertModulePass(pass, label) {
+  const seen = [...moduleOnly(pass.applied), ...moduleOnly(pass.deferred)].sort();
+  assert.deepEqual(seen, [...MODULE_MIGRATIONS].sort(), `${label}: every module migration applied or deferred once`);
+}
 
 // Local default endpoint, redirected to this checkout's isolated instance when
 // scripts/test-env.sh runs one (TEST_MONGO_URI), exactly as the test preload does
@@ -168,6 +200,9 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
 
   let seedInfo;
   let stateAfterU1 = null;
+  let moduleAppliedSingle = [];
+  let moduleDeferredSingle = [];
+  let moduleAppliedMulti = [];
   let defaultTenantId = null;
 
   before(async () => {
@@ -206,23 +241,15 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
 
     assert.equal(report.error, null, `unexpected upgrade error: ${report.error}`);
     assert.equal(report.ok, true, 'all default post-upgrade assertions pass');
+    assert.deepEqual(coreOnly(report.single.applied), CORE_SINGLE_APPLIED);
     assert.deepEqual(
-      report.single.applied.map((m) => m.name),
-      [
-        '0001_baseline',
-        '0003_rotate_seed_passwords',
-        'tenancy-001-default-tenant',
-        'tenancy-002-backfill-tenant-id',
-        'tenancy-003-compound-indexes',
-        'tenancy-004-staff-accounts',
-        'tenancy-005-settings',
-      ],
-    );
-    assert.deepEqual(
-      report.single.deferred.map((m) => m.name),
-      ['platform-001-bootstrap', 'tenancy-006-user-unique-per-tenant', 'compliance-001-policies', 'finance-001-module-currency-map'],
+      coreOnly(report.single.deferred),
+      CORE_MULTI_ONLY,
       '0009, 0010, 0011 and 0012 defer in single mode',
     );
+    assertModulePass(report.single, 'U1 single');
+    moduleAppliedSingle = moduleOnly(report.single.applied);
+    moduleDeferredSingle = moduleOnly(report.single.deferred);
     stateAfterU1 = report.state;
 
     // Default tenant & domain backfill from legacy Brand
@@ -352,11 +379,12 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
 
     assert.equal(secondReport.ok, true);
     assert.equal(secondReport.single.applied.length, 0, '0 migrations applied on second run');
-    assert.equal(secondReport.single.skipped, 7, 'all 7 applied migrations skipped');
-    assert.deepEqual(
-      secondReport.single.deferred.map((m) => m.name),
-      ['platform-001-bootstrap', 'tenancy-006-user-unique-per-tenant', 'compliance-001-policies', 'finance-001-module-currency-map'],
+    assert.equal(
+      secondReport.single.skipped,
+      CORE_SINGLE_APPLIED.length + moduleAppliedSingle.length,
+      'every applied migration skipped',
     );
+    assert.deepEqual(names(secondReport.single.deferred), [...CORE_MULTI_ONLY, ...moduleDeferredSingle]);
     assert.deepEqual(
       secondReport.state.counts,
       stateAfterU1.counts,
@@ -404,14 +432,8 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
     assert.equal(resumedReport.ok, true);
     assert.equal(resumedReport.single.interrupted, false);
     assert.equal(resumedReport.single.skipped, 4, 'first 4 migrations skipped on resume');
-    assert.deepEqual(
-      resumedReport.single.applied.map((m) => m.name),
-      [
-        'tenancy-003-compound-indexes',
-        'tenancy-004-staff-accounts',
-        'tenancy-005-settings',
-      ],
-    );
+    assert.deepEqual(coreOnly(resumedReport.single.applied), CORE_SINGLE_APPLIED.slice(4));
+    assert.deepEqual(moduleOnly(resumedReport.single.applied), moduleAppliedSingle);
     assert.deepEqual(
       resumedReport.state.counts,
       stateAfterU1.counts,
@@ -435,12 +457,19 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
     assert.equal(multiReport.error, null);
     assert.equal(multiReport.ok, true);
     assert.deepEqual(
-      multiReport.multi.applied.map((m) => m.name),
-      ['platform-001-bootstrap', 'tenancy-006-user-unique-per-tenant', 'compliance-001-policies', 'finance-001-module-currency-map'],
+      coreOnly(multiReport.multi.applied),
+      CORE_MULTI_ONLY,
       'deferred 0009, 0010, 0011 and 0012 apply on switch to multi mode',
     );
-    assert.equal(multiReport.multi.skipped, 7);
-    assert.equal(multiReport.multi.deferred.length, 0);
+    assert.equal(multiReport.multi.skipped, CORE_SINGLE_APPLIED.length + moduleAppliedSingle.length);
+    assert.deepEqual(coreOnly(multiReport.multi.deferred), [], 'no CORE migration stays deferred in multi mode');
+    // Module migrations deferred in single mode either apply now or keep deferring (their own
+    // preconditions, e.g. configuration the synthetic L1 does not carry); none ran twice.
+    assert.deepEqual(
+      [...moduleOnly(multiReport.multi.applied), ...moduleOnly(multiReport.multi.deferred)].sort(),
+      [...moduleDeferredSingle].sort(),
+    );
+    moduleAppliedMulti = moduleOnly(multiReport.multi.applied);
 
     const appliedNames = (await Migration.find({}).select('name').lean()).map((m) => m.name).sort();
     assert.equal(appliedNames.includes('platform-001-bootstrap'), true);
@@ -492,7 +521,7 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
         assert.equal(report.error, null);
         assert.equal(report.ok, true, JSON.stringify(report.assertions.filter(a => !a.ok)));
         assert.equal(report.multi.applied.length, 0, 'second multi run is idempotent');
-        assert.equal(report.multi.skipped, 11);
+        assert.equal(report.multi.skipped, Number(process.env.UPGRADE_EXPECT_MULTI_SKIPPED));
         const users = mongoose.connection.db.collection('users');
         const original = await users.findOne({ username: LEGACY_FIXTURE_CREDENTIALS.player1Username });
         const tenantId = new mongoose.Types.ObjectId();
@@ -510,7 +539,16 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
       } finally {
         await mongoose.disconnect();
       }
-    `, u1Uri], { cwd: REPO_ROOT, env: { ...process.env, TENANCY_MODE: 'multi' } });
+    `, u1Uri], {
+      cwd: REPO_ROOT,
+      env: {
+        ...process.env,
+        TENANCY_MODE: 'multi',
+        UPGRADE_EXPECT_MULTI_SKIPPED: String(
+          CORE_SINGLE_APPLIED.length + CORE_MULTI_ONLY.length + moduleAppliedSingle.length + moduleAppliedMulti.length,
+        ),
+      },
+    });
   });
 });
 

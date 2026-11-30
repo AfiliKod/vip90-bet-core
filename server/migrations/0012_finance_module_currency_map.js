@@ -18,6 +18,10 @@ export default {
   name: 'finance-001-module-currency-map',
   version: '1.6.0',
   description: 'T7.3: seed the platform module currency to reporting currency table',
+  /** List mode (`migrate.js --list`): why `up()` would defer now, or null. */
+  deferredReason() {
+    return getTenancyMode() !== 'multi' ? 'multi mode only (TENANCY_MODE=multi)' : null;
+  },
   async up() {
     if (getTenancyMode() !== 'multi') return { deferred: true };
     const { seedModuleCurrencyMappings } = await import('../src/services/moduleCurrencyMap.js');

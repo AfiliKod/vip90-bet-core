@@ -51,7 +51,43 @@ Options:
 - `--skip-restore` — run migrations without resetting the target database
 - `--assert <module>` — additional assertion module exporting `runAssertions({ db, mode })`
 - `--driver` / `--cli` — force driver fallback or `mongodump`/`mongorestore` CLI backend
+- `--no-modules` — CORE's migrations only (an install without product modules); by default the migrations of every installed product module (manifest `migrationsDir`, `<moduleKey>:<file>`) run too
+- `--hashes` — add a per-collection document hash to the reported state (see U6 below)
+- `--list` — apply nothing: print the runner's list-mode report (`applied` / `pending` / `deferred` with reason / `beyondTarget` / `unknown`), the same as `node server/scripts/migrate.js --list`
 - `--json` — output JSON report
+
+`runUpgrade()` also takes `env` (extra environment for both passes, e.g. a module's legacy configuration) and `listBefore` (record the list-mode report before each pass in `report.listed`).
+
+### `suite.mjs` — the mandatory upgrade suite (`npm run test:upgrade`)
+
+Runs acceptance rows U1–U8 (`ACCEPTANCE_TEST_MATRIX.md` § U) through `run.mjs` on this checkout's isolated test MongoDB (`sh scripts/test-env.sh up`; `TEST_MONGO_URI` or `.test-mongo/env`, outside CI it refuses to start without one) and prints a JSON summary (`--json-out <file>` writes it too). Exit code 1 on any failed row.
+
+| Row | Snapshot | What runs | Checks |
+|---|---|---|---|
+| U1 | L1 | upgrade in single mode | every CORE migration applies or defers as designed (`assertions/migrationExpectations.mjs`: a new CORE migration must be classified there), every module migration applied or deferred once; no error, no `E11000`; default assertions; the legacy super admin (staff login) and a legacy player (player login) sign in through the real controllers (`assertions/legacyAccounts.mjs`) |
+| U2 | L2 | same on the production snapshot | as U1 (sanitised accounts, `FIXED_TEST_PASSWORD`); an in-house round (provider callback debit + settle through `createApp()`) succeeds for a legacy account and for one without `tenantId` (`assertions/inhouseRound.mjs`; skipped, never passed, when the in-house provider is not installed) |
+| U3 | L1, L2 | switch to multi mode | `0009` platform bootstrap runs now; global User identity uniques dropped, tenant compounds present; documents of every collection outside the designed writes (migrations, permissions, roles, settings, compliance policies, jurisdictions) unchanged; no index dropped besides the User identity uniques |
+| U6 | L1, L2 | each pass stopped after N applied migrations (`--stop-after`; N = 1, the middle, the last but one), then rerun | same collection counts, index definitions and document hashes as the uninterrupted run |
+| U6b | L1, L2 | the complete upgrade run twice | nothing applied, same end state |
+| U7 | L1, L2 | list mode before and after each pass | the list taken before predicts the pass (CORE exact; a module migration listed deferred may apply when an earlier migration of the pass creates its precondition), the list taken after matches the migrations collection, nothing pending, no unknown record |
+| U8 | L2 | previous release (`--prev-ref`, default `origin/main`) booted on the upgraded database (`rollback.mjs`) | after a single-mode upgrade it must start and answer `/api/health` (db up); after the multi switch it must start, or the one-way step must be stated in the release notes / upgrade docs |
+
+Every row runs with CORE's migrations only (`modules=none`) and, when product modules are installed in the checkout, with theirs (`modules=installed`). Each snapshot × variant runs in its own process; every multi-mode pass runs in a fresh process started with `TENANCY_MODE=multi` (Mongoose compiles index definitions once per process; a process compiled for single mode would rebuild User's global uniques, which an upgraded install never does because it restarts in multi mode).
+
+**Document hashes (U6).** `collectDbState(db, { hashes: { since } })` hashes each collection's documents in canonical form; values a migration takes from the clock or a random source are placeholders (ObjectIds and dates at or after `since`, ids embedded in strings, bcrypt hashes, `enc:vN:` ciphertexts), and the G3 backfill's `progress` entries for empty collections are dropped (which empty collections exist depends on the models already loaded). Everything else must match byte for byte.
+
+**L2.** `--l2 <file>`, `$UPGRADE_L2_ARCHIVE`, or the newest `L2-*.archive[.gz]` in `$UPGRADE_FIXTURES_DIR`; never inside the repository. Without it the L2 rows are reported as skipped (`--require-l2` makes that a failure, `--synthetic-only` skips L2 on purpose). CI runs `npm run test:upgrade -- --synthetic-only` (job `upgrade suite (synthetic)`): L1 through U1, U3, U6, U6b, U7, CORE only. L2 stays local and manual:
+
+```bash
+sh scripts/test-env.sh up
+UPGRADE_FIXTURES_DIR=/path/outside/the/repo npm run test:upgrade
+```
+
+**Another snapshot.** `--fixture <path> [--assert <path>]` runs the same rows on a synthetic fixture module instead of L1/L2 (a product module's legacy database). The fixture may export `SNAPSHOT_LABEL` and `UPGRADE_ENV` (environment of every pass); the assertion module may export `SINGLE_ROW` / `MULTI_ROW` (row ids of its single-mode upgrade and multi switch), `assertSingle(ctx)` / `assertMulti(ctx)` (run on separate upgraded databases; `assertMulti` in a multi-mode process) and `extraRows(ctx)`; see `runCustomHooks` in `suite.mjs`.
+
+### `rollback.mjs` — rollback rehearsal (U8)
+
+`node scripts/upgrade-harness/rollback.mjs --uri <test uri> [--ref origin/main] [--mode single|multi]`: checks the previous release out into a temporary detached worktree (outside the repository, removed afterwards), links this checkout's `server/node_modules` when the server lock files pin the same packages (else `npm ci`), boots `server/src/server.js` against the already upgraded test database with throwaway secrets on an ephemeral port, waits for `/api/health`, keeps it running a few seconds, and stops it.
 
 ### `sanitise.mjs`
 
@@ -88,8 +124,8 @@ Code-generated pre-tenancy (`2026-10`) install shape safe for public git:
 - Legacy `settings` (both platform-bound and tenant-bound keys) with global `key_1` unique index and no `scope` or `tenantId`.
 - Legacy `brands`, `events`, `transactions`, `transactions_dedupe_archive`, `bets`, `casinorounds` (including in-house rounds), `inhouseplaysessions`, and `inhousecallbackreceipts` without `tenantId`.
 
-### L2 — Sanitised Production Snapshot (external placeholder, NOT present)
+### L2 — Sanitised Production Snapshot (external, never in git)
 
-> **Status: Placeholder — requires explicit separate approval from the repository owner.**
->
-> Do **not** pull, request, or copy production data without written owner sign-off. Once approved, restore the raw backup only onto an isolated offline loopback `*test*` database, run `sanitise.mjs` + `scan.mjs`, store the verified archive exclusively under `$UPGRADE_FIXTURES_DIR/l2-prod-sanitised.archive.gz` outside git, and never commit snapshot files to the repository.
+Approved by the owner (2026-11-28): taken read-only, sanitised and scanned, stored only under `$UPGRADE_FIXTURES_DIR` as `L2-<source>-<date>.archive` outside every repository. A core 1.5.x single-mode install: the tenancy migrations 0001–0008 are already recorded, so the single-mode upgrade applies only what is new and the multi-mode switch carries the weight. Every account's password is `FIXED_TEST_PASSWORD`.
+
+A product module's own legacy snapshot is a synthetic fixture kept in that module and run with `--fixture` (snapshots of a real database need the owner's separate approval).
