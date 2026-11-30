@@ -87,6 +87,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 **Eklendi**
 - Kurulu istemci eklentileri `routes.json` ile kendi rota desenlerini derlemeye ekleyebilir; HTTP rota bildirimi ve servis çalışanı aynı listeyi kullanır. Böylece eklenti sayfasına doğrudan giriş 404'e düşmez; eklenti kaldırıldığında desenleri sonraki derlemeden çıkar. Çekirdek, eklenti JSX dosyalarını veya SDK bağımlılıklarını bu işlem için yüklemez. (T1.4)
 
+### Tek modda kiracısız eski hesaplar için `$in` filtresi kabul ediliyor
+
+**Düzeltildi**
+- Tek modlu bir kurulumda kiracı backfill'i tamamlandıktan sonra (`TENANCY_ENFORCEMENT` varsayılanı `log`), filtresi `tenantId: { $in: [<geçerli kiracı>, null] }` olan sorgular (`tenantId`'si olmayan eski hesapları da kapsamak için) kiracılar arası sayılıp `500 TENANT_SCOPE` ile reddediliyordu; bu yüzden ev içi sağlayıcının her turu 500 dönüyordu. `tenantScoped` eklentisi tek modda tam olarak bu biçimi (sıra fark etmez) aynı kiracı filtresi olarak kabul eder ve olduğu gibi bırakır. Fazladan değer, başka operatör ya da başka kiracı içeren filtreler reddedilmeye devam eder; çok modda bu filtre önceki gibi reddedilir (`server/src/tenancy/tenantScoped.js`).
+
 ### Karışık tenancy modu açılış koruması
 
 **Kırılan Değişiklikler**

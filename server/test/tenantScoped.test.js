@@ -125,6 +125,94 @@ describe('tenantScoped plugin', () => {
     await assert.rejects(runWithTenant(T1, () => Widget.bulkWrite(ops)), TenantScopeError);
     await runAsPlatform('t', () => Widget.bulkWrite(ops));
   }));
+  describe('single mode legacy filter { $in: [tenant, null] }', () => {
+    /** Seed a legacy document that the tenancy backfill never stamped. */
+    async function seedLegacy() {
+      await runAsPlatform('test seed', () => Widget.collection.insertOne({ name: 'legacy' }));
+    }
+    const names = (docs) => docs.map((d) => d.name).sort();
+
+    for (const mode of ['log', 'enforce']) {
+      it(`${mode}: find/findOne/update/count accept it and see legacy + own docs`, () => withEnforcement(mode, async () => {
+        await seedLegacy();
+        resetScopeViolationStats();
+        const found = await runWithTenant(T1, () => Widget.find({ tenantId: { $in: [T1, null] } }));
+        assert.deepEqual(names(found), ['a1', 'a2', 'legacy']);
+        // order-insensitive
+        const reversed = await runWithTenant(T1, () => Widget.find({ tenantId: { $in: [null, T1] } }));
+        assert.deepEqual(names(reversed), ['a1', 'a2', 'legacy']);
+        const legacy = await runWithTenant(T1, () => Widget.findOne({ name: 'legacy', tenantId: { $in: [T1, null] } }));
+        assert.equal(legacy?.name, 'legacy');
+        const res = await runWithTenant(T1, () => Widget.updateOne(
+          { name: 'legacy', tenantId: { $in: [T1, null] } },
+          { $set: { name: 'legacy2' } },
+        ));
+        assert.equal(res.modifiedCount, 1);
+        const updated = await runWithTenant(T1, () => Widget.findOneAndUpdate(
+          { name: 'a1', tenantId: { $in: [T1, null] } },
+          { $set: { name: 'a1x' } },
+          { new: true },
+        ));
+        assert.equal(updated?.name, 'a1x');
+        assert.equal(await runWithTenant(T1, () => Widget.countDocuments({ tenantId: { $in: [T1, null] } })), 3);
+        // another tenant's document is never reached
+        assert.equal(await runWithTenant(T1, () => Widget.findOne({ name: 'b1', tenantId: { $in: [T1, null] } })), null);
+        assert.equal(getScopeViolationStats().count, 0);
+      }));
+    }
+
+    it('enforce: string form of the current tenant id is accepted', () => withEnforcement('enforce', async () => {
+      await seedLegacy();
+      const found = await runWithTenant(T1, () => Widget.find({ tenantId: { $in: [String(T1), null] } }));
+      assert.deepEqual(names(found), ['a1', 'a2', 'legacy']);
+    }));
+
+    it('enforce: { $in: [otherTenant, null] } is rejected as cross-tenant', () => withEnforcement('enforce', async () => {
+      await assert.rejects(
+        runWithTenant(T1, () => Widget.find({ tenantId: { $in: [T2, null] } })),
+        (e) => e instanceof TenantScopeError && e.reason === 'cross_tenant',
+      );
+    }));
+
+    it('enforce: other operator shapes stay rejected', () => withEnforcement('enforce', async () => {
+      const rejected = [
+        { $in: [T1, null, T2] },
+        { $in: [T1, T2] },
+        { $in: [T1] },
+        { $in: [null] },
+        { $in: [T1, null, null] },
+        { $in: [T1, undefined] },
+        { $in: [T1, null], $ne: T2 },
+        { $nin: [T2] },
+        { $ne: T2 },
+        { $exists: false },
+      ];
+      for (const tenantId of rejected) {
+        await assert.rejects(
+          runWithTenant(T1, () => Widget.find({ tenantId })),
+          (e) => e instanceof TenantScopeError && e.reason === 'cross_tenant',
+          `expected ${JSON.stringify(tenantId)} to be rejected`,
+        );
+      }
+    }));
+
+    it('multi mode: { $in: [tenant, null] } is still rejected', () => withEnforcement('enforce', async () => {
+      process.env.TENANCY_MODE = 'multi';
+      try {
+        await assert.rejects(
+          runWithTenant(T1, () => Widget.find({ tenantId: { $in: [T1, null] } })),
+          (e) => e instanceof TenantScopeError && e.reason === 'cross_tenant',
+        );
+        await assert.rejects(
+          runWithTenant(T1, () => Widget.updateOne({ tenantId: { $in: [T1, null] } }, { $set: { name: 'z' } })),
+          (e) => e instanceof TenantScopeError && e.reason === 'cross_tenant',
+        );
+      } finally {
+        delete process.env.TENANCY_MODE;
+      }
+    }));
+  });
+
   it('tenant collection registry', () => {
     registerTenantCollection('tenancypluginwidgets');
     assert.equal(isTenantCollection('tenancypluginwidgets'), true);
