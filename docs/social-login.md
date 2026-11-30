@@ -45,7 +45,7 @@ save):
 | Switch | `enabled` (the card header switch) | `GOOGLE_LOGIN_ENABLED` | `'true'` (on) |
 | Client ID | `clientId` | `GOOGLE_CLIENT_ID` | — |
 | Client secret | `clientSecret` (encrypted, never returned) | `GOOGLE_CLIENT_SECRET` | — |
-| Redirect URI | `redirectUri` | `GOOGLE_REDIRECT_URI` | first `CLIENT_URL` origin + `/api/auth/google/callback` |
+| Redirect URI | `redirectUri` | `GOOGLE_REDIRECT_URI` | single mode: first `CLIENT_URL` origin + `/api/auth/google/callback`; multi mode: the tenant's primary verified domain + `/api/auth/google/callback` |
 
 The method is **active** only when `enabled` is on **and** both the client id and
 the secret are present; `GET /api/auth/google/state` returns that as
@@ -147,7 +147,8 @@ server   POST /api/auth/wallet/login { address, signature, message, walletType }
          - guestOnly + loginLimiter
          - ethers.verifyMessage(message, signature) must recover `address` → else 401 INVALID_SIGNATURE
          - the message must contain the current, unexpired nonce      → else 401 INVALID_NONCE
-         - the nonce is consumed (single use, 5 min TTL)
+         - the nonce is consumed (single use, 5 min TTL); it is kept per tenant and address,
+           so in multi mode a nonce issued on one operator's host is INVALID_NONCE on another's
          - find-or-create the user, signs access + refresh tokens, sets the refresh cookie
          → { accessToken, user }   (user enriched with igames + locked balances)
 ```

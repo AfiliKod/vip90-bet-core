@@ -6,7 +6,7 @@
 import { createError } from '../middleware/error.js';
 import { slikairConfig } from '../config/slikairConfig.js';
 import { emailConfig } from '../config/emailConfig.js';
-import { googleAuthConfig, defaultRedirectUri, getGoogleAuthSettings } from '../config/googleAuthConfig.js';
+import { googleAuthConfig, resolveDefaultRedirectUri, getGoogleAuthSettings } from '../config/googleAuthConfig.js';
 import { sendTestEmail } from '../services/email.js';
 import User from '../models/User.js';
 
@@ -53,7 +53,7 @@ export function createGoogleAuthSettingsHandlers({ store = googleAuthConfig, env
   return settingsHandlers(store, {
     view: async () => ({
       settings: await store.getAdminView(),
-      defaultRedirectUri: defaultRedirectUri(env),
+      defaultRedirectUri: await resolveDefaultRedirectUri(env),
       active: (await getGoogleAuthSettings(store, env)).active,
     }),
   });
