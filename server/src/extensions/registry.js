@@ -35,6 +35,26 @@ export function assertMigrationsDir(value, key = '?') {
 }
 
 const KEY_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
+/** Upper bound of a `platformRoutes[].bodyLimit` (1 MB). */
+export const MAX_PLATFORM_BODY_LIMIT = 1024 * 1024;
+const BODY_LIMIT_UNITS = { b: 1, kb: 1024, mb: 1024 * 1024 };
+
+/**
+ * Parse a `platformRoutes[].bodyLimit`: a positive integer of bytes or a string such as
+ * `'256kb'` / `'1mb'` (units b, kb, mb; 1 kb = 1024 bytes), at most {@link MAX_PLATFORM_BODY_LIMIT}.
+ * @param {unknown} value
+ * @returns {number|null} the limit in bytes, or null when the value is invalid or over the cap
+ */
+export function parseBodyLimit(value) {
+  let bytes = null;
+  if (typeof value === 'number') bytes = value;
+  else if (typeof value === 'string') {
+    const match = value.trim().toLowerCase().match(/^(\d+)\s*(b|kb|mb)?$/);
+    if (match) bytes = Number(match[1]) * BODY_LIMIT_UNITS[match[2] || 'b'];
+  }
+  if (!Number.isSafeInteger(bytes) || bytes <= 0 || bytes > MAX_PLATFORM_BODY_LIMIT) return null;
+  return bytes;
+}
 /** Upper bound of a finance source's `lookbackDays` (days recomputed before the aggregated day). */
 export const MAX_FINANCE_LOOKBACK_DAYS = 31;
 
@@ -122,7 +142,10 @@ export function createExtensionRegistry({ findTenant = async () => null, current
     }
     if (manifest.platformRoutes !== undefined && (!Array.isArray(manifest.platformRoutes)
       || manifest.platformRoutes.some(route => !route || typeof route.path !== 'string'
-        || !route.path.startsWith('/') || typeof route.router !== 'function'))) throw new TypeError('Invalid platformRoutes');
+        || !route.path.startsWith('/') || typeof route.router !== 'function'
+        || (route.bodyLimit !== undefined && parseBodyLimit(route.bodyLimit) === null)))) {
+      throw new TypeError('Invalid platformRoutes');
+    }
     if (manifest.profileRoutes && typeof manifest.profileRoutes !== 'function') throw new TypeError('Invalid profileRoutes');
     if (manifest.jobs && (typeof manifest.jobs.start !== 'function' || typeof manifest.jobs.stop !== 'function')) {
       throw new TypeError('Jobs require start and stop');
@@ -226,6 +249,18 @@ export function createExtensionRegistry({ findTenant = async () => null, current
   }
 
   /**
+   * JSON body limits that modules declared on their platform routes (`platformRoutes[].bodyLimit`).
+   * CORE mounts a JSON parser with this limit for exactly these paths, on the platform host only,
+   * before its global 10 kB parser; every other path keeps the global limit.
+   * @returns {{ path: string, limit: number }[]} absolute request paths and limits in bytes
+   */
+  function platformBodyLimits() {
+    return [...modules.entries()].flatMap(([key, manifest]) => (manifest.platformRoutes || [])
+      .filter(route => route.bodyLimit !== undefined)
+      .map(route => ({ path: `/api/platform/modules/${key}${route.path}`, limit: parseBodyLimit(route.bodyLimit) })));
+  }
+
+  /**
    * Installed modules that declare a `migrationsDir`, in registration order.
    * The migration runner namespaces their migration names with the module key.
    * @returns {{ key: string, migrationsDir: string }[]}
@@ -313,6 +348,6 @@ export function createExtensionRegistry({ findTenant = async () => null, current
   }
 
   return { register, discover, productMode, productModeInfo, custodialGate, assertCustodialMoney,
-    mount, startJobs, stopJobs, keys: () => [...modules.keys()], migrationDirs, financeSources,
+    mount, startJobs, stopJobs, keys: () => [...modules.keys()], migrationDirs, financeSources, platformBodyLimits,
     windDownRoute, goLiveGates };
 }

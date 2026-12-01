@@ -247,6 +247,17 @@ export function createApp({ extensionRegistry = extensions } = {}) {
     limit: '100kb',
     verify: (req, _res, buf) => { req.rawBody = buf.toString('utf8'); },
   }));
+  // Module platform routes may declare a larger JSON limit (`platformRoutes[].bodyLimit`, max 1 MB).
+  // Same priority-parser pattern, but only for that exact path and only on the platform host; any
+  // other host or path falls through to the global 10 kB parser below.
+  if (getTenancyMode() === 'multi') {
+    for (const { path, limit } of extensionRegistry.platformBodyLimits?.() ?? []) {
+      const parser = express.json({ limit });
+      app.use(path, (req, res, next) => (
+        isPlatformRequest(req.hostname, { path: req.originalUrl }) ? parser(req, res, next) : next()
+      ));
+    }
+  }
   app.use(express.json({ limit: '10kb' })); // Phase B3
   app.use(express.urlencoded({ extended: false, limit: '10kb' }));
   app.use(mongoSanitize()); // Phase B12

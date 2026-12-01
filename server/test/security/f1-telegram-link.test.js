@@ -224,7 +224,7 @@ describe('F1 Telegram login does not attach by username', async () => {
     await User.deleteMany({ $or: [{ username: new RegExp(`^${base}`) }, { walletAddress: address }] });
     await User.create({ username: base, email: `sq-${address}@f1w.test`, password: pw });
     const login = async () => {
-      const message = issueAuthMessage(address);
+      const message = await issueAuthMessage(address);
       return authenticateWithWallet({ address, signature: await wallet.signMessage(message), message });
     };
     const r = await login();

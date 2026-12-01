@@ -37,6 +37,7 @@ import { initDefaultSmsSender } from './services/smsSender.js';
 import { assertTenancyStartup, getTenancyMode, refreshTenantIdBackfillGate } from './config/tenancy.js';
 import { assertTenancyModeMatchesDatabase } from './tenancy/modeGuard.js';
 import { runTenancyBoot } from './tenancy/defaultTenant.js';
+import { warnUnstampedUsers } from './tenancy/restamp.js';
 import { startDemoJobs } from './jobs/demoJobs.js';
 import { startCapacitySampler } from './services/capacityMetrics.js';
 
@@ -207,6 +208,8 @@ connectDB()
     // G7 (spec §6.3): single mode only defaults to `log` once the G3 tenantId backfill
     // is recorded complete; until then unbacked documents would drop out of scoped reads.
     await refreshTenantIdBackfillGate();
+    // Single mode: one warning when accounts the backfill left unstamped exist (repair: tenancy-restamp).
+    void warnUnstampedUsers();
     await extensions.startJobs({ app, httpServer, io });
     httpServer.listen(PORT, () => console.log(`Server running on :${PORT}`));
     // O4 — kademeli yönetici yetkileri: varsayılan izin/rol setini oluşturur

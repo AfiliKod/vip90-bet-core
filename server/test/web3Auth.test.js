@@ -56,29 +56,29 @@ describe('Web3 Auth Service', () => {
       assert.match(createSignInMessage(address).message, /\nChain ID: 1\n/);
     });
 
-    it('stores the issued message for the address', () => {
-      const message = issueAuthMessage(address, { domain: 'op1.example.test' });
-      assert.equal(getAuthMessage(address), message);
-      assert.ok(message.includes(`Nonce: ${getAuthNonce(address)}`));
+    it('stores the issued message for the address', async () => {
+      const message = await issueAuthMessage(address, { domain: 'op1.example.test' });
+      assert.equal(await getAuthMessage(address), message);
+      assert.ok(message.includes(`Nonce: ${await getAuthNonce(address)}`));
     });
 
     it('refuses a signed message that only contains the issued nonce (relayed by another site)', async () => {
       const wallet = ethers.Wallet.createRandom();
       const addr = wallet.address.toLowerCase();
-      issueAuthMessage(addr, { domain: 'op1.example.test' });
-      const nonce = getAuthNonce(addr);
+      await issueAuthMessage(addr, { domain: 'op1.example.test' });
+      const nonce = await getAuthNonce(addr);
       const relayed = `op2.example.test wants you to sign in with your Ethereum account:\n${wallet.address}\n\nSign in to Op Two\n\nNonce: ${nonce}`;
       await assert.rejects(
         async () => authenticateWithWallet({ address: addr, signature: await wallet.signMessage(relayed), message: relayed }),
         (e) => e.status === 401 && e.code === 'INVALID_NONCE',
       );
-      assert.equal(getAuthNonce(addr), nonce, 'a refused attempt leaves the pending message in place');
+      assert.equal(await getAuthNonce(addr), nonce, 'a refused attempt leaves the pending message in place');
     });
 
     it('refuses a modified issued message, even a one-character change', async () => {
       const wallet = ethers.Wallet.createRandom();
       const addr = wallet.address.toLowerCase();
-      const message = issueAuthMessage(addr, { domain: 'op1.example.test' });
+      const message = await issueAuthMessage(addr, { domain: 'op1.example.test' });
       for (const changed of [message.replace('op1.example.test', 'op2.example.test'), `${message}\n`, message.replace('Chain ID: 1', 'Chain ID: 10')]) {
         await assert.rejects(
           async () => authenticateWithWallet({ address: addr, signature: await wallet.signMessage(changed), message: changed }),
@@ -93,7 +93,7 @@ describe('Web3 Auth Service', () => {
     it('refuses an issued message after it expired', async () => {
       const wallet = ethers.Wallet.createRandom();
       const addr = wallet.address.toLowerCase();
-      const message = issueAuthMessage(addr, { domain: 'op1.example.test', now: Date.now() - 6 * 60 * 1000 });
+      const message = await issueAuthMessage(addr, { domain: 'op1.example.test', now: Date.now() - 6 * 60 * 1000 });
       await assert.rejects(
         async () => authenticateWithWallet({ address: addr, signature: await wallet.signMessage(message), message }),
         (e) => e.status === 401 && e.code === 'INVALID_NONCE',
@@ -104,8 +104,8 @@ describe('Web3 Auth Service', () => {
       const wallet = ethers.Wallet.createRandom();
       const addr = wallet.address.toLowerCase();
       const user = await User.create({ username: 'f2link', email: 'f2link@example.com', password: 'password123' });
-      const message = issueAuthMessage(addr, { domain: 'op1.example.test' });
-      const forged = `Link\nNonce: ${getAuthNonce(addr)}`;
+      const message = await issueAuthMessage(addr, { domain: 'op1.example.test' });
+      const forged = `Link\nNonce: ${await getAuthNonce(addr)}`;
       await assert.rejects(
         async () => linkWalletToUser({ userId: user._id, address: addr, signature: await wallet.signMessage(forged), message: forged }),
         (e) => e.status === 401 && e.code === 'INVALID_NONCE',
@@ -117,41 +117,39 @@ describe('Web3 Auth Service', () => {
   });
 
   describe('nonce management', () => {
-    it('should set and get nonce', () => {
+    it('should set and get nonce', async () => {
       const address = '0x1234567890abcdef1234567890abcdef12345678';
-      const nonce = setAuthNonce(address);
+      const nonce = await setAuthNonce(address);
       
       assert.ok(nonce);
       assert.equal(typeof nonce, 'string');
       assert.equal(nonce.length, 32); // 16 bytes = 32 hex chars
       
-      const retrieved = getAuthNonce(address);
+      const retrieved = await getAuthNonce(address);
       assert.equal(retrieved, nonce);
     });
 
-    it('should return null for non-existent address', () => {
-      const nonce = getAuthNonce('0x9999999999999999999999999999999999999999');
+    it('should return null for non-existent address', async () => {
+      const nonce = await getAuthNonce('0x9999999999999999999999999999999999999999');
       assert.equal(nonce, null);
     });
 
-    it('should consume nonce and remove it', () => {
+    it('should consume nonce and remove it', async () => {
       const address = '0x1234567890abcdef1234567890abcdef12345678';
-      setAuthNonce(address);
+      await setAuthNonce(address);
       
-      const consumed = consumeAuthNonce(address);
+      const consumed = await consumeAuthNonce(address);
       assert.ok(consumed);
       
-      const retrieved = getAuthNonce(address);
+      const retrieved = await getAuthNonce(address);
       assert.equal(retrieved, null);
     });
 
     it('should expire nonce after 5 minutes', async () => {
       const address = '0x1234567890abcdef1234567890abcdef12345678';
-      setAuthNonce(address);
-      
-      // Manually expire by manipulating the store (we can't easily test time)
-      // Just verify the function exists
-      assert.ok(typeof getAuthNonce === 'function');
+      await setAuthNonce(address, { now: Date.now() - 6 * 60 * 1000 });
+      assert.equal(await getAuthNonce(address), null);
+      assert.equal(await getAuthMessage(address), null);
     });
   });
 
@@ -178,8 +176,8 @@ describe('Web3 Auth Service', () => {
   describe('authenticateWithWallet', () => {
     it('should fail for mismatched address', async () => {
       const address = '0x1234567890abcdef1234567890abcdef12345678';
-      setAuthNonce(address);
-      const message = getAuthMessage(address);
+      await setAuthNonce(address);
+      const message = await getAuthMessage(address);
       const signature = '0x' + '2'.repeat(130); // Valid length but invalid signature
       
       try {
@@ -221,7 +219,7 @@ describe('Web3 Auth Service', () => {
     it('should authenticate with a real signed message, create a new user, and return both tokens', async () => {
       const wallet = ethers.Wallet.createRandom();
       const address = wallet.address.toLowerCase();
-      const message = issueAuthMessage(address);
+      const message = await issueAuthMessage(address);
       const signature = await wallet.signMessage(message);
 
       const result = await authenticateWithWallet({ address, signature, message, options: { walletType: 'metamask', chainId: 1 } });

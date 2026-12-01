@@ -96,7 +96,7 @@ are optional:
 | --- | --- | --- |
 | `productMode` | `(tenant) => { mode, disabledApiPrefixes } \| null`, optionally async | Called only when this module key occurs in `tenant.entitlements.modules`. The first non-null provider wins; `null` delegates to the next provider. `mode` is `custodial` or `noncustodial`; prefixes are absolute `/api/…` paths. |
 | `rawBodyRoutes` | `[{ path, router }]` | Express routers mounted after tenant resolution, the API rate limiter, admin IP allowlist and custodial gate, **before every CORE body parser**. The module supplies its own raw parser, size limit, authentication and HMAC verification. |
-| `platformRoutes` | `[{ path, router }]` | Multi-mode platform-only routers at `/api/platform/modules/<key><path>`, where `path` starts with `/`. CORE applies the platform host guard, platform staff authentication and `platform:tenants:manage` permission; tenant entitlement is not checked. Routers may add stricter checks. Unavailable in single mode. |
+| `platformRoutes` | `[{ path, router, bodyLimit? }]` | Multi-mode platform-only routers at `/api/platform/modules/<key><path>`, where `path` starts with `/`. CORE applies the platform host guard, platform staff authentication and `platform:tenants:manage` permission; tenant entitlement is not checked. Routers may add stricter checks. Unavailable in single mode. Optional `bodyLimit` raises the JSON body limit of that route; see [Platform route body limit](#platform-route-body-limit). |
 | `routes` | `[{ path, router }]` | Express routers mounted after CORE JSON/urlencoded parsing, sanitization and cookies, before CORE route fallbacks. `path` starts with `/api/`. The entitlement is checked on each request. Module routes must provide their own authentication/authorization. |
 | `profileRoutes` | Express router / middleware | Merged at `/api/users/me`, after CORE `requireAuth`, before CORE `/me` handlers. Paths are relative to `/me`: `router.get('/profile', …)` serves `/api/users/me/profile`. An entitled module can handle a CORE `/me` path; calling `next()` retains the CORE fallback. Validation and module profile storage belong to the module. |
 | `jobs` | `{ start(context), stop(handle, context) }`, optionally async | `start` returns an opaque handle. Context is `{ app, httpServer, io }`. CORE starts jobs after database/tenancy boot, before listening, and awaits stops before disconnecting MongoDB on shutdown. |
@@ -136,6 +136,7 @@ CORE owns the following runtime methods on `extensions` from `server/src/extensi
 - `extensions.mount(appOrRouter, 'rawBodyRoutes' | 'routes' | 'profileRoutes' | 'platformRoutes'): void` — installs dispatchers; `platformRoutes` must only be mounted behind the CORE platform guard.
 - `extensions.startJobs(context): Promise<void>` / `extensions.stopJobs(): Promise<void>` — lifecycle calls.
 - `extensions.migrationDirs(): { key, migrationsDir }[]` — installed modules that ship migrations.
+- `extensions.platformBodyLimits(): { path, limit }[]` — JSON body limits declared on platform routes (see [Platform route body limit](#platform-route-body-limit)).
 - `extensions.financeSources(tenantOrId): Promise<{ module, key, source, lookbackDays, dailyStats }[]>` — finance sources of the installed modules the tenant is entitled to; no tenant lookup when none is installed.
 - `extensions.windDownRoute(path, tenant): boolean` — whether a path stays served for a suspended or closed tenant (a `windDownRoutes` prefix of a module the tenant is entitled to).
 - `extensions.goLiveGates(tenant): { module, key, gate, evaluate }[]` — go-live gates of the modules the tenant is entitled to.
@@ -151,6 +152,26 @@ Jobs start once per installed manifest and stop once in reverse order; failed st
 started jobs, and a stop failure does not prevent other module stops. A failing `start` must clean up any
 resources it allocated before throwing. This is a process lifecycle hook: deployment selection, per-tenant
 job activation, leases and the tenant stack supervisor are later work (WP3/WP5), owned by the add-on.
+
+## Platform route body limit
+
+CORE parses JSON bodies with a global `10kb` limit. A platform route that needs larger bodies (for example
+an import with evidence) declares `bodyLimit` on its `platformRoutes` entry:
+
+```js
+platformRoutes: [{ path: '/deployments', router: deploymentsRouter, bodyLimit: '256kb' }],
+```
+
+- **Value.** A positive integer of bytes, or a string with the unit `b`, `kb` or `mb` (`1kb` = 1024 bytes),
+  at most `1mb` (1,048,576 bytes). Anything else (zero, a fraction, an unknown unit, over the cap) fails
+  registration with `Invalid platformRoutes`, so a broken manifest fails boot.
+- **Scope.** In multi mode CORE mounts a JSON parser with that limit at `/api/platform/modules/<key><path>`
+  (and below it), before its global parser, and runs it only when the request reaches the platform host
+  (`PLATFORM_HOST`). Every other path, the same path on a tenant host, the module's other platform routes
+  and URL-encoded bodies keep the global `10kb` limit. A body over the declared limit answers `413`.
+- **Order.** The parser runs before the platform router, so a body up to the declared limit is read before
+  platform staff authentication rejects an unauthenticated request (the same order as CORE's own larger
+  limits for branding and pages). Keep the limit as small as the route needs.
 
 ## Module migrations
 

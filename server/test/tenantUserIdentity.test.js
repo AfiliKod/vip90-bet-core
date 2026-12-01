@@ -85,7 +85,7 @@ test('M1: the same wallet can register and log in at both tenants; linking insid
   const users = [];
   for (const tenant of [T1, T2, T1, T2]) {
     const result = await runWithTenant(tenant, async () => {
-      const message = web3.issueAuthMessage(address, { siteName: 'Identity test' });
+      const message = await web3.issueAuthMessage(address, { siteName: 'Identity test' });
       return web3.authenticateWithWallet({ address, message, signature: await wallet.signMessage(message) });
     });
     assert.equal(String(result.user.tenantId), String(tenant));

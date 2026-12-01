@@ -1,8 +1,10 @@
 /**
  * Row U2: an in-house round (provider wallet callback: debit, then settle) succeeds for a legacy
- * account after the upgrade, including an account that carries no `tenantId` (an account the
- * tenancy backfill has not stamped; in single mode such accounts must keep playing, regression
- * of 2026-11).
+ * account after the upgrade, including an account that carried no `tenantId` (an account the
+ * tenancy backfill has not stamped, regression of 2026-11). Such an account is a data defect:
+ * the check runs the documented repair (`restampTenantId()`, the function behind
+ * `server/scripts/tenancy-restamp.mjs`), expects it to stamp the default tenant on that account
+ * and to be idempotent, and then expects the round to pass.
  *
  * Runs the real provider callback router (HMAC verification, idempotent receipts, ledger, round)
  * over HTTP on an ephemeral loopback port (see `startApp`). The provider's operator record is given a throwaway wallet-callback secret in
@@ -85,6 +87,25 @@ async function playRound(db, base, { operatorKey, secret, userId, label, tenantI
 }
 
 /**
+ * Runs the tenancy repair (single mode) and checks it stamped the unstamped account, and that a
+ * second run finds nothing.
+ * @param {import('mongodb').Db} db
+ */
+async function restampUnstamped(db, userId, tenantId) {
+  const { restampTenantId } = await import('../../../server/src/tenancy/restamp.js');
+  const first = await restampTenantId();
+  const account = await db.collection('users').findOne({ _id: userId }, { projection: { tenantId: 1 } });
+  const second = await restampTenantId();
+  return [
+    check('tenancy-restamp:stamps-unstamped-account',
+      first.collections.users?.stamped >= 1 && String(account?.tenantId) === String(tenantId),
+      `users stamped ${first.collections.users?.stamped ?? 0} (total ${first.totalStamped}); account tenant ${account?.tenantId ?? 'missing'}`),
+    check('tenancy-restamp:idempotent', second.totalUnstamped === 0 && second.totalStamped === 0,
+      `second run: ${second.totalUnstamped} unstamped, ${second.totalStamped} stamped`),
+  ];
+}
+
+/**
  * @param {{ db: import('mongodb').Db }} ctx
  * @returns {Promise<Array<{ name: string, ok: boolean, detail: string, skipped?: boolean }>>}
  */
@@ -108,12 +129,14 @@ export async function checkInhouseRounds({ db }) {
   if (players.length < 2) return [check('inhouse-round:players', false, `${players.length} legacy player(s) with a balance`)];
   // The second account loses its tenantId: the shape of an account the backfill never stamped.
   await db.collection('users').updateOne({ _id: players[1]._id }, { $unset: { tenantId: '' } });
+  const repair = await restampUnstamped(db, players[1]._id, tenant._id);
 
   const app = await startApp();
   try {
     return [
+      ...repair,
       await playRound(db, app.base, { operatorKey: operator.operatorKey, secret, userId: players[0]._id, label: 'legacy-account', tenantId: tenant._id }),
-      await playRound(db, app.base, { operatorKey: operator.operatorKey, secret, userId: players[1]._id, label: 'legacy-account-without-tenantId', tenantId: tenant._id }),
+      await playRound(db, app.base, { operatorKey: operator.operatorKey, secret, userId: players[1]._id, label: 'legacy-account-without-tenantId-after-restamp', tenantId: tenant._id }),
     ];
   } finally {
     await app.close();

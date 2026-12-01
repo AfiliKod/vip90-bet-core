@@ -234,7 +234,7 @@ Staff accounts (`StaffAccount`) are separate from player accounts. Login, refres
 
 | Method + Path | Auth | Body schema | Notes |
 |---|---|---|---|
-| `POST /nonce` | `authLimiter` | `walletNonceSchema`: `address` (`0x` + 40 hex) | Shared for both login and account linking flows, no auth required |
+| `POST /nonce` | `authLimiter` | `walletNonceSchema`: `address` (`0x` + 40 hex) | Shared for both login and account linking flows, no auth required. Returns `{ message }` (EIP-4361, valid 5 minutes). The message is stored in MongoDB (`walletauthmessages`, TTL on `expiresAt`) per tenant and address, so every server process accepts it; `/login` and `/link` consume it atomically with the exact text, once across all processes, and a newer `/nonce` replaces the pending one |
 | `POST /login` | Guest + `loginLimiter` | `walletAuthSchema`: `address`, `signature`, `message`, `walletType?` (metamask/walletconnect/coinbase/injected/unknown), `chainId?` | Creates account automatically if new user. 2FA accounts get `{ requires2fa: true, challengeToken }` (finish with `POST /api/auth/2fa/login`); otherwise the session invalidates the user's other sessions |
 | `POST /link` | User | `walletAuthSchema` (same as above) | Links wallet to existing account |
 | `DELETE /` | User | — | Removes wallet link |
