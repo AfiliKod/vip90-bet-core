@@ -163,9 +163,31 @@ export const providerCorsOptions = {
 const platformCors = cors(corsOptions);
 const providerCors = cors(providerCorsOptions);
 
+/**
+ * Express `trust proxy` from TRUST_PROXY. Empty: 1 (one hop, the previous fixed value). A
+ * whole number: that many hops. `false`: none. Anything else: a comma-separated list of the
+ * proxy's addresses/CIDRs or Express names (`loopback`, `linklocal`, `uniquelocal`), passed
+ * to Express as is (an invalid entry fails at startup). `true` (trust every hop) is refused:
+ * any client could then choose its IP and, through X-Forwarded-Host, the host and tenant.
+ * @param {string|undefined} raw
+ * @returns {number|boolean|string[]}
+ */
+export function parseTrustProxy(raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return 1;
+  if (/^\d+$/.test(value)) return Number(value);
+  if (value.toLowerCase() === 'false') return false;
+  if (value.toLowerCase() === 'true') {
+    throw new Error('TRUST_PROXY=true trusts every hop; set the proxy address (for example loopback or 10.0.0.2) or a hop count');
+  }
+  return value.split(',').map((part) => part.trim()).filter(Boolean);
+}
+
 export function createApp({ extensionRegistry = extensions } = {}) {
   const app = express();
-  app.set('trust proxy', 1); // Railway / Render reverse proxy arkasında req.protocol doğru olsun
+  // Reverse proxy arkasında req.protocol / req.ip / req.hostname doğru olsun. TRUST_PROXY boşsa
+  // eskisi gibi 1 sekme; origin doğrudan erişilebiliyorsa gerçek proxy adresi verilmelidir (T9.1 F-7).
+  app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
   app.set('etag', 'strong'); // Phase E12
 
   // Kanonik host + HTTPS redirect (Phase B5)
@@ -271,8 +293,7 @@ export function createApp({ extensionRegistry = extensions } = {}) {
   // platform host (tenantHost applies the same host rule before this point).
   if (getTenancyMode() === 'multi') {
     const consoleDist = join(__dirname, '../../console/dist');
-    const platformHost = String(process.env.PLATFORM_HOST || '').trim().toLowerCase().replace(/:(?:80|443)$/, '');
-    const isPlatformHost = (req) => !platformHost || String(req.hostname || '').toLowerCase().replace(/:(?:80|443)$/, '') === platformHost;
+    const isPlatformHost = (req) => isPlatformRequest(req.hostname, { path: '/console' });
     if (isProd && existsSync(consoleDist)) {
       app.use('/console', (req, res, next) => {
         if (!isPlatformHost(req)) return res.status(404).json({ error: 'NOT_FOUND', message: 'Not found' });
@@ -302,7 +323,10 @@ export function createApp({ extensionRegistry = extensions } = {}) {
       if (!isPlatformRequest(req.hostname, { path: req.originalUrl })) return res.status(404).json({ error: 'NOT_FOUND', message: 'Not found' });
       return next();
     }, createPlatformRouter(extensionRegistry));
-    app.use('/api/partner', createPartnerRouter());
+    app.use('/api/partner', (req, res, next) => {
+      if (!isPlatformRequest(req.hostname, { path: req.originalUrl })) return res.status(404).json({ error: 'NOT_FOUND', message: 'Not found' });
+      return next();
+    }, createPartnerRouter());
   } else {
     app.use('/api/platform', (req, res) => res.status(404).json({ error: 'NOT_FOUND', message: 'Platform API is only available in multi-tenant mode' }));
     app.use('/api/partner', (req, res) => res.status(404).json({ error: 'NOT_FOUND', message: 'Partner API is only available in multi-tenant mode' }));

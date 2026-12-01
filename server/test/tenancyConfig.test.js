@@ -15,7 +15,7 @@ import {
   requireDemoFlag,
 } from '../src/config/tenancy.js';
 
-const MULTI_OK = { TENANCY_MODE: 'multi', JWT_STAFF_SECRET: 's', OPERATOR_SECRET_ENCRYPTION_KEY: 'k' };
+const MULTI_OK = { TENANCY_MODE: 'multi', JWT_STAFF_SECRET: 's', OPERATOR_SECRET_ENCRYPTION_KEY: 'k', PLATFORM_HOST: 'platform.example.com' };
 
 test('defaults to single/off with no demo flags', () => {
   assert.deepEqual(readTenancyConfig({}), { mode: 'single', enforcement: 'off',
@@ -58,11 +58,12 @@ test('multi refuses missing or empty secrets', () => {
   assert.deepEqual(validateTenancyStartup({ TENANCY_MODE: 'multi', JWT_STAFF_SECRET: '  ' }), [
     'TENANCY_MODE=multi requires JWT_STAFF_SECRET',
     'TENANCY_MODE=multi requires OPERATOR_SECRET_ENCRYPTION_KEY',
+    'TENANCY_MODE=multi requires PLATFORM_HOST (the platform console host, for example platform.example.com)',
   ]);
 });
 test('assertTenancyStartup throws with all problems', () => {
   assert.throws(() => assertTenancyStartup({ TENANCY_MODE: 'multi', DEMO_DATA: 'true' }),
-    (e) => e instanceof TenancyStartupError && e.code === 'TENANCY_STARTUP' && e.problems.length === 3);
+    (e) => e instanceof TenancyStartupError && e.code === 'TENANCY_STARTUP' && e.problems.length === 4);
   assert.doesNotThrow(() => assertTenancyStartup({}));
 });
 test('effective demo flags: on in single only when requested, never in multi', () => {

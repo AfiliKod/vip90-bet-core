@@ -30,20 +30,80 @@ export async function recoverAddress(message, signature) {
   return recoveredAddress.toLowerCase();
 }
 
+export const AUTH_MESSAGE_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_CHAIN_ID = 1;
+
+const oneLine = (value) => String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+
 /**
- * Generate authentication message for wallet signing
- * @param {string} nonce - Unique nonce for this auth attempt
- * @returns {string} Message to sign
+ * The sign-in message, in the EIP-4361 (Sign-In with Ethereum) layout so wallets that
+ * understand it can compare `domain` with the page that asks for the signature.
+ * The server issues it and later accepts only this exact text (T9.1 F-2).
+ * @param {{ domain: string, uri: string, address: string, statement: string, chainId: number,
+ *   nonce: string, issuedAt: string, expirationTime: string }} fields
+ * @returns {string}
  */
-export function generateAuthMessage(nonce, siteName = 'VIP90.bet') {
-  return `${siteName} Girişi\n\nNonce: ${nonce}\nTimestamp: ${Date.now()}\n\nBu mesajı imzalayarak kimliğinizi doğruluyorsunuz.`;
+export function buildSignInMessage({ domain, uri, address, statement, chainId, nonce, issuedAt, expirationTime }) {
+  return [
+    `${oneLine(domain)} wants you to sign in with your Ethereum account:`,
+    ethers.getAddress(address),
+    '',
+    oneLine(statement),
+    '',
+    `URI: ${oneLine(uri)}`,
+    'Version: 1',
+    `Chain ID: ${chainId}`,
+    `Nonce: ${nonce}`,
+    `Issued At: ${issuedAt}`,
+    `Expiration Time: ${expirationTime}`,
+  ].join('\n');
+}
+
+/** The statement line of the sign-in message. */
+export function signInStatement(siteName = 'VIP90.bet') {
+  return `${oneLine(siteName) || 'VIP90.bet'} hesabınıza giriş yapın. Bu imza işlem göndermez ve ücret doğurmaz.`;
 }
 
 /**
- * Store nonce for wallet authentication
- * In production, this should be in Redis with TTL
+ * The `domain` and `uri` of a sign-in message: the host the request reached, as tenant
+ * resolution sees it (`req.hostname`, so a host chosen by the operator's proxy), never a
+ * header the browser or a relaying site supplies (Origin, Referer).
+ * @param {import('express').Request} req
  */
-const nonceStore = new Map(); // `${tenant}|${address}` -> { nonce, expiresAt }
+export function signInRequestFields(req) {
+  const domain = String(req.hostname || 'localhost').toLowerCase();
+  return { domain, uri: `${req.protocol || 'https'}://${domain}` };
+}
+
+/**
+ * Build a sign-in message with a fresh nonce. Pure: the caller stores the result.
+ * @param {string} address
+ * @param {{ domain?: string, uri?: string, chainId?: number, siteName?: string, now?: number, ttlMs?: number }} [options]
+ * @returns {{ nonce: string, message: string, chainId: number, expiresAt: number }}
+ */
+export function createSignInMessage(address, {
+  domain = 'localhost', uri, chainId, siteName, now = Date.now(), ttlMs = AUTH_MESSAGE_TTL_MS,
+} = {}) {
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const effectiveChainId = Number.isInteger(chainId) && chainId > 0 ? chainId : DEFAULT_CHAIN_ID;
+  const expiresAt = now + ttlMs;
+  const message = buildSignInMessage({
+    domain,
+    uri: uri || `https://${domain}`,
+    address,
+    statement: signInStatement(siteName),
+    chainId: effectiveChainId,
+    nonce,
+    issuedAt: new Date(now).toISOString(),
+    expirationTime: new Date(expiresAt).toISOString(),
+  });
+  return { nonce, message, chainId: effectiveChainId, expiresAt };
+}
+
+/**
+ * Pending sign-in messages. In production, this should be in Redis with TTL (T9.1 F-8).
+ */
+const nonceStore = new Map(); // `${tenant}|${address}` -> { nonce, message, chainId, expiresAt }
 
 // A nonce belongs to the tenant of the request that issued it (as OAuth state does):
 // a message signed for one operator's host is not accepted on another's, and the same
@@ -54,25 +114,42 @@ function nonceKey(address) {
   return `${tenantId == null ? '' : String(tenantId)}|${address.toLowerCase()}`;
 }
 
-export function setAuthNonce(address) {
-  const nonce = crypto.randomBytes(16).toString('hex');
-  const normalized = nonceKey(address);
-  nonceStore.set(normalized, {
-    nonce,
-    expiresAt: Date.now() + 5 * 60 * 1000, // 5 minutes
-  });
-  return nonce;
+function liveEntry(address) {
+  const key = nonceKey(address);
+  const entry = nonceStore.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    nonceStore.delete(key);
+    return null;
+  }
+  return entry;
+}
+
+/**
+ * Issue the sign-in message for `address` in the current tenant and keep it: login and
+ * link accept only this exact text (byte equality), until it expires or is used.
+ * @returns {string} the message the wallet must sign verbatim
+ */
+export function issueAuthMessage(address, options = {}) {
+  const issued = createSignInMessage(address, options);
+  nonceStore.set(nonceKey(address), issued);
+  return issued.message;
+}
+
+/** Issue a sign-in message (see `issueAuthMessage`) and return its nonce. */
+export function setAuthNonce(address, options = {}) {
+  const issued = createSignInMessage(address, options);
+  nonceStore.set(nonceKey(address), issued);
+  return issued.nonce;
+}
+
+/** The pending message issued for `address` in the current tenant, or null. */
+export function getAuthMessage(address) {
+  return liveEntry(address)?.message ?? null;
 }
 
 export function getAuthNonce(address) {
-  const normalized = nonceKey(address);
-  const entry = nonceStore.get(normalized);
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
-    nonceStore.delete(normalized);
-    return null;
-  }
-  return entry.nonce;
+  return liveEntry(address)?.nonce ?? null;
 }
 
 export function consumeAuthNonce(address) {
@@ -80,6 +157,19 @@ export function consumeAuthNonce(address) {
   const entry = nonceStore.get(normalized);
   if (entry) nonceStore.delete(normalized);
   return entry?.nonce || null;
+}
+
+/**
+ * The pending entry when `message` is exactly the text issued to `address` in the current
+ * tenant; a message that only contains the nonce (relayed from another site, edited) is
+ * refused (T9.1 F-2).
+ */
+function issuedEntryFor(address, message) {
+  const entry = liveEntry(address);
+  if (!entry || typeof message !== 'string' || message !== entry.message) {
+    throw createError(401, 'INVALID_NONCE', 'Geçersiz veya süresi dolmuş nonce');
+  }
+  return entry;
 }
 
 /**
@@ -92,7 +182,7 @@ export function consumeAuthNonce(address) {
  * @returns {Object} { user, accessToken, isNewUser }
  */
 export async function authenticateWithWallet({ address, signature, message, options = {} }) {
-  const { session = null, walletType = 'unknown', chainId = 1 } = options;
+  const { session = null, walletType = 'unknown' } = options;
   
   const normalizedAddress = address.toLowerCase();
   
@@ -102,11 +192,9 @@ export async function authenticateWithWallet({ address, signature, message, opti
     throw createError(401, 'INVALID_SIGNATURE', 'İmza doğrulanamadı');
   }
   
-  // Verify nonce was used (prevent replay attacks)
-  const expectedNonce = getAuthNonce(normalizedAddress);
-  if (!expectedNonce || !message.includes(`Nonce: ${expectedNonce}`)) {
-    throw createError(401, 'INVALID_NONCE', 'Geçersiz veya süresi dolmuş nonce');
-  }
+  // The signed text must be the message this host issued, byte for byte (T9.1 F-2).
+  const issued = issuedEntryFor(normalizedAddress, message);
+  const chainId = options.chainId ?? issued.chainId;
   
   // Consume nonce (single use)
   consumeAuthNonce(normalizedAddress);
@@ -166,7 +254,7 @@ export async function authenticateWithWallet({ address, signature, message, opti
  * @param {Object} params.options - { session, walletType, chainId }
  */
 export async function linkWalletToUser({ userId, address, signature, message, options = {} }) {
-  const { session = null, walletType = 'unknown', chainId = 1 } = options;
+  const { session = null, walletType = 'unknown' } = options;
   
   const normalizedAddress = address.toLowerCase();
   
@@ -182,10 +270,8 @@ export async function linkWalletToUser({ userId, address, signature, message, op
     throw createError(401, 'INVALID_SIGNATURE', 'İmza doğrulanamadı');
   }
   
-  const expectedNonce = getAuthNonce(normalizedAddress);
-  if (!expectedNonce || !message.includes(`Nonce: ${expectedNonce}`)) {
-    throw createError(401, 'INVALID_NONCE', 'Geçersiz veya süresi dolmuş nonce');
-  }
+  const issued = issuedEntryFor(normalizedAddress, message);
+  const chainId = options.chainId ?? issued.chainId;
   consumeAuthNonce(normalizedAddress);
   
   // Link wallet

@@ -86,7 +86,8 @@ test('wallet nonce message uses the install host when no brand name is available
     });
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.ok(body.message.startsWith(`${INSTALL_HOST} Girişi`), `message: ${body.message}`);
+    // EIP-4361 layout (T9.1 F-2): the site name is in the statement line.
+    assert.equal(body.message.split('\n')[3], `${INSTALL_HOST} hesabınıza giriş yapın. Bu imza işlem göndermez ve ücret doğurmaz.`, `message: ${body.message}`);
   } finally {
     server.close();
   }

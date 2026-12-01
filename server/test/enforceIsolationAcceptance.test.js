@@ -214,6 +214,7 @@ test('multi mode forces enforce, rejects log/off at startup and throws on unscop
     TENANCY_MODE: 'multi',
     JWT_STAFF_SECRET: 'acceptance-staff-secret',
     OPERATOR_SECRET_ENCRYPTION_KEY: 'a'.repeat(64),
+    PLATFORM_HOST: 'platform.example.com',
   };
   for (const bad of ['log', 'off']) {
     const problems = validateTenancyStartup({ ...base, TENANCY_ENFORCEMENT: bad });

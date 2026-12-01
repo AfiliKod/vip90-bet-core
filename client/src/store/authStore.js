@@ -64,7 +64,14 @@ export const useAuthStore = create((set) => ({
       throw err;
     }
     const [address] = await window.ethereum.request({ method: 'eth_requestAccounts' });
-    const { data: nonceData } = await api.post('/auth/wallet/nonce', { address });
+    // Cüzdanın zinciri mesaja yazılır (EIP-4361 `Chain ID`); okunamazsa sunucu 1 kullanır.
+    let chainId;
+    try {
+      const parsed = Number.parseInt(await window.ethereum.request({ method: 'eth_chainId' }), 16);
+      if (Number.isInteger(parsed) && parsed > 0) chainId = parsed;
+    } catch { /* zincir bilgisi isteğe bağlı */ }
+    const { data: nonceData } = await api.post('/auth/wallet/nonce', chainId ? { address, chainId } : { address });
+    // Sunucunun verdiği mesaj olduğu gibi imzalanır: sunucu yalnız bu metnin aynısını kabul eder.
     const message = nonceData.message;
     const signature = await window.ethereum.request({
       method: 'personal_sign',

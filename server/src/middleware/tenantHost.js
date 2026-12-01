@@ -1,6 +1,6 @@
 import Domain from '../models/Domain.js';
 import Tenant from '../models/Tenant.js';
-import { getTenancyMode } from '../config/tenancy.js';
+import { getTenancyMode, parsePlatformHost } from '../config/tenancy.js';
 import { runWithTenant } from '../tenancy/context.js';
 import { getDefaultTenantId } from '../tenancy/defaultTenantId.js';
 
@@ -11,11 +11,22 @@ function normalizeHost(host) {
   return String(host || '').trim().toLowerCase().replace(/:(?:80|443)$/, '');
 }
 
-// Platform paths are served only on PLATFORM_HOST when it is configured; without
-// it (development), the path alone decides. A tenant domain never serves them.
+// The host name without a port (`[::1]:3000` → `[::1]`): req.hostname carries none.
+const hostnameOf = (host) => (host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0]);
+
+/** The configured platform host (`host[:port]`, normalized), or null when PLATFORM_HOST is empty or unusable. */
+export function platformHostFromEnv(env = process.env) {
+  return parsePlatformHost(env.PLATFORM_HOST);
+}
+
+// Platform paths are served only on PLATFORM_HOST; a tenant domain never serves them.
+// Multi mode refuses to start without it (T9.1 F-7, config/tenancy.js). Only an app built
+// without that startup check (test harnesses calling createApp) can get here without one:
+// there, outside production, the path alone decides; in production nothing is a platform request.
 export function isPlatformRequest(host, req) {
-  const platformHost = process.env.PLATFORM_HOST ? normalizeHost(process.env.PLATFORM_HOST) : null;
-  if (platformHost) return host === platformHost;
+  const platformHost = platformHostFromEnv();
+  if (platformHost) return hostnameOf(normalizeHost(host)) === hostnameOf(platformHost);
+  if (process.env.NODE_ENV === 'production') return false;
   const path = req?.path || req?.originalUrl || '';
   return path.startsWith('/api/platform') || path.startsWith('/api/partner') || path.startsWith('/console');
 }

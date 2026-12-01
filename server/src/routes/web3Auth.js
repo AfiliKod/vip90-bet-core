@@ -5,7 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { guestOnly } from '../middleware/guestOnly.js';
 import { authLimiter, loginLimiter } from '../middleware/rateLimit.js';
 import {
-  setAuthNonce, generateAuthMessage,
+  issueAuthMessage, signInRequestFields,
   authenticateWithWallet, linkWalletToUser, unlinkWallet,
 } from '../services/web3Auth.js';
 import { setRefreshCookie } from '../services/session.js';
@@ -20,9 +20,17 @@ const conditionalAuthLimiter = testMode ? (req, res, next) => next() : authLimit
 
 // POST /api/auth/wallet/nonce — hem giriş hem hesaba bağlama için kullanılır,
 // bu yüzden auth gerektirmez.
-r.post('/nonce', conditionalAuthLimiter, validate(walletNonceSchema), async (req, res) => {
-  const nonce = setAuthNonce(req.validated.address);
-  res.json({ message: generateAuthMessage(nonce, (await getSiteName()) || req.hostname) });
+// Yanıttaki mesaj EIP-4361 biçimindedir (alan adı = isteğin host'u) ve sunucuda
+// saklanır: /login ve /link yalnız bu metnin aynısını kabul eder (T9.1 F-2).
+r.post('/nonce', conditionalAuthLimiter, validate(walletNonceSchema), async (req, res, next) => {
+  try {
+    const message = issueAuthMessage(req.validated.address, {
+      ...signInRequestFields(req),
+      chainId: req.validated.chainId,
+      siteName: (await getSiteName()) || req.hostname,
+    });
+    res.json({ message });
+  } catch (e) { next(e); }
 });
 
 // POST /api/auth/wallet/login — cüzdanla giriş (yeni kullanıcı ise otomatik oluşturur)
