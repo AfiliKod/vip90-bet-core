@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { ethers } from 'ethers';
 import User from '../src/models/User.js';
-import { generateAuthMessage, setAuthNonce, getAuthNonce, consumeAuthNonce, recoverAddress, authenticateWithWallet, linkWalletToUser, unlinkWallet, getUserByWallet, isWalletLinked } from '../src/services/web3Auth.js';
+import { buildSignInMessage, createSignInMessage, issueAuthMessage, getAuthMessage, setAuthNonce, getAuthNonce, consumeAuthNonce, recoverAddress, authenticateWithWallet, linkWalletToUser, unlinkWallet, getUserByWallet, isWalletLinked } from '../src/services/web3Auth.js';
 
 describe('Web3 Auth Service', () => {
   before(async () => {
@@ -22,14 +22,97 @@ describe('Web3 Auth Service', () => {
     await User.deleteMany({});
   });
 
-  describe('generateAuthMessage', () => {
-    it('should generate message with nonce', () => {
-      const nonce = 'abc123';
-      const message = generateAuthMessage(nonce);
-      
-      assert.ok(message.includes('VIP90.bet Girişi')); // siteName verilmezse varsayılan marka adına düşer
-      assert.ok(message.includes(`Nonce: ${nonce}`));
-      assert.ok(message.includes('imzalayarak kimliğinizi doğruluyorsunuz'));
+  describe('sign-in message (T9.1 F-2)', () => {
+    const address = '0x1234567890abcdef1234567890abcdef12345678';
+
+    it('is an EIP-4361 message bound to the host, chain, nonce and expiry', () => {
+      const now = Date.UTC(2026, 11, 1, 12, 0, 0);
+      const issued = createSignInMessage(address, { domain: 'op1.example.test', uri: 'https://op1.example.test', chainId: 421614, siteName: 'Op One', now });
+      assert.equal(issued.message, [
+        'op1.example.test wants you to sign in with your Ethereum account:',
+        '0x1234567890AbcdEF1234567890aBcdef12345678',
+        '',
+        'Op One hesabınıza giriş yapın. Bu imza işlem göndermez ve ücret doğurmaz.',
+        '',
+        'URI: https://op1.example.test',
+        'Version: 1',
+        'Chain ID: 421614',
+        `Nonce: ${issued.nonce}`,
+        'Issued At: 2026-12-01T12:00:00.000Z',
+        'Expiration Time: 2026-12-01T12:05:00.000Z',
+      ].join('\n'));
+      assert.equal(issued.nonce.length, 32);
+      assert.equal(issued.chainId, 421614);
+      assert.equal(issued.expiresAt, now + 5 * 60 * 1000);
+    });
+
+    it('defaults to chain 1 and keeps every field on one line', () => {
+      const message = buildSignInMessage({
+        domain: 'a.test\nb.test', uri: 'https://a.test', address, statement: 'Line one\nline two',
+        chainId: 1, nonce: 'abcdef12', issuedAt: 'x', expirationTime: 'y',
+      });
+      assert.equal(message.split('\n')[0], 'a.test b.test wants you to sign in with your Ethereum account:');
+      assert.equal(message.split('\n')[3], 'Line one line two');
+      assert.match(createSignInMessage(address).message, /\nChain ID: 1\n/);
+    });
+
+    it('stores the issued message for the address', () => {
+      const message = issueAuthMessage(address, { domain: 'op1.example.test' });
+      assert.equal(getAuthMessage(address), message);
+      assert.ok(message.includes(`Nonce: ${getAuthNonce(address)}`));
+    });
+
+    it('refuses a signed message that only contains the issued nonce (relayed by another site)', async () => {
+      const wallet = ethers.Wallet.createRandom();
+      const addr = wallet.address.toLowerCase();
+      issueAuthMessage(addr, { domain: 'op1.example.test' });
+      const nonce = getAuthNonce(addr);
+      const relayed = `op2.example.test wants you to sign in with your Ethereum account:\n${wallet.address}\n\nSign in to Op Two\n\nNonce: ${nonce}`;
+      await assert.rejects(
+        async () => authenticateWithWallet({ address: addr, signature: await wallet.signMessage(relayed), message: relayed }),
+        (e) => e.status === 401 && e.code === 'INVALID_NONCE',
+      );
+      assert.equal(getAuthNonce(addr), nonce, 'a refused attempt leaves the pending message in place');
+    });
+
+    it('refuses a modified issued message, even a one-character change', async () => {
+      const wallet = ethers.Wallet.createRandom();
+      const addr = wallet.address.toLowerCase();
+      const message = issueAuthMessage(addr, { domain: 'op1.example.test' });
+      for (const changed of [message.replace('op1.example.test', 'op2.example.test'), `${message}\n`, message.replace('Chain ID: 1', 'Chain ID: 10')]) {
+        await assert.rejects(
+          async () => authenticateWithWallet({ address: addr, signature: await wallet.signMessage(changed), message: changed }),
+          (e) => e.status === 401 && e.code === 'INVALID_NONCE',
+        );
+      }
+      const ok = await authenticateWithWallet({ address: addr, signature: await wallet.signMessage(message), message });
+      assert.equal(ok.user.walletAddress, addr);
+      assert.equal(ok.user.walletChainId, 1, 'the issued chain id is stored when the login names none');
+    });
+
+    it('refuses an issued message after it expired', async () => {
+      const wallet = ethers.Wallet.createRandom();
+      const addr = wallet.address.toLowerCase();
+      const message = issueAuthMessage(addr, { domain: 'op1.example.test', now: Date.now() - 6 * 60 * 1000 });
+      await assert.rejects(
+        async () => authenticateWithWallet({ address: addr, signature: await wallet.signMessage(message), message }),
+        (e) => e.status === 401 && e.code === 'INVALID_NONCE',
+      );
+    });
+
+    it('refuses linking a wallet with a message that is not the issued one', async () => {
+      const wallet = ethers.Wallet.createRandom();
+      const addr = wallet.address.toLowerCase();
+      const user = await User.create({ username: 'f2link', email: 'f2link@example.com', password: 'password123' });
+      const message = issueAuthMessage(addr, { domain: 'op1.example.test' });
+      const forged = `Link\nNonce: ${getAuthNonce(addr)}`;
+      await assert.rejects(
+        async () => linkWalletToUser({ userId: user._id, address: addr, signature: await wallet.signMessage(forged), message: forged }),
+        (e) => e.status === 401 && e.code === 'INVALID_NONCE',
+      );
+      const linked = await linkWalletToUser({ userId: user._id, address: addr, signature: await wallet.signMessage(message), message, options: { chainId: 421614 } });
+      assert.equal(linked.walletAddress, addr);
+      assert.equal(linked.walletChainId, 421614);
     });
   });
 
@@ -95,8 +178,8 @@ describe('Web3 Auth Service', () => {
   describe('authenticateWithWallet', () => {
     it('should fail for mismatched address', async () => {
       const address = '0x1234567890abcdef1234567890abcdef12345678';
-      const message = generateAuthMessage('test-nonce');
       setAuthNonce(address);
+      const message = getAuthMessage(address);
       const signature = '0x' + '2'.repeat(130); // Valid length but invalid signature
       
       try {
@@ -138,8 +221,7 @@ describe('Web3 Auth Service', () => {
     it('should authenticate with a real signed message, create a new user, and return both tokens', async () => {
       const wallet = ethers.Wallet.createRandom();
       const address = wallet.address.toLowerCase();
-      const nonce = setAuthNonce(address);
-      const message = generateAuthMessage(nonce);
+      const message = issueAuthMessage(address);
       const signature = await wallet.signMessage(message);
 
       const result = await authenticateWithWallet({ address, signature, message, options: { walletType: 'metamask', chainId: 1 } });
@@ -179,7 +261,7 @@ describe('Web3 Auth Service', () => {
           userId: user2._id,
           address: '0x1234567890abcdef1234567890abcdef12345678',
           signature: '0x' + '2'.repeat(130),
-          message: generateAuthMessage('test-nonce'),
+          message: 'Message without an issued nonce',
         });
         assert.fail('Should have thrown error');
       } catch (err) {
@@ -199,7 +281,7 @@ describe('Web3 Auth Service', () => {
           userId: user._id,
           address: '0x1234567890abcdef1234567890abcdef12345678',
           signature: '0x' + '2'.repeat(130),
-          message: generateAuthMessage('test-nonce'),
+          message: 'Message without an issued nonce',
         });
         assert.fail('Should have thrown error');
       } catch (err) {

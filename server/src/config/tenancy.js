@@ -176,9 +176,29 @@ function getTenancyEnforcement(env = process.env) {
 }
 
 /**
+ * The normalized platform host (`host[:port]`, lower case, default ports dropped) of a
+ * PLATFORM_HOST value: a bare host (`platform.example.com`) or an origin with a scheme
+ * (`https://platform.example.com`). Null when empty or not a plain host/origin (a path,
+ * query, credentials or another scheme).
+ * @param {string|undefined|null} raw
+ * @returns {string|null}
+ */
+function parsePlatformHost(raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+  let url;
+  try { url = new URL(withScheme); } catch { return null; }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
+  if (url.pathname !== '/' || !url.hostname) return null;
+  return url.host.toLowerCase().replace(/:(?:80|443)$/, '');
+}
+
+/**
  * Validate startup configuration.
  * Returns an array of problem strings. Order: mode error, enforcement error,
- * multi enforcement, demo flags in DEMO_FLAG_ENV order, JWT_STAFF_SECRET, OPERATOR_SECRET_ENCRYPTION_KEY.
+ * multi enforcement, demo flags in DEMO_FLAG_ENV order, JWT_STAFF_SECRET, OPERATOR_SECRET_ENCRYPTION_KEY,
+ * PLATFORM_HOST, AUDIT_RETENTION_DAYS.
  *
  * @param {object} [env=process.env] - Environment variable object
  * @returns {string[]} Array of problem strings (empty if valid)
@@ -244,6 +264,18 @@ function validateTenancyStartup(env = process.env) {
     const opKey = (env.OPERATOR_SECRET_ENCRYPTION_KEY || '').trim();
     if (!opKey) {
       problems.push('TENANCY_MODE=multi requires OPERATOR_SECRET_ENCRYPTION_KEY');
+    }
+  }
+
+  // T9.1 F-7: the platform console and platform/partner APIs are served only on PLATFORM_HOST.
+  // Without it multi mode would recognise them by path on any host (a tenant's domain, or
+  // a host a client names through X-Forwarded-Host at a reachable origin): refuse to start.
+  if (rawMode.toLowerCase() === 'multi') {
+    const rawPlatformHost = (env.PLATFORM_HOST || '').trim();
+    if (!rawPlatformHost) {
+      problems.push('TENANCY_MODE=multi requires PLATFORM_HOST (the platform console host, for example platform.example.com)');
+    } else if (!parsePlatformHost(rawPlatformHost)) {
+      problems.push(`PLATFORM_HOST must be a host name, optionally with http(s):// and a port, without a path (got "${rawPlatformHost}")`);
     }
   }
 
@@ -408,6 +440,7 @@ function requireDemoFlag(flag) {
 
 // Export all public API
 export {
+  parsePlatformHost,
   readTenancyConfig,
   getTenancyMode,
   getTenancyEnforcement,

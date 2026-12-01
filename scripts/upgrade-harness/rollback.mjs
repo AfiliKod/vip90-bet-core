@@ -140,7 +140,8 @@ export async function bootPreviousRelease({
       JWT_STAFF_SECRET: randomBytes(32).toString('hex'),
       OPERATOR_SECRET_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
       TENANCY_MODE: mode,
-      ...(mode === 'multi' ? { TENANCY_ENFORCEMENT: 'enforce' } : {}),
+      // Multi mode requires PLATFORM_HOST from T9.1 F-7; a placeholder that no tenant host uses.
+      ...(mode === 'multi' ? { TENANCY_ENFORCEMENT: 'enforce', PLATFORM_HOST: 'platform.rollback.invalid' } : {}),
       ...extraEnv,
     };
     child = spawn(process.execPath, ['server/src/server.js'], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });

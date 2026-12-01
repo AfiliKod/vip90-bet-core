@@ -18,6 +18,19 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Güvenlik incelemesi T9.1: cüzdan girişi mesaj bağı ve platform ana makinesi (F-2, F-7)
+
+**Kırılan Değişiklikler**
+- `TENANCY_MODE=multi` artık `PLATFORM_HOST` olmadan başlamaz: değer boşsa ya da yalın bir ana makine/`http(s)://` origin'i değilse (yol, sorgu ya da kimlik bilgisi içeriyorsa) sunucu `[tenancy] TENANCY_MODE=multi requires PLATFORM_HOST …` yazıp çıkar. Önceden boş bırakıldığında `/api/platform`, `/api/partner` ve `/console` her ana makinede (bir kiracının alan adında da) yoldan tanınıyordu. Yükseltmeden önce çok modlu kurulumun `.env`'ine `PLATFORM_HOST=platform.example.com` gibi bir değer ekleyin. Tek mod etkilenmez. (T9.1 F-7)
+- Cüzdanla girişte `/api/auth/wallet/nonce` artık EIP-4361 (Sign-In with Ethereum) biçiminde bir mesaj döndürür (ana makine, adres, URI, zincir kimliği, nonce, düzenlenme ve son geçerlilik zamanı) ve `/login` ile `/link` yalnız sunucunun verdiği metnin bayt bayt aynısını kabul eder. Mesajı kendisi üreten ya da değiştiren bir istemci artık `401 INVALID_NONCE` alır; sunucunun mesajını olduğu gibi imzalayan istemciler (bu depodaki istemci dahil) etkilenmez. İstek ve yanıt biçimi aynıdır; `nonce` isteği isteğe bağlı `chainId` alanını kabul eder. (T9.1 F-2)
+
+**Güvenlik**
+- Cüzdanla giriş mesajı operatöre bağlandı: önceden sunucu, imzalı metnin yalnızca nonce'u içermesine bakıyordu; başka bir operatör ya da oltalama sitesi bir operatörün nonce'unu alıp cüzdana kendi metnini imzalatarak o operatördeki oturumu ele geçirebiliyordu. Sunucu artık düzenlediği mesajı (alan adı = isteğin ana makinesi) saklar ve yalnız onun aynısını kabul eder; reddedilen deneme bekleyen mesajı tüketmez. Mesaj `Chain ID` taşır; giriş `chainId` göndermezse kullanıcıya bu değer yazılır. İstemci cüzdanın `eth_chainId` değerini nonce isteğiyle gönderir. (T9.1 F-2)
+- Platform yolları (`/api/platform`, `/api/partner`, `/console`) çok modda yalnız `PLATFORM_HOST` üzerinde sunulur; kiracı alan adında `404` döner (`/api/partner` önceden ana makine denetimi olmadan bağlıydı). `PLATFORM_HOST` karşılaştırması ana makine adıyla yapılır (`Host` başlığındaki port yok sayılır) ve şemalı origin biçimi de kabul edilir. Üretimde `PLATFORM_HOST` olmadan yol hiçbir ana makinede platform isteği sayılmaz. (T9.1 F-7)
+
+**Eklendi**
+- `TRUST_PROXY` ortam değişkeni (Express `trust proxy`): boşsa eskisi gibi `1`; bir sayı, `false` ya da virgülle ayrılmış proxy adres/CIDR'leri ya da Express adları (`loopback` gibi). Node origin'i proxy dışında da erişilebiliyorsa sekme sayısı yerine gerçek proxy adresi verilmelidir; aksi halde doğrudan bağlanan istemci `X-Forwarded-Host` ile ana makineyi ve kiracıyı seçebilir. `true` başlangıçta reddedilir. (T9.1 F-7)
+
 ### Çok operatörlü emanetli regresyon matrisi (T10.2)
 
 **Düzeltildi**

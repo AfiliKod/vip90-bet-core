@@ -23,7 +23,8 @@ First define the following values in `server/.env`. `JWT_STAFF_SECRET` and `OPER
 | `TENANCY_ENFORCEMENT` | `enforce` (no other value is accepted) | Blocks unscoped queries for operator data. |
 | `JWT_STAFF_SECRET` | Required | Signs the staff-token family. |
 | `OPERATOR_SECRET_ENCRYPTION_KEY` | Required, 64 hexadecimal characters | Encrypts operator secrets saved in the panel. |
-| `PLATFORM_HOST` | Platform-console domain, for example `platform.example.com` | Binds `/console` and platform/partner API paths to the platform host. |
+| `PLATFORM_HOST` | Required; platform-console domain, for example `platform.example.com` | Binds `/console` and platform/partner API paths to the platform host; multi mode does not start without it. |
+| `TRUST_PROXY` | The reverse proxy's address (for example `loopback`), not a hop count, when the origin is reachable | Decides whose `X-Forwarded-Host` selects the host and tenant. |
 | `SCOPE_GATE_ENV` | `staging` or `production` | Records N6 scope-violation measurement. |
 | `AUDIT_RETENTION_DAYS` | At least `1825` | Minimum retention period after audit and closure. |
 | `DEMO_BOTS`, `DEMO_FAKE_WINNERS`, `DEMO_INSTANT_DEPOSIT`, `DEMO_DATA` | All `false` | Demo behaviour is forbidden in multi mode. |
@@ -159,7 +160,8 @@ A module's own environment variables are documented by the module.
 | `JWT_SECRET`, `JWT_REFRESH_SECRET` | Required | Player access/refresh tokens. |
 | `JWT_STAFF_SECRET` | Required in multi mode | Separate staff-token family. |
 | `OPERATOR_SECRET_ENCRYPTION_KEY` | Required in multi mode, 64 hexadecimal characters | Encrypts operator secrets saved in the panel. |
-| `PLATFORM_HOST` | Strongly recommended in production (not required at startup) | The platform console and platform/partner API are served only on this host; when empty, the path (`/api/platform`, `/api/partner`, `/console`) decides. |
+| `PLATFORM_HOST` | Required (startup error when empty or not a plain host/origin) | The platform console and platform/partner API are served only on this host; a tenant domain answers `404` for them. |
+| `TRUST_PROXY` | Default `1`; set the proxy's address when the origin is reachable directly | Only the trusted proxy may set `X-Forwarded-Host`/`-For`; firewall the Node origin to the proxy as well. |
 | `MONGODB_URI` | Required | Replica-set connection. |
 | `AUDIT_RETENTION_DAYS` | At least `1825` | Minimum audit retention. |
 | `SCOPE_GATE_ENV` | Empty, `staging`, or `production` | Enables clean-day measurement for scope gates. |

@@ -140,15 +140,23 @@ Rabby, Brave wallet, …).
 
 ```
 client   window.ethereum.request({ method: 'eth_requestAccounts' })
-server   POST /api/auth/wallet/nonce  { address }        (authLimiter, no session needed)
-         → { message }  "<siteName> Girişi\n\nNonce: <hex>\nTimestamp: <ms>\n\n…"
-client   window.ethereum.request({ method: 'personal_sign', params: [message, address] })
+server   POST /api/auth/wallet/nonce  { address, chainId? }   (authLimiter, no session needed)
+         → { message }  an EIP-4361 (Sign-In with Ethereum) message:
+           "<host> wants you to sign in with your Ethereum account:\n<address>\n\n<statement>\n\n
+            URI: <protocol>://<host>\nVersion: 1\nChain ID: <chainId|1>\nNonce: <hex>\n
+            Issued At: <ISO>\nExpiration Time: <ISO, +5 min>"
+           <host> is the host the request reached (req.hostname, the one tenant resolution
+           uses); the server keeps the exact text per tenant and address
+client   window.ethereum.request({ method: 'personal_sign', params: [message, address] })  (verbatim)
 server   POST /api/auth/wallet/login { address, signature, message, walletType }
          - guestOnly + loginLimiter
          - ethers.verifyMessage(message, signature) must recover `address` → else 401 INVALID_SIGNATURE
-         - the message must contain the current, unexpired nonce      → else 401 INVALID_NONCE
+         - the message must be byte for byte the one issued to this address on this host
+           and not expired                                               → else 401 INVALID_NONCE
+           (a text that only contains the nonce, for example one shown by another site that
+           fetched this host's nonce, is refused: T9.1 F-2)
          - the nonce is consumed (single use, 5 min TTL); it is kept per tenant and address,
-           so in multi mode a nonce issued on one operator's host is INVALID_NONCE on another's
+           so in multi mode a message issued on one operator's host is INVALID_NONCE on another's
          - find-or-create the user, signs access + refresh tokens, sets the refresh cookie
          → { accessToken, user }   (user enriched with igames + locked balances)
 ```
@@ -156,8 +164,9 @@ server   POST /api/auth/wallet/login { address, signature, message, walletType }
 `address` is validated as `0x` + 40 hex characters and stored **lowercase**.
 `walletType` is optional and must be one of
 `metamask | walletconnect | coinbase | injected | unknown`; `chainId` is optional
-(the browser client currently sends only `walletType: 'metamask'`, so
-`walletChainId` ends up as the server default `1`).
+(the browser client sends the wallet's `eth_chainId` with the nonce request, which
+the message carries; a login without `chainId` stores that issued chain id, `1` when
+none was sent).
 
 ### Find-or-create rules
 
@@ -181,7 +190,7 @@ server   POST /api/auth/wallet/login { address, signature, message, walletType }
 | Code | HTTP | Meaning |
 |------|------|---------|
 | `INVALID_SIGNATURE` | 401 | The recovered address does not match `address` |
-| `INVALID_NONCE` | 401 | The nonce is unknown, expired (> 5 min) or already used |
+| `INVALID_NONCE` | 401 | The signed message is not the one issued to this address on this host, or it expired (> 5 min) or was already used |
 | `WALLET_ALREADY_LINKED` | 409 | That wallet is linked to a different account (linking flow) |
 | `USER_NOT_FOUND` | 404 | Linking/unlinking target no longer exists |
 | `WALLET_NOT_FOUND` | client only | `window.ethereum` is missing; the user gets `auth.walletNotFound` |
@@ -192,9 +201,10 @@ server   POST /api/auth/wallet/login { address, signature, message, walletType }
 - The nonce store is an **in-memory `Map`** (5 min TTL): nonces do not survive a
   restart and are not shared between instances. A single-process deployment is
   fine; with several processes use sticky sessions or a shared store.
-- The sign-in message is a **hardcoded Turkish string** in
-  `services/web3Auth.js` (`generateAuthMessage`) with a timestamp that is *not*
-  validated separately (only the nonce has a TTL).
+- The statement line of the sign-in message is a **hardcoded Turkish string** in
+  `services/web3Auth.js` (`signInStatement`); the rest follows EIP-4361. The
+  `domain` is the bare host name (no port), so in development behind the Vite proxy a
+  SIWE-aware wallet may warn that it differs from the page origin.
 - `walletType: 'walletconnect'` is accepted by the validator but the browser
   client has no WalletConnect integration (and no relay project id in config) —
   only injected wallets work today.

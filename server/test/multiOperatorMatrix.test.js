@@ -260,6 +260,30 @@ describe('M1: same e-mail, username and wallet at T1 and T2', () => {
       assert.equal(String(login.body.user._id ?? login.body.user.id), registered.get(String(tenant)));
     }
   });
+
+  test('T9.1 F-2: the issued message names the host; a nonce relayed into another text is refused', async () => {
+    const issued = await request(HOST1, '/api/auth/wallet/nonce', { method: 'POST', body: { address: WALLET.address, chainId: 421614 } });
+    assert.equal(issued.status, 200, issued.text);
+    const lines = issued.body.message.split('\n');
+    assert.equal(lines[0], `${HOST1} wants you to sign in with your Ethereum account:`);
+    assert.equal(lines[1], WALLET.address);
+    assert.ok(lines.includes(`URI: http://${HOST1}`));
+    assert.ok(lines.includes('Chain ID: 421614'));
+    const nonce = lines.find((l) => l.startsWith('Nonce: ')).slice('Nonce: '.length);
+    // Another operator (or a phishing page) fetched HOST1's nonce and had the wallet sign its own text.
+    const relayedText = `${HOST2} wants you to sign in with your Ethereum account:\n${WALLET.address}\n\nNonce: ${nonce}`;
+    const relayed = await request(HOST1, '/api/auth/wallet/login', {
+      method: 'POST', body: { address: WALLET.address, message: relayedText, signature: await WALLET.signMessage(relayedText) },
+    });
+    assert.equal(relayed.status, 401, relayed.text);
+    assert.equal(relayed.body.error?.code, 'INVALID_NONCE');
+    // The issued text, signed verbatim, still signs in (the refused attempt did not use it up).
+    const login = await request(HOST1, '/api/auth/wallet/login', {
+      method: 'POST', body: { address: WALLET.address, message: issued.body.message, signature: await WALLET.signMessage(issued.body.message) },
+    });
+    assert.equal(login.status, 200, login.text);
+    assert.equal(tidOf(login.body.accessToken), String(T1));
+  });
 });
 
 describe('M2: password reset and OAuth resolve within the requesting host tenant', () => {

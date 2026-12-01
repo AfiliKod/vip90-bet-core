@@ -14,7 +14,7 @@ const {
   linkTelegramAccount, setOAuthState,
 } = await import('../../src/services/socialAuth.js');
 const { ethers } = await import('ethers');
-const { authenticateWithWallet, setAuthNonce, generateAuthMessage } = await import('../../src/services/web3Auth.js');
+const { authenticateWithWallet, issueAuthMessage } = await import('../../src/services/web3Auth.js');
 const { providerUsernameCandidates } = await import('../../src/services/providerUsername.js');
 
 const TOKEN = process.env.TELEGRAM_LOGIN_BOT_TOKEN;
@@ -224,7 +224,7 @@ describe('F1 Telegram login does not attach by username', async () => {
     await User.deleteMany({ $or: [{ username: new RegExp(`^${base}`) }, { walletAddress: address }] });
     await User.create({ username: base, email: `sq-${address}@f1w.test`, password: pw });
     const login = async () => {
-      const message = generateAuthMessage(setAuthNonce(address));
+      const message = issueAuthMessage(address);
       return authenticateWithWallet({ address, signature: await wallet.signMessage(message), message });
     };
     const r = await login();

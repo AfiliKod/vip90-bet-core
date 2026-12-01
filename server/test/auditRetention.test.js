@@ -16,6 +16,7 @@ test('validateTenancyStartup enforces AUDIT_RETENTION_DAYS >= 1825 in multi mode
     TENANCY_MODE: 'multi',
     JWT_STAFF_SECRET: 'secret-key-staff',
     OPERATOR_SECRET_ENCRYPTION_KEY: 'a'.repeat(64),
+    PLATFORM_HOST: 'platform.example.com',
     AUDIT_RETENTION_DAYS: '1825',
   });
 
