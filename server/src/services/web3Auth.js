@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { ethers } from 'ethers';
 import User from '../models/User.js';
+import WalletAuthMessage from '../models/WalletAuthMessage.js';
 import { createError } from '../middleware/error.js';
 import { issueSession } from './session.js';
 import { createProviderUser, providerUsernameCandidates } from './providerUsername.js';
@@ -101,75 +102,82 @@ export function createSignInMessage(address, {
 }
 
 /**
- * Pending sign-in messages. In production, this should be in Redis with TTL (T9.1 F-8).
+ * Pending sign-in messages live in MongoDB (`WalletAuthMessage`, TTL on `expiresAt`), so every
+ * process of an install sees the message another one issued and a message is accepted once
+ * across all of them (T9.1 F-8).
+ *
+ * A message belongs to the tenant of the request that issued it (as OAuth state does):
+ * a message signed for one operator's host is not accepted on another's, and the same
+ * wallet signing in at two operators does not overwrite the other's pending message.
+ * Single mode: one (default or empty) tenant on both sides, behaviour unchanged.
  */
-const nonceStore = new Map(); // `${tenant}|${address}` -> { nonce, message, chainId, expiresAt }
-
-// A nonce belongs to the tenant of the request that issued it (as OAuth state does):
-// a message signed for one operator's host is not accepted on another's, and the same
-// wallet signing in at two operators does not overwrite the other's pending nonce.
-// Single mode: one (default or empty) tenant on both sides, behaviour unchanged.
-function nonceKey(address) {
+function nonceScope(address) {
   const tenantId = getCurrentTenantId();
-  return `${tenantId == null ? '' : String(tenantId)}|${address.toLowerCase()}`;
+  const tenant = tenantId == null ? '' : String(tenantId);
+  const normalized = address.toLowerCase();
+  return { key: `${tenant}|${normalized}`, tenantId: tenant || null, address: normalized };
 }
 
-function liveEntry(address) {
-  const key = nonceKey(address);
-  const entry = nonceStore.get(key);
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
-    nonceStore.delete(key);
-    return null;
-  }
-  return entry;
+const toEntry = (doc) => (doc
+  ? { nonce: doc.nonce, message: doc.message, chainId: doc.chainId, expiresAt: doc.expiresAt.getTime() }
+  : null);
+
+async function storeIssued(address, issued) {
+  const { key, tenantId, address: normalized } = nonceScope(address);
+  // A new message replaces the pending one of the same tenant and address.
+  await WalletAuthMessage.replaceOne({ _id: key }, {
+    _id: key, tenantId, address: normalized, nonce: issued.nonce, message: issued.message,
+    chainId: issued.chainId, expiresAt: new Date(issued.expiresAt),
+  }, { upsert: true });
+  return issued;
+}
+
+async function liveEntry(address) {
+  const { key } = nonceScope(address);
+  return toEntry(await WalletAuthMessage.findOne({ _id: key, expiresAt: { $gt: new Date() } }).lean());
 }
 
 /**
  * Issue the sign-in message for `address` in the current tenant and keep it: login and
- * link accept only this exact text (byte equality), until it expires or is used.
- * @returns {string} the message the wallet must sign verbatim
+ * link accept only this exact text (byte equality), once, until it expires.
+ * @returns {Promise<string>} the message the wallet must sign verbatim
  */
-export function issueAuthMessage(address, options = {}) {
-  const issued = createSignInMessage(address, options);
-  nonceStore.set(nonceKey(address), issued);
-  return issued.message;
+export async function issueAuthMessage(address, options = {}) {
+  return (await storeIssued(address, createSignInMessage(address, options))).message;
 }
 
 /** Issue a sign-in message (see `issueAuthMessage`) and return its nonce. */
-export function setAuthNonce(address, options = {}) {
-  const issued = createSignInMessage(address, options);
-  nonceStore.set(nonceKey(address), issued);
-  return issued.nonce;
+export async function setAuthNonce(address, options = {}) {
+  return (await storeIssued(address, createSignInMessage(address, options))).nonce;
 }
 
 /** The pending message issued for `address` in the current tenant, or null. */
-export function getAuthMessage(address) {
-  return liveEntry(address)?.message ?? null;
+export async function getAuthMessage(address) {
+  return (await liveEntry(address))?.message ?? null;
 }
 
-export function getAuthNonce(address) {
-  return liveEntry(address)?.nonce ?? null;
+export async function getAuthNonce(address) {
+  return (await liveEntry(address))?.nonce ?? null;
 }
 
-export function consumeAuthNonce(address) {
-  const normalized = nonceKey(address);
-  const entry = nonceStore.get(normalized);
-  if (entry) nonceStore.delete(normalized);
-  return entry?.nonce || null;
+/** Remove the pending message of `address` in the current tenant; its nonce, or null. */
+export async function consumeAuthNonce(address) {
+  const { key } = nonceScope(address);
+  return (await WalletAuthMessage.findOneAndDelete({ _id: key }).lean())?.nonce ?? null;
 }
 
 /**
- * The pending entry when `message` is exactly the text issued to `address` in the current
- * tenant; a message that only contains the nonce (relayed from another site, edited) is
- * refused (T9.1 F-2).
+ * Consume the pending entry when `message` is exactly the text issued to `address` in the
+ * current tenant and not expired: one atomic delete, so two requests (on any process) with the
+ * same signed message cannot both pass. A message that only contains the nonce (relayed from
+ * another site, edited) matches nothing and leaves the pending message in place (T9.1 F-2).
  */
-function issuedEntryFor(address, message) {
-  const entry = liveEntry(address);
-  if (!entry || typeof message !== 'string' || message !== entry.message) {
-    throw createError(401, 'INVALID_NONCE', 'Geçersiz veya süresi dolmuş nonce');
-  }
-  return entry;
+async function consumeIssued(address, message) {
+  if (typeof message !== 'string') throw createError(401, 'INVALID_NONCE', 'Geçersiz veya süresi dolmuş nonce');
+  const { key } = nonceScope(address);
+  const doc = await WalletAuthMessage.findOneAndDelete({ _id: key, message, expiresAt: { $gt: new Date() } }).lean();
+  if (!doc) throw createError(401, 'INVALID_NONCE', 'Geçersiz veya süresi dolmuş nonce');
+  return toEntry(doc);
 }
 
 /**
@@ -192,12 +200,10 @@ export async function authenticateWithWallet({ address, signature, message, opti
     throw createError(401, 'INVALID_SIGNATURE', 'İmza doğrulanamadı');
   }
   
-  // The signed text must be the message this host issued, byte for byte (T9.1 F-2).
-  const issued = issuedEntryFor(normalizedAddress, message);
+  // The signed text must be the message this host issued, byte for byte (T9.1 F-2);
+  // consumed atomically, so it is accepted once across every process (F-8).
+  const issued = await consumeIssued(normalizedAddress, message);
   const chainId = options.chainId ?? issued.chainId;
-  
-  // Consume nonce (single use)
-  consumeAuthNonce(normalizedAddress);
   
   // Find or create user
   let user = await User.findOne({ walletAddress: normalizedAddress }).session(session);
@@ -270,9 +276,8 @@ export async function linkWalletToUser({ userId, address, signature, message, op
     throw createError(401, 'INVALID_SIGNATURE', 'İmza doğrulanamadı');
   }
   
-  const issued = issuedEntryFor(normalizedAddress, message);
+  const issued = await consumeIssued(normalizedAddress, message);
   const chainId = options.chainId ?? issued.chainId;
-  consumeAuthNonce(normalizedAddress);
   
   // Link wallet
   const user = await User.findByIdAndUpdate(userId, {

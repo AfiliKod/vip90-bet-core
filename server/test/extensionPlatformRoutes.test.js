@@ -17,8 +17,14 @@ import { clearDomainHostCache } from '../src/middleware/tenantHost.js';
 const saved = { ...process.env };
 let server, base, platform, tenantToken, noPermission, player, tenant;
 const registry = createExtensionRegistry({ findTenant: async () => ({ entitlements: { modules: [] } }) });
-const router = express.Router().get('/', (req, res) => res.json({ ok: true }));
+const echo = (req, res) => res.json({ size: JSON.stringify(req.body ?? null).length });
+const router = express.Router().get('/', (req, res) => res.json({ ok: true })).post('/', echo);
+const bigRouter = express.Router().post('/', echo).post('/nested', echo);
 registry.register({ key: 'sample', platformRoutes: [{ path: '/probe', router }] });
+registry.register({ key: 'big', platformRoutes: [
+  { path: '/deployments', router: bigRouter, bodyLimit: '64kb' },
+  { path: '/other', router: bigRouter },
+] });
 registry.register({ key: 'ordinary' });
 
 before(async () => {
@@ -61,7 +67,41 @@ test('platform routes are protected and independent of tenant entitlement', asyn
   assert.equal((await request('platform.example.test', platform, '/api/platform/modules/ordinary/probe')).status, 404);
 });
 test('platform route manifest validation', () => {
-  for (const value of [null, {}, [null], [{ path: 'bad', router }], [{ path: '/', router: {} }]]) {
+  for (const value of [null, {}, [null], [{ path: 'bad', router }], [{ path: '/', router: {} }],
+    [{ path: '/', router, bodyLimit: '2mb' }], [{ path: '/', router, bodyLimit: 1024 * 1024 + 1 }],
+    [{ path: '/', router, bodyLimit: 0 }], [{ path: '/', router, bodyLimit: 'lots' }],
+    [{ path: '/', router, bodyLimit: '1.5kb' }], [{ path: '/', router, bodyLimit: null }]]) {
     assert.throws(() => createExtensionRegistry().register({ key: 'bad', platformRoutes: value }), /Invalid platformRoutes/);
   }
+  const ok = createExtensionRegistry();
+  ok.register({ key: 'ok', platformRoutes: [{ path: '/a', router, bodyLimit: '1mb' }, { path: '/b', router, bodyLimit: 2048 }, { path: '/c', router }] });
+  assert.deepEqual(ok.platformBodyLimits(), [
+    { path: '/api/platform/modules/ok/a', limit: 1024 * 1024 },
+    { path: '/api/platform/modules/ok/b', limit: 2048 },
+  ]);
+});
+
+const post = (host, token, path, bytes) => fetch(`${base}${path}`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-Forwarded-Host': host, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  body: JSON.stringify({ blob: 'x'.repeat(bytes) }),
+});
+
+test('a platform route bodyLimit raises the JSON limit for that path on the platform host only', async () => {
+  const deployments = '/api/platform/modules/big/deployments';
+  // Within the module limit, above the global 10 kB.
+  const ok = await post('platform.example.test', platform, deployments, 30 * 1024);
+  assert.equal(ok.status, 200, await ok.text());
+  const nested = await post('platform.example.test', platform, `${deployments}/nested`, 30 * 1024);
+  assert.equal(nested.status, 200);
+  // Over the module limit.
+  assert.equal((await post('platform.example.test', platform, deployments, 80 * 1024)).status, 413);
+  // Other platform routes, with or without a declared limit, keep the global 10 kB.
+  assert.equal((await post('platform.example.test', platform, '/api/platform/modules/big/other', 30 * 1024)).status, 413);
+  assert.equal((await post('platform.example.test', platform, '/api/platform/modules/sample/probe', 30 * 1024)).status, 413);
+  assert.equal((await post('platform.example.test', platform, '/api/platform/modules/sample/probe', 1024)).status, 200);
+  // The same path on a tenant host keeps the global limit.
+  assert.equal((await post('tenant.example.test', platform, deployments, 30 * 1024)).status, 413);
+  // Authentication still applies after the larger parser.
+  assert.equal((await post('platform.example.test', null, deployments, 30 * 1024)).status, 401);
 });

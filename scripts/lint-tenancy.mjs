@@ -14,6 +14,7 @@ export const RUN_AS_PLATFORM_ALLOWLIST = new Set([
   'server/src/tenancy/staffMigration.js',
   'server/src/tenancy/settingsMigration.js',
   'server/src/tenancy/backfill.js',
+  'server/src/tenancy/restamp.js',
   'server/src/tenancy/indexBuilder.js',
   'server/src/tenancy/callbackAttribution.js',
   'server/src/tenancy/context.js',

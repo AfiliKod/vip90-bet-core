@@ -198,6 +198,15 @@ Migrations are applied only by running `migrate.js` yourself; the server does no
 |---|---|
 | `0003_rotate_seed_passwords` | Gives demo-data (`isSeed`) accounts a random password and ends their sessions (seed accounts are rejected at login regardless) |
 
+**Accounts without a tenant after an upgrade (single mode).** The tenancy backfill (`0005`) stamps every legacy document once. A document written without `tenantId` after it finished (an old process still running during the upgrade, a restored dump, a manual import) stays unstamped, and such an account cannot play scoped flows such as in-house rounds. In single mode the server logs one warning at start when user accounts without `tenantId` exist (`[tenancy] N user account(s) have no tenantId …`). Repair it, after a backup:
+
+```bash
+node server/scripts/tenancy-restamp.mjs --dry-run   # counts per collection, writes nothing
+node server/scripts/tenancy-restamp.mjs             # stamps the default tenant, reports counts
+```
+
+It uses the backfill's collections and rule (`tenantId` missing or `null`), never touches a stamped document, and can be re-run at any time (a second run reports 0). In multi mode it refuses and exits with code 2. Details: [02 · Tenancy migrations](02-yapilandirma.md#tenancy-migrations-and-indexes-ip-2).
+
 Historic duplicate ledger rows are not a migration: preview and clean them with `node server/scripts/ledger-dedupe.mjs [--commit]` ([details](09-bilinen-kisitlar.md#financial-ledger--double-writes-resolved-2026-10-03)).
 
 ### Seeding

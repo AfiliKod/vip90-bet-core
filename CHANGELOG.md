@@ -18,6 +18,21 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Çok operatörlü program açık maddeleri: modül gövde sınırı, kiracısız kayıt onarımı, cüzdan mesajları MongoDB'de (T9.1 F-8)
+
+**Kırılan Değişiklikler**
+- `server/src/services/web3Auth.js` içindeki `issueAuthMessage`, `setAuthNonce`, `getAuthMessage`, `getAuthNonce` ve `consumeAuthNonce` artık Promise döndürür (mesaj deposu MongoDB'ye taşındı). HTTP API'si (`/api/auth/wallet/nonce`, `/login`, `/link`) değişmedi; yalnız bu fonksiyonları doğrudan çağıran modül kodu `await` eklemelidir (NC modülü yalnız `createSignInMessage`'ı kullanır, etkilenmez). (T9.1 F-8)
+
+**Eklendi**
+- Ürün modülü manifestinde `platformRoutes[].bodyLimit` (ör. `'256kb'`, en çok `1mb`): çok modda yalnız o platform yolu (`/api/platform/modules/<key><path>`) ve yalnız `PLATFORM_HOST` üzerinde, global 10 kB JSON sınırından önce o sınırla bir JSON ayrıştırıcı bağlar. Diğer yollar ve kiracı ana makineleri 10 kB'de kalır; sınırı aşan gövde `413` alır, geçersiz ya da 1 MB üstü değer modül kaydını (açılışı) durdurur. Global sınır değişmedi. NC'nin dağıtım içe aktarıcısı (~16 kB kanıt yükü) bunu kullanabilir. (`docs/product/13-product-module-api.md`)
+- `node server/scripts/tenancy-restamp.mjs [--dry-run]` (fonksiyon: `restampTenantId`): tenancy backfill'inden sonra `tenantId`'siz kalan belgelere (eski süreç, geri yüklenen döküm, elle içe aktarma) varsayılan kiracıyı yazar; backfill ile aynı koleksiyonlar ve kural, koleksiyon başına sayım raporu, damgalı belgeye dokunmaz, tekrar çalıştırılabilir. Yalnız tek modda çalışır; çok modda reddeder (çıkış kodu 2). Tek modda sunucu, `tenantId`'siz kullanıcı hesabı varsa açılışta bir kez uyarı yazar. (`docs/product/01-kurulum.md`, `02-yapilandirma.md`)
+
+**Değişti**
+- Yükseltme paketi U2: `tenantId`'siz hesap kontrolü önce onarımı (`restampTenantId`) çalıştırır, hesabın varsayılan kiracıyla damgalandığını ve ikinci çalıştırmanın hiçbir şey bulmadığını doğrular, sonra in-house turunun geçmesini bekler.
+
+**Güvenlik**
+- Cüzdanla giriş mesajları süreç belleği yerine MongoDB'de (`walletauthmessages`, `expiresAt` üzerinde TTL) kiracı + adres anahtarıyla saklanır ve `/login`/`/link` mesajı tek atomik silmeyle (tam metin eşleşmesi) tüketir. Birden çok süreçli kurulumda bir süreçte verilen mesaj diğerinde kabul edilir ve tüm süreçlerde yalnız bir kez kullanılabilir; süresi dolmuş mesaj reddedilir. Uyum (compliance) politika önbelleği taşınmadı: diğer süreçlerde en çok 30 saniyelik gecikme belgelenmiş bir sınır, doğruluk hatası değil (hard-stop listesi her denetimde MongoDB'den okunur). (T9.1 F-8)
+
 ### Güvenlik incelemesi T9.1: cüzdan girişi mesaj bağı ve platform ana makinesi (F-2, F-7)
 
 **Kırılan Değişiklikler**

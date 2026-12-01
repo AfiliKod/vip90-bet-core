@@ -24,7 +24,7 @@ const conditionalAuthLimiter = testMode ? (req, res, next) => next() : authLimit
 // saklanır: /login ve /link yalnız bu metnin aynısını kabul eder (T9.1 F-2).
 r.post('/nonce', conditionalAuthLimiter, validate(walletNonceSchema), async (req, res, next) => {
   try {
-    const message = issueAuthMessage(req.validated.address, {
+    const message = await issueAuthMessage(req.validated.address, {
       ...signInRequestFields(req),
       chainId: req.validated.chainId,
       siteName: (await getSiteName()) || req.hostname,
