@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Açılış sayfasında operatör promo kartları
+
+**Eklendi**
+- Açılış sayfası son satırın altında operatörün promo kartlarını gösterebilir. Core kart göndermez: operatör görsellerini ve `client/public/images/promo-cards/cards.json` manifestini (`{ "cards": [{ "id", "image", "alt", "to" }] }`, en çok 4 kart, yalnız site içi yollar) kendi kurulumuna ekler. Manifest yoksa hiçbir şey görünmez.
+
 ## [1.5.4] — 2026-11-29
 
 ### Oyuncu yolları İngilizce: `/sports-betting`, `/live-betting`; Casino bağlantısı `/casino`'ya gider
