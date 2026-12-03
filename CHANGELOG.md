@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [1.7.2] — 2026-12-03
+
 ### API yanıtları artık tarayıcı önbelleğinden gelmiyor
 
 **Düzeltildi**
