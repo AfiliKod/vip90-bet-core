@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { withTransactionRetry } from '../utils/transactionRetry.js';
 import { invalidateUserTokens } from '../middleware/auth.js';
 import { adjustBalance, createTransaction } from '../services/ledger.js';
+import { computeForfeitAmount } from '../services/wagering.js';
 import { logAuditEvent } from '../services/audit.js';
 import { publishToAllTenants } from '../socket/publish.js';
 import User from '../models/User.js';
@@ -349,6 +350,180 @@ export async function updateBalance(req, res, next) {
       const duplicate = await findDuplicate().catch(() => null);
       if (duplicate) return res.json({ user: duplicate.user.toSafeObject(), transaction: duplicate.transaction, duplicate: true });
     }
+    next(e);
+  } finally {
+    await session.endSession();
+  }
+}
+
+const BONUS_LIST_RECENT_LIMIT = 20;
+
+function bonusView(w, promotionTitles, balance) {
+  const isActive = w.status === 'active';
+  return {
+    id: String(w._id),
+    source: w.source,
+    description: w.description || '',
+    promotionId: w.promotionId ? String(w.promotionId) : null,
+    promotionTitle: (w.promotionId && promotionTitles.get(String(w.promotionId))) || null,
+    bonusAmount: w.bonusAmount,
+    wageringRequired: w.wageringRequired,
+    wageringProgress: w.wageringProgress,
+    status: w.status,
+    deadline: w.deadline,
+    createdAt: w.createdAt,
+    forfeitedAt: w.forfeitedAt || null,
+    forfeitedAmount: w.forfeitedAmount ?? null,
+    // What a forfeit would debit right now: the unwagered part of the bonus,
+    // never more than the balance. Null for bonuses that are no longer active.
+    forfeitPreview: isActive
+      ? Math.max(0, Math.min(computeForfeitAmount(w), parseFloat((balance || 0).toFixed(2))))
+      : null,
+  };
+}
+
+/** Active bonuses of a player plus the most recent finished ones (admin user slide-over). */
+export async function listUserBonuses(req, res, next) {
+  try {
+    const user = await User.findOne(tenantFilter(req, { _id: req.params.id })).select('_id balance bonusBalance');
+    if (!user) throw createError(404, 'NOT_FOUND', 'Kullanıcı bulunamadı');
+    const [active, recent] = await Promise.all([
+      BonusWagering.find(tenantFilter(req, { userId: user._id, status: 'active' })).sort({ createdAt: -1 }).lean(),
+      BonusWagering.find(tenantFilter(req, { userId: user._id, status: { $ne: 'active' } }))
+        .sort({ createdAt: -1 }).limit(BONUS_LIST_RECENT_LIMIT).lean(),
+    ]);
+    const promoIds = [...new Set([...active, ...recent].filter(w => w.promotionId).map(w => String(w.promotionId)))];
+    const promotions = promoIds.length
+      ? await Promotion.find(tenantFilter(req, { _id: { $in: promoIds } })).select('title').lean()
+      : [];
+    const titles = new Map(promotions.map(p => [String(p._id), p.title]));
+    res.json({
+      balance: user.balance,
+      bonusBalance: user.bonusBalance ?? 0,
+      bonuses: [...active, ...recent].map(w => bonusView(w, titles, user.balance)),
+    });
+  } catch (e) { next(e); }
+}
+
+/**
+ * Cancels ONE active bonus of a player. In one transaction: the wagering is
+ * claimed `active → forfeited` (a conditional update, so two requests can not
+ * both claim it), the unwagered part of the bonus is debited from the balance
+ * (never below 0: if the bonus was played away only what is left is taken), a
+ * `bonus_forfeit` ledger row is written and the `bonusBalance` mirror is set to
+ * the sum of the bonuses that stay active. A repeat with the same `requestId`
+ * returns the first result; a bonus that is no longer active answers 409, a
+ * bonus of another player (or tenant) 404.
+ */
+export async function forfeitUserBonus(req, res, next) {
+  const { note = '', requestId } = req.validated;
+  const userId = req.params.id;
+  const wageringId = req.params.wageringId;
+  if (!mongoose.isValidObjectId(userId) || !mongoose.isValidObjectId(wageringId)) {
+    return next(createError(404, 'NOT_FOUND', 'Bonus bulunamadı'));
+  }
+  const idempotencyKey = `admin_bonus_forfeit_${wageringId}`;
+
+  const duplicateOf = async (wagering, session) => {
+    const user = await User.findOne(tenantFilter(req, { _id: userId })).session(session);
+    const transaction = await Transaction.findOne(tenantFilter(req, { idempotencyKey })).session(session);
+    return { user, wagering, transaction, deducted: wagering.forfeitedAmount ?? 0, duplicate: true };
+  };
+
+  const session = await mongoose.startSession();
+  try {
+    const result = await withTransactionRetry(session, async () => {
+      const user = await User.findOne(tenantFilter(req, { _id: userId })).select('_id').session(session);
+      if (!user) throw createError(404, 'NOT_FOUND', 'Kullanıcı bulunamadı');
+      const current = await BonusWagering.findOne(tenantFilter(req, { _id: wageringId, userId })).session(session);
+      if (!current) throw createError(404, 'NOT_FOUND', 'Bonus bulunamadı');
+      if (current.status === 'forfeited' && current.forfeitRequestId === requestId) {
+        return duplicateOf(current, session);
+      }
+
+      const claimed = await BonusWagering.findOneAndUpdate(
+        tenantFilter(req, { _id: wageringId, userId, status: 'active' }),
+        { $set: {
+          status: 'forfeited',
+          forfeitedAt: new Date(),
+          forfeitedBy: req.user.id,
+          forfeitNote: note,
+          forfeitRequestId: requestId,
+        } },
+        { new: true, session },
+      );
+      if (!claimed) throw createError(409, 'BONUS_NOT_ACTIVE', 'Bonus aktif değil');
+
+      const forfeitAmount = computeForfeitAmount(claimed);
+      const stillActive = await BonusWagering.find(tenantFilter(req, { userId, status: 'active' }))
+        .select('bonusAmount').session(session);
+      const locked = parseFloat(stillActive.reduce((sum, w) => sum + w.bonusAmount, 0).toFixed(2));
+
+      // Debit and mirror in one update; the balance never goes below 0.
+      const before = await User.findOneAndUpdate(
+        tenantFilter(req, { _id: userId }),
+        [{ $set: {
+          balance: { $max: [0, { $round: [{ $subtract: ['$balance', forfeitAmount] }, 2] }] },
+          bonusBalance: locked,
+        } }],
+        { new: false, session },
+      );
+      const balanceBefore = before.balance;
+      const balanceAfter = Math.max(0, parseFloat((balanceBefore - forfeitAmount).toFixed(2)));
+      const deducted = parseFloat((balanceBefore - balanceAfter).toFixed(2));
+
+      let transaction = null;
+      if (deducted > 0) {
+        ({ transaction } = await createTransaction({
+          userId,
+          type: 'bonus_forfeit',
+          amount: -deducted,
+          balanceBefore,
+          balanceAfter,
+          referenceId: claimed._id,
+          note,
+          createdBy: req.user.id,
+          idempotencyKey,
+          source: 'admin',
+          metadata: { reason: 'admin_forfeit', wageringId: claimed._id, forfeitAmount, deducted, requestId },
+        }, { session }));
+      }
+      const wagering = await BonusWagering.findOneAndUpdate(
+        { _id: claimed._id },
+        { $set: { forfeitedAmount: deducted } },
+        { new: true, session },
+      );
+      const updatedUser = await User.findOne(tenantFilter(req, { _id: userId })).session(session);
+      return { user: updatedUser, wagering, transaction, deducted, forfeitAmount, duplicate: false };
+    });
+
+    req.auditAfter = {
+      wageringId: String(wageringId),
+      requestId,
+      note,
+      bonusAmount: result.wagering.bonusAmount,
+      deducted: result.deducted,
+      balanceAfter: result.user?.balance ?? null,
+      bonusBalanceAfter: result.user?.bonusBalance ?? null,
+      duplicate: result.duplicate,
+    };
+
+    if (!result.duplicate && result.deducted > 0) {
+      try {
+        const { getIO } = await import('../services/socketEmitter.js');
+        const io = getIO();
+        if (io) io.to(`user:${userId}`).emit('balance:update', { balance: result.user.balance });
+      } catch { /* the socket push is not critical */ }
+    }
+
+    res.json({
+      user: result.user?.toSafeObject() ?? null,
+      wagering: result.wagering,
+      transaction: result.transaction,
+      deducted: result.deducted,
+      duplicate: result.duplicate,
+    });
+  } catch (e) {
     next(e);
   } finally {
     await session.endSession();

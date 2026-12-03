@@ -118,7 +118,7 @@ export async function getConvertibleWagerings(userId) {
  * Bir wagering için forfeit edilecek tutarı hesaplar (state değiştirmez).
  * forfeitActiveWagerings ve previewForfeitAmount tarafından paylaşılır (DRY).
  */
-function computeForfeitAmount(w) {
+export function computeForfeitAmount(w) {
   const forfeitRatio = w.wageringRequired > 0
     ? (w.wageringRequired - w.wageringProgress) / w.wageringRequired
     : 0;

@@ -24,6 +24,9 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
   const [showRejectKyc, setShowRejectKyc] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [kycActing, setKycActing] = useState(false);
+  const [bonuses, setBonuses] = useState(null);
+  const [bonusConfirm, setBonusConfirm] = useState(null); // { bonus, note }
+  const [forfeiting, setForfeiting] = useState(false);
   const addToast = useToastStore(s => s.add);
 
   const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm();
@@ -57,6 +60,8 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
     setTransactions(null);
     setCasinoRounds(null);
     setCasinoSummary(null);
+    setBonuses(null);
+    setBonusConfirm(null);
   }, [user?._id]);
 
   useEffect(() => {
@@ -75,6 +80,7 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
 
   useEffect(() => {
     if (!user) return;
+    if (tab === 'balance' && bonuses === null) loadBonuses();
     if (tab === 'referrals' && referrals === null)
       api.get(`/admin/users/${user._id}/referrals`).then(r => setReferrals(r.data.referrals)).catch(() => setReferrals([]));
     if (tab === 'referrals' && referralTree === null)
@@ -115,6 +121,54 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
     } catch (e) {
       addToast(e.response?.data?.error?.message || t('common.error'), 'error');
     }
+  };
+
+  const loadBonuses = () => {
+    api.get(`/admin/users/${user._id}/bonuses`).then(r => setBonuses(r.data.bonuses)).catch(() => setBonuses([]));
+  };
+
+  // One id per confirmation: a double click or a retry after a network error
+  // cancels the bonus once; a new confirmation gets a new id.
+  const forfeitRequestId = useRef(newRequestId());
+
+  const openBonusConfirm = (bonus) => {
+    forfeitRequestId.current = newRequestId();
+    setBonusConfirm({ bonus, note: '' });
+  };
+
+  const confirmForfeit = async () => {
+    if (!bonusConfirm) return;
+    setForfeiting(true);
+    try {
+      const r = await api.post(`/admin/users/${user._id}/bonuses/${bonusConfirm.bonus.id}/forfeit`, {
+        note: bonusConfirm.note || '',
+        requestId: forfeitRequestId.current,
+      });
+      addToast(t('admin.userBonuses.cancelled', { amount: formatMoney(r.data.deducted || 0) }), 'success');
+      setBonusConfirm(null);
+      setTransactions(null);
+      loadBonuses();
+      onUpdated(r.data.user);
+    } catch (e) {
+      const code = e.response?.data?.error?.code;
+      addToast(code === 'BONUS_NOT_ACTIVE' ? t('admin.userBonuses.notActive') : (e.response?.data?.error?.message || t('common.error')), 'error');
+      if (code === 'BONUS_NOT_ACTIVE') { setBonusConfirm(null); loadBonuses(); }
+    } finally {
+      setForfeiting(false);
+    }
+  };
+
+  const BONUS_STATUS = {
+    active: ['admin.userBonuses.statusActive', 'bg-warning/20 text-warning'],
+    completed: ['admin.userBonuses.statusCompleted', 'bg-success/20 text-success'],
+    converted: ['admin.userBonuses.statusConverted', 'bg-success/20 text-success'],
+    forfeited: ['admin.userBonuses.statusForfeited', 'bg-danger/20 text-danger'],
+    expired: ['admin.userBonuses.statusExpired', 'bg-white/10 text-text-3'],
+  };
+  const BONUS_SOURCE = {
+    promotion: 'admin.userBonuses.sourcePromotion',
+    manual: 'admin.userBonuses.sourceManual',
+    admin_adjustment: 'admin.userBonuses.sourceAdmin',
   };
 
   const handleDelete = async () => {
@@ -409,6 +463,75 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
                   {isSubmitting ? t('admin.userSlideOver.saving') : t('common.save')}
                 </button>
               </form>
+
+              <div>
+                <div className="text-xs text-text-3 mb-2 uppercase tracking-wide">{t('admin.userBonuses.title')}</div>
+                {bonuses === null ? (
+                  <div className="text-center text-text-3 text-sm py-4">{t('common.loading')}</div>
+                ) : bonuses.length === 0 ? (
+                  <div className="text-center text-text-3 text-sm py-4">{t('admin.userBonuses.empty')}</div>
+                ) : (
+                  <div className="space-y-2">
+                    {bonuses.map(b => {
+                      const [statusKey, statusClass] = BONUS_STATUS[b.status] || [null, 'bg-white/10 text-text-3'];
+                      return (
+                        <div key={b.id} className="bg-bg-hover rounded-xl p-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-sm text-text-1 font-medium truncate">
+                                {b.promotionTitle || b.description || (BONUS_SOURCE[b.source] ? t(BONUS_SOURCE[b.source]) : b.source)}
+                              </div>
+                              <div className="text-xs text-text-3">
+                                {fmt.formatDate(b.createdAt)} · {t('admin.userBonuses.wagering', { progress: formatMoney(b.wageringProgress || 0), required: formatMoney(b.wageringRequired || 0) })}
+                              </div>
+                              {b.status === 'forfeited' && b.forfeitedAmount != null && (
+                                <div className="text-xs text-text-3">{t('admin.userBonuses.forfeitedAmount', { amount: formatMoney(b.forfeitedAmount) })}</div>
+                              )}
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className="text-sm font-bold text-yellow-400">{formatMoney(b.bonusAmount)}</div>
+                              <span className={`inline-block mt-1 px-2 py-0.5 rounded text-[11px] font-medium ${statusClass}`}>
+                                {statusKey ? t(statusKey) : b.status}
+                              </span>
+                            </div>
+                          </div>
+                          {b.status === 'active' && (
+                            bonusConfirm?.bonus.id === b.id ? (
+                              <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
+                                <div className="text-sm text-text-1 font-medium">{t('admin.userBonuses.confirmTitle')}</div>
+                                <p className="text-xs text-text-2">
+                                  {b.forfeitPreview > 0
+                                    ? t('admin.userBonuses.confirmDebit', { amount: formatMoney(b.forfeitPreview) })
+                                    : t('admin.userBonuses.confirmNothing')}
+                                </p>
+                                <input value={bonusConfirm.note} maxLength={200}
+                                  onChange={e => setBonusConfirm(c => ({ ...c, note: e.target.value }))}
+                                  placeholder={t('admin.userBonuses.noteLabel')}
+                                  className="w-full bg-bg-hover border border-white/10 rounded-lg px-3 py-2 text-sm text-text-1 focus:outline-none focus:border-primary/50" />
+                                <div className="flex gap-2">
+                                  <button type="button" onClick={() => setBonusConfirm(null)} disabled={forfeiting}
+                                    className="flex-1 py-2 rounded-lg bg-white/5 text-text-2 text-xs font-medium hover:bg-white/10 transition disabled:opacity-50">
+                                    {t('common.cancel')}
+                                  </button>
+                                  <button type="button" onClick={confirmForfeit} disabled={forfeiting}
+                                    className="flex-1 py-2 rounded-lg bg-danger text-white text-xs font-semibold hover:bg-danger/90 transition disabled:opacity-50">
+                                    {forfeiting ? '...' : t('admin.userBonuses.confirmYes')}
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button type="button" onClick={() => openBonusConfirm(b)}
+                                className="mt-2 w-full py-1.5 rounded-lg bg-danger/10 text-danger text-xs font-medium hover:bg-danger/20 transition">
+                                {t('admin.userBonuses.cancel')}
+                              </button>
+                            )
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
