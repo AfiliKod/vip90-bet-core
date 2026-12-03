@@ -19,6 +19,7 @@ import WinnersPanel from '../components/home/WinnersPanel';
 import PromoPanel from '../components/home/PromoPanel';
 import PromoHeroSlider from '../components/home/PromoHeroSlider';
 import HomePromoCards from '../components/home/HomePromoCards';
+import { PROMO_CARD_SLOTS } from './home/promoCards';
 import { useAuthStore } from '../store/authStore';
 import { useBrandingStore } from '../store/brandingStore';
 import { useEventsStore } from '../store/eventsStore';
@@ -109,9 +110,12 @@ export default function LandingPage() {
     ) : null,
 
     casinoGames: popularGames.length > 0 || !casinoLoaded ? (
-      <GameRowSection id="populer-casino" icon="whatshot" title={t('home.landing.popularCasino')} viewAllTo="/casino" viewAllLabel={t('home.landing.toCasino')}>
-        {popularGames.length > 0 ? popularGames.map(g => <IgamesGameCard key={g.game_code} game={g} />) : skeletons(GameSkeleton)}
-      </GameRowSection>
+      <>
+        <GameRowSection id="populer-casino" icon="whatshot" title={t('home.landing.popularCasino')} viewAllTo="/casino" viewAllLabel={t('home.landing.toCasino')}>
+          {popularGames.length > 0 ? popularGames.map(g => <IgamesGameCard key={g.game_code} game={g} />) : skeletons(GameSkeleton)}
+        </GameRowSection>
+        <HomePromoCards slot={PROMO_CARD_SLOTS.AFTER_POPULAR_CASINO} />
+      </>
     ) : null,
 
     sportsBets: upcomingEvents.length > 0 || upcoming === null ? (
@@ -160,7 +164,7 @@ export default function LandingPage() {
                 {newGames.map(g => <IgamesGameCard key={g.game_code} game={g} />)}
               </GameRowSection>
             )}
-            <HomePromoCards />
+            <HomePromoCards slot={PROMO_CARD_SLOTS.END} />
           </div>
 
           <div className="hidden lg:flex lg:flex-col lg:gap-4">

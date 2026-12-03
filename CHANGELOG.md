@@ -18,6 +18,12 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Açılış sayfası promo kartları iki yerde gösterilebiliyor
+
+**Eklendi**
+- Promo kartı manifest'inde (`/images/promo-cards/cards.json`) kart başına `slot`: `after-popular-casino` kartı "Popüler Casino Oyunları" sırasının altına, `end` son sıranın altına koyar. `slot`'u olmayan kartlar eskisi gibi sayfa sonunda görünür.
+- Kart başına isteğe bağlı `width`/`height` (görselin piksel boyutu): kartlar ikişerli sıralarda aynı yükseklikte, her biri kendi oranı kadar geniş çizilir; farklı oranlı görseller kırpılmaz. Verilmezse kart 7:4 sayılır.
+
 ## [1.7.2] — 2026-12-03
 
 ### API yanıtları artık tarayıcı önbelleğinden gelmiyor
