@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [1.7.1] — 2026-12-03
+
 ### Kurulum belgesi in-house operatör migration'larının yerini doğru gösteriyor
 
 **Düzeltildi**
