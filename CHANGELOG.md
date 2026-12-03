@@ -18,6 +18,13 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### API yanıtları artık tarayıcı önbelleğinden gelmiyor
+
+**Düzeltildi**
+- Service worker her `/api/*` GET yanıtını bir gün `api-cache`'te tutuyor ve sunucu 10 saniyede yanıt vermezse eski yanıtı gösteriyordu: bonus iptalinden sonra yönetim panelinin bonus listesi iptal edilen bonusu hâlâ aktif gösterdi. API istekleri artık her zaman ağa gider; bakiye ve oyuncu verisi Cache Storage'da tutulmaz. Eski service worker'ın bıraktığı `api-cache`, yeni worker devreye girerken `sw-purge-api-cache.js` ile silinir (dosya `sw.js` gibi `no-cache` ile servis edilir).
+
+**Operatör için:** işlem gerekmez; ziyaretçiler bir sonraki açılışta yeni service worker'a geçer.
+
 ## [1.7.1] — 2026-12-03
 
 ### Kurulum belgesi in-house operatör migration'larının yerini doğru gösteriyor

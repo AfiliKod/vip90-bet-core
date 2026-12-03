@@ -251,7 +251,7 @@ export function createApp() {
         // eder (2026-09-17'de gözlemlendi: sw.js Cloudflare'de "HIT", 10+ gün
         // önceki build'e ait, sert yenileme/sekme kapatma bile çözmedi).
         setHeaders: (res, filePath) => {
-          if (/[/\\](sw\.js|registerSW\.js|workbox-[^/\\]+\.js|manifest\.webmanifest)$/.test(filePath)) {
+          if (/[/\\](sw\.js|sw-purge-api-cache\.js|registerSW\.js|workbox-[^/\\]+\.js|manifest\.webmanifest)$/.test(filePath)) {
             res.setHeader('Cache-Control', 'no-cache');
           }
         },
