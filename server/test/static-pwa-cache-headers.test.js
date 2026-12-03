@@ -34,7 +34,7 @@ function mountClientStatic(app, clientDist) {
     immutable: true,
     index: false,
     setHeaders: (res, filePath) => {
-      if (/[/\\](sw\.js|registerSW\.js|workbox-[^/\\]+\.js|manifest\.webmanifest)$/.test(filePath)) {
+      if (/[/\\](sw\.js|sw-purge-api-cache\.js|registerSW\.js|workbox-[^/\\]+\.js|manifest\.webmanifest)$/.test(filePath)) {
         res.setHeader('Cache-Control', 'no-cache');
       }
     },
@@ -50,6 +50,7 @@ describe('Production static serving — PWA dosyaları immutable cache almamalı
     clientDist = mkdtempSync(join(tmpdir(), 'client-dist-test-'));
     writeFileSync(join(clientDist, 'sw.js'), '// service worker');
     writeFileSync(join(clientDist, 'registerSW.js'), '// register sw');
+    writeFileSync(join(clientDist, 'sw-purge-api-cache.js'), '// purge api-cache');
     writeFileSync(join(clientDist, 'workbox-abcd1234.js'), '// workbox runtime');
     writeFileSync(join(clientDist, 'manifest.webmanifest'), '{}');
     writeFileSync(join(clientDist, 'index.html'), '<html></html>');
@@ -71,6 +72,11 @@ describe('Production static serving — PWA dosyaları immutable cache almamalı
 
   it('sw.js: no-cache alır (immutable/1y DEĞİL)', async () => {
     const res = await fetch(`${baseUrl}/sw.js`);
+    assert.equal(res.headers.get('cache-control'), 'no-cache');
+  });
+
+  it('sw-purge-api-cache.js: no-cache (imported by sw.js, no content hash)', async () => {
+    const res = await fetch(`${baseUrl}/sw-purge-api-cache.js`);
     assert.equal(res.headers.get('cache-control'), 'no-cache');
   });
 

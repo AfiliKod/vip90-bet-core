@@ -46,25 +46,16 @@ export default defineConfig({
         // `navigateFallbackDenylist` vardı; o, bilinmeyen uygulama yollarını
         // 200'e çeviriyordu (2026-10-08).
         navigateFallbackAllowlist: appNavigateAllowlist(),
-        // Fontlar artık self-hosted (bkz. client/public/fonts/) — Google Fonts'a
-        // özel runtime-cache kuralları kaldırıldı, gerek kalmadı.
-        runtimeCaching: [
-          {
-            urlPattern: /\/api\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'api-cache',
-              expiration: {
-                maxEntries: 50,
-                maxAgeSeconds: 60 * 60 * 24 // 1 day
-              },
-              networkTimeoutSeconds: 10,
-              cacheableResponse: {
-                statuses: [0, 200]
-              }
-            }
-          }
-        ]
+        // Fonts are self-hosted (client/public/fonts/); no Google Fonts rules.
+        //
+        // No runtime caching for the API (1.7.1). A NetworkFirst `/api/*` rule
+        // (10 s timeout, one-day `api-cache`) served yesterday's response
+        // whenever the server was slow: the admin bonus list showed a forfeited
+        // bonus as active, and balances and player data sat in Cache Storage.
+        // API requests now always go to the network. Older workers left
+        // `api-cache` behind; sw-purge-api-cache.js deletes it on activation.
+        // See scripts/__tests__/pwa-api-no-cache.test.mjs.
+        importScripts: ['sw-purge-api-cache.js'],
       },
       // Dev'de service worker KAPALI (vite-plugin-pwa'nın varsayılanı da bu) —
       // önceden burada enabled:true idi ve Crash socket'inin (uzun-polling +
