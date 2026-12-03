@@ -48,6 +48,12 @@ export const updateBalanceSchema = z.object({
   requestId: z.string().uuid().optional(),
 });
 
+export const forfeitBonusSchema = z.object({
+  note:      z.string().max(200).optional(),
+  // Required: a repeat with the same id returns the first result.
+  requestId: z.string().uuid(),
+});
+
 const THEME_TOKEN_IDS = THEME_TOKEN_DEFINITIONS.map(t => t.id);
 
 export const updateThemeSchema = z.object({

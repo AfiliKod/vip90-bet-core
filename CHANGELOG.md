@@ -18,6 +18,14 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Yönetici tek bir bonusu iptal edebilir
+
+**Eklendi**
+- Yönetim panelinde **Kullanıcılar → oyuncu → Bakiye → Bonuslar**: oyuncunun aktif bonusları ve son 20 biten bonusu (kaynak, kampanya adı, tutar, çevrim ilerlemesi, durum) listelenir; her aktif bonusun yanında **Bonusu iptal et** düğmesi vardır. Onay penceresi bakiyeden düşülecek tutarı tam olarak gösterir ve isteğe bağlı gerekçe alır. Tüm yönetici dillerinde çevrildi.
+- `GET /api/admin/users/:id/bonuses` ve `POST /api/admin/users/:id/bonuses/:wageringId/forfeit` (`{ note?, requestId }`, izin `admin:users:balance`, demo yönetici engelli, `BONUS_FORFEIT` denetim kaydı). Tek işlemde (transaction) yalnız o çevrim kaydı `active → forfeited` olur, bonusun çevrilmemiş payı bakiyeden düşülür (bakiyeden fazlası asla düşülmez, bakiye 0'ın altına inmez), `bonus_forfeit` defter kaydı (`source: 'admin'`, çevrime `referenceId` ile bağlı) yazılır ve `bonusBalance` kalan aktif bonusların toplamına göre yeniden hesaplanır; diğer aktif bonuslar kilitli kalır. Aynı `requestId` ile tekrar ilk sonucu döner; aktif olmayan bonus `409 BONUS_NOT_ACTIVE`, başka oyuncunun bonusu `404` döner. `BonusWagering` kaydına `forfeitedAt`, `forfeitedBy`, `forfeitedAmount`, `forfeitNote`, `forfeitRequestId` alanları eklendi (isteğe bağlı, geçiş gerekmez).
+
+**Operatör için:** işlem gerekmez.
+
 ## [1.6.0] — 2026-12-03
 
 ### Açılış sayfasında operatör promo kartları

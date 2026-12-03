@@ -22,7 +22,8 @@ export function auditLog(action, options = {}) {
         resource,
         resourceId: resourceId ? String(resourceId) : null,
         before: options.captureBefore ? req.auditBefore : null,
-        after: options.captureAfter ? req.body : null,
+        // A handler may set req.auditAfter to record the outcome instead of the raw body.
+        after: options.captureAfter ? (req.auditAfter ?? req.body) : null,
         ip: req.ip || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || null,
         userAgent: req.headers['user-agent'] || null,
         success,

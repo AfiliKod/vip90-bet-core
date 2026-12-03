@@ -546,6 +546,8 @@ Destructive/financial endpoints additionally apply `blockDemoAdmin` (marked belo
 - `PATCH /users/:id` (`updateUserAdminSchema`: `isActive`, `kycVerified`, ...)
 - `DELETE /users/:id` **[demo blocked]**
 - `PATCH /users/:id/balance` **[demo blocked]** (`updateBalanceSchema`: `amount` (positive), `type`: `credit`|`debit`|`bonus`, `note?`, `requestId?` (UUID; a repeated request with the same id returns the first result with `duplicate: true` and does not change the balance))
+- `GET /users/:id/bonuses` (`admin:users:balance`): the player's active bonuses plus the 20 most recent finished ones, each with `id`, `source`, `promotionTitle`, `bonusAmount`, `wageringRequired`, `wageringProgress`, `status`, `createdAt` and `forfeitPreview` (what a cancel would debit now; `null` when not active)
+- `POST /users/:id/bonuses/:wageringId/forfeit` **[demo blocked]** (`admin:users:balance`, `forfeitBonusSchema`: `note?`, `requestId` (UUID, required)): cancels that one active bonus (see [10](10-bonus-ve-cevrim.md#cancelling-one-bonus-from-the-admin-panel)); `409 BONUS_NOT_ACTIVE` when it is no longer active, `404 NOT_FOUND` when it is not this player's; audited as `BONUS_FORFEIT`
 - `GET /users/:id/referrals`, `GET /users/:id/referral-tree` (3-level read-only tree), `GET /users/:id/transactions` (`admin:transactions:read`; last 20 rows with `walletId`: Casino Content rows on `igames` record provider-side money and do not change `balance`)
 
 **Events** (`admin:events:*`; Sports Betting add-on data)
