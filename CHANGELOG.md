@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [1.6.0] — 2026-12-03
+
 ### Açılış sayfasında operatör promo kartları
 
 **Eklendi**
