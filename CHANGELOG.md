@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Kurulum belgesi in-house operatör migration'larının yerini doğru gösteriyor
+
+**Düzeltildi**
+- Kurulum ve yapılandırma belgeleri `create-operator-one.mjs` ile `add-operator-to-game-settings.mjs`'i core'da bulunmayan `src/scripts/migrations/` yolundan çalıştırmayı söylüyordu. Bu migration'lar in-house eklentisiyle gelir; belgeler, `server/.env.example` ve kod yorumları artık `src/premium/inhouse-provider/engine/scripts/migrations/` yolunu gösterir.
+
 ## [1.7.0] — 2026-12-03
 
 ### Yönetici tek bir bonusu iptal edebilir

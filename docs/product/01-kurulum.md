@@ -252,9 +252,9 @@ If you deploy from CI, the job needs read access to the add-on repositories to f
    The server logs a missing-environment-variable message at startup if `GAME_HOST_URL`, `GAME_HOST_SECRET`, or `PROVIDER_SESSION_SECRET` is missing.
 2. **Create "Operator #1"** (this site as its own provider tenant), from `server/`:
    ```bash
-   node src/scripts/migrations/create-operator-one.mjs
+   node src/premium/inhouse-provider/engine/scripts/migrations/create-operator-one.mjs
    ```
-   It prints `INHOUSE_PROVIDER_API_BASE/KEY_ID/SECRET` **once** (the secret is not shown again) — paste them into `.env`. On an installation that already had in-house games before the multi-operator architecture, run `node src/scripts/migrations/add-operator-to-game-settings.mjs` afterwards.
+   It prints `INHOUSE_PROVIDER_API_BASE/KEY_ID/SECRET` **once** (the secret is not shown again) — paste them into `.env`. On an installation that already had in-house games before the multi-operator architecture, run `node src/premium/inhouse-provider/engine/scripts/migrations/add-operator-to-game-settings.mjs` afterwards.
 3. **Build and host the game front end** (`game-host`, a separate Vite app, **not built by `npm run build` or by the Docker image or by the deploy workflow**):
    ```bash
    cp server/src/premium/inhouse-provider/game-host/.env.example server/src/premium/inhouse-provider/game-host/.env
