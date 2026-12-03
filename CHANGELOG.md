@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [1.8.0] — 2026-12-03
+
 ### Açılış sayfası promo kartları iki yerde gösterilebiliyor
 
 **Eklendi**
