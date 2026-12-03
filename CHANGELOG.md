@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [1.7.0] — 2026-12-03
+
 ### Yönetici tek bir bonusu iptal edebilir
 
 **Eklendi**
