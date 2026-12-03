@@ -18,6 +18,7 @@ import HomeSidebar from '../components/home/HomeSidebar';
 import WinnersPanel from '../components/home/WinnersPanel';
 import PromoPanel from '../components/home/PromoPanel';
 import PromoHeroSlider from '../components/home/PromoHeroSlider';
+import HomePromoCards from '../components/home/HomePromoCards';
 import { useAuthStore } from '../store/authStore';
 import { useBrandingStore } from '../store/brandingStore';
 import { useEventsStore } from '../store/eventsStore';
@@ -159,6 +160,7 @@ export default function LandingPage() {
                 {newGames.map(g => <IgamesGameCard key={g.game_code} game={g} />)}
               </GameRowSection>
             )}
+            <HomePromoCards />
           </div>
 
           <div className="hidden lg:flex lg:flex-col lg:gap-4">
