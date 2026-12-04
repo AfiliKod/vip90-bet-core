@@ -18,8 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [1.9.0] — 2026-12-04
+
 ### Dil seçici mobilde de üst menüde
 
+**Değişti**
 - Oyuncu sitesinin üst menüsündeki dil seçici artık telefon genişliğinde de görünür (eskiden yalnız `sm` ve üstünde vardı). Seçici dünya ikonu + dil koduyla gösterilir; dar ekranda sığması için üst menü boşlukları ve Giriş/Kayıt düğmelerinin iç boşluğu daraltıldı.
 
 ## [1.8.0] — 2026-12-03
