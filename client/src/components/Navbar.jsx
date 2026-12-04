@@ -46,7 +46,7 @@ export default function Navbar() {
 
   return (
     <nav className="sticky top-0 z-40 bg-bg-base/80 backdrop-blur">
-      <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
         <Link to="/" className="flex items-center gap-2 font-bold text-lg text-text-1 shrink-0">
           {logo ? <img src={logo} alt={siteName || 'Logo'} className="h-8 w-auto object-contain" /> : <><span className="text-2xl">💎</span> {siteName}</>}
         </Link>
@@ -58,7 +58,7 @@ export default function Navbar() {
           {user?.role === 'admin' && <Link to="/admin" className="px-3 py-1.5 rounded-lg text-sm text-warning hover:bg-bg-hover transition whitespace-nowrap">{t('nav.admin')}</Link>}
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           {/* Mobilde (sm altı) arama girişi anasayfada section başlığının
               sağındaki pill'dir (MobileSearchTrigger → ProviderRow.jsx); aynı
               sayfada iki buton olmasın diye navbar ikonu o darlıkta ve o
@@ -71,13 +71,14 @@ export default function Navbar() {
             </button>
             {searchOpen && <SearchOverlay onClose={() => setSearchOpen(false)} />}
           </div>
-          <div className="hidden sm:block"><LanguageSwitcher /></div>
+          {/* Dil seçici mobilde de üst menüdedir (eskiden `hidden sm:block`). */}
+          <LanguageSwitcher />
         </div>
 
         {!user ? (
-          <div className="flex items-center gap-2 shrink-0">
-            <Link to="/login" className="px-4 py-2 rounded-full text-sm font-bold text-text-1 border border-white/15 transition hover:bg-bg-hover whitespace-nowrap">{t('auth.login')}</Link>
-            <Link to="/login?tab=register" className="px-4 py-2 rounded-full text-sm font-bold text-black transition hover:scale-105 active:scale-95 whitespace-nowrap" style={{ background: BRAND_GRADIENT_H }}>{t('auth.register')}</Link>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <Link to="/login" className="px-3 sm:px-4 py-2 rounded-full text-sm font-bold text-text-1 border border-white/15 transition hover:bg-bg-hover whitespace-nowrap">{t('auth.login')}</Link>
+            <Link to="/login?tab=register" className="px-3 sm:px-4 py-2 rounded-full text-sm font-bold text-black transition hover:scale-105 active:scale-95 whitespace-nowrap" style={{ background: BRAND_GRADIENT_H }}>{t('auth.register')}</Link>
           </div>
         ) : (
           <div className="relative shrink-0" ref={ref}>
