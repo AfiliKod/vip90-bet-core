@@ -17,6 +17,7 @@ import { initSocket } from './socket/handler.js';
 import { startMonitor } from './services/syncHealth.js';
 import { startCleanupJob } from './jobs/cleanup.js';
 import { startBonusExpiryJob } from './jobs/bonusExpiry.js';
+import { startTournamentsJob } from './jobs/tournaments.js';
 import { startCloseStaleGameSessionsJob } from './jobs/closeStaleGameSessions.js';
 import { startKycExpiryJob } from './jobs/kycExpiry.js';
 import { startCryptoWithdrawalReconcileJob } from './jobs/cryptoWithdrawalReconcile.js';
@@ -226,6 +227,7 @@ connectDB()
     initRouletteGameNamespace(io);
     startCleanupJob();
     startBonusExpiryJob();
+    startTournamentsJob();
     startCloseStaleGameSessionsJob();
     startKycExpiryJob();
     startCryptoWithdrawalReconcileJob();

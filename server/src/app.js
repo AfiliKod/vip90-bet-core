@@ -24,6 +24,7 @@ import betsRoutes from './routes/bets.js';
 import usersRoutes from './routes/users.js';
 import transactionsRoutes from './routes/transactions.js';
 import promotionsRoutes from './routes/promotions.js';
+import tournamentsRoutes from './routes/tournaments.js';
 import adminRoutes from './routes/admin.js';
 import casinoRoutes from './routes/casino.js';
 import User from './models/User.js';
@@ -302,6 +303,7 @@ export function createApp() {
   app.use('/api/users', usersRoutes);
   app.use('/api/transactions', transactionsRoutes);
   app.use('/api/promotions', promotionsRoutes);
+  app.use('/api/tournaments', tournamentsRoutes);
   app.use('/api/admin', adminRoutes);
   if (igamesRoutes) {
     // 18+ kapısı, Igames (Slikair) launch ucunda da geçerli (2026-10-08).

@@ -48,6 +48,10 @@ r.use('/audit', auditRouter);
 // Health monitoring (Phase 3K)
 r.use('/health', healthRouter);
 
+// Tournaments (2026-12-05, docs/superpowers/specs/2026-12-05-tournaments-design.md)
+import adminTournamentsRouter from './adminTournaments.js';
+r.use('/tournaments', adminTournamentsRouter);
+
 // Player segmentation (Phase 3J)
 import playerSegmentRouter from './playerSegment.js';
 r.use('/segments', playerSegmentRouter);
