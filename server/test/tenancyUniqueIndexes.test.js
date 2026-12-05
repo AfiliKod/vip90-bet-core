@@ -73,6 +73,9 @@ const LEGACY_UNIQUE_INDEXES = {
   SmsTemplate: [{ keys: { key: 1 }, options: { unique: true, background: true } }],
   StaticPage: [{ keys: { slug: 1 }, options: { unique: true, background: true } }],
   SystemMailTemplate: [{ keys: { event: 1 }, options: { unique: true, background: true } }],
+  // Tournaments (2026-12-05, new model, no legacy data): one entry per player per tournament.
+  // tournamentId is a global ObjectId, so this is stricter than the tenant-scoped key. Reviewed 2026-12-05.
+  TournamentEntry: [{ keys: { tournamentId: 1, userId: 1 }, options: { unique: true, background: true } }],
   Transaction: [{ keys: { idempotencyKey: 1 }, options: { unique: true, sparse: true, background: true } }],
   User: [
     { keys: { username: 1 }, options: { unique: true, background: true } },

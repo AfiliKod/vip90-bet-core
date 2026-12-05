@@ -20,6 +20,7 @@ export default function MobileSearchPanel({ onClose }) {
     { to: '/casino', icon: '🎰', label: t('nav.casino') },
     { to: '/sports-betting', icon: '⚽', label: t('home.sports.title') },
     { to: '/live-betting', icon: '🔴', label: t('nav.liveBetting') },
+    { to: '/tournaments', icon: '🏆', label: t('nav.tournaments') },
     { to: '/promotions', icon: '🎁', label: t('nav.promotions') },
   ];
 

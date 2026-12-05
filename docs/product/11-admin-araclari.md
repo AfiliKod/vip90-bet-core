@@ -208,6 +208,27 @@ Live game rooms (`t:<tenantId>:live:<gameId>`) and chat rooms (`t:<tenantId>:cha
 
 ---
 
+## Tournaments
+
+**Engagement → Tournaments** (`/admin/tournaments`) runs casino and sports tournaments whose prize pool grows with every entry. Players see them at `/tournaments`.
+
+### Pool and scoring
+- Pool = guaranteed amount + entries × (entry fee × contribution % + boost per entry), capped by the pool cap when it is set. A free tournament grows through the boost.
+- Scoring: `wager` (amount staked), `wins` (amount won), `odds` (sports only: odds of each winning bet × 100). Only play after the player joined, inside the window, in the tournament currency and above the minimum bet/odds counts. Seed users never score.
+- Prize table: percentages per place (default 30, 20, 12, 8, 6, then 4.8 × 5). Ties share the prizes of the places they cover; unused places are redistributed; the rounding remainder goes to first place.
+
+### Lifecycle and money
+- draft → published → finished → settled, or cancelled. Once published or joined, only title, description, image, end time and capacity can change.
+- Money moves only at three points, each in one Mongo transaction with an idempotency key: a paid join (`tournament_entry`), **Pay prizes** (`tournament_prize`, one per winner), **Cancel and refund** (`tournament_refund`). At the end time the job marks winners `pending`; nothing is paid until an admin presses **Pay prizes**.
+- Joins respect responsible-gaming limits and the player's balance.
+
+### Demo mode
+With `DEMO_DATA=true`, the page shows a demo panel. Demo tournaments take seed users as players (**Add demo players**), simulate their play every minute and, at the end time, assign winners and losers automatically without writing any ledger row. Real players join demo tournaments for free. **Demo autopilot** keeps one running and two upcoming demo tournaments. Load demo users first (Demo Data → Users).
+
+### Endpoints
+Player: `GET /api/tournaments?phase=running|upcoming|finished`, `GET /api/tournaments/:id`, `GET /api/tournaments/:id/me`, `POST /api/tournaments/:id/join`.
+Admin (`admin:settings:*`): `GET|POST /api/admin/tournaments`, `GET|PATCH|DELETE /api/admin/tournaments/:id`, `POST /api/admin/tournaments/:id/{publish,end,refresh,settle,cancel,demo-players}`, `POST /api/admin/tournaments/demo/autopilot`.
+
 ## Emergency staff recovery — `scripts/staff-recover.mjs`
 
 A command-line tool for the host terminal, for when no one can get into the staff panel: the owner's password is lost, an account is locked behind 2FA, or the first owner was never created. It talks **directly to the server database** and does not need the API to be running. Staff identities live in the `StaffAccount` collection since İP-3; the legacy `User.role: 'admin'` login in single mode keeps working and is not touched by this tool.
