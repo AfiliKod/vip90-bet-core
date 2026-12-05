@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [1.10.0] — 2026-12-05
+
 ### Turnuvalar: katılımla büyüyen ödül havuzu
 
 **Eklendi**
