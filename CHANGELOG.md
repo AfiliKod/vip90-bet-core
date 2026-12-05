@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [1.11.0] — 2026-12-05
+
 ### Ana sayfada turnuva kartları
 
 **Eklendi**
