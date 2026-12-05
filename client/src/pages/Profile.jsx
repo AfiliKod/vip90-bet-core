@@ -28,6 +28,9 @@ function txLabel(t, type, meta) {
     casino_cancel: t('profile.casinoCancel'),
     casino_transfer: t('profile.casinoTransfer'),
     reversal: t('profile.reversal'),
+    tournament_entry: t('profile.tournamentEntry'),
+    tournament_prize: t('profile.tournamentPrize'),
+    tournament_refund: t('profile.tournamentRefund'),
   };
   // Slikair ödeme yöntemi etiketi
   if (type === 'deposit' && meta?.paymentMethod) {

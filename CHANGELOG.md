@@ -18,6 +18,18 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Turnuvalar: katılımla büyüyen ödül havuzu
+
+**Eklendi**
+- Oyuncu sitesinde **Turnuvalar** (`/tournaments`, `/tournaments/:id`): devam eden / yaklaşan / biten sekmeleri, canlı geri sayım, katılımcı arttıkça büyüyen ödül havuzu, sıralama tablosu (ilk 100, adlar maskeli; oyuncunun kendi satırı açık), ödül tablosu ve kurallar. Üst menüye, alt bilgiye ve mobil menüye bağlantı eklendi.
+- Havuz = garantili tutar + her katılımın payı (giriş ücretinin yüzdesi + operatörün katılım başına eklediği tutar), isteğe bağlı üst sınırla. Puanlama: çevrim, toplam kazanç veya (yalnız spor) kazanan oran × 100. Varsayılan ödül tablosu ilk 10 sıra; eşit puanlılar kapsadıkları sıraların ödülünü eşit paylaşır.
+- Admin **Etkileşim → Turnuvalar** (`/admin/tournaments`): oluştur, düzenle, yayınla, şimdi bitir, ödülleri öde, iptal et ve iade et; havuz önizlemesi ve katılımcı listesi. Yayınlanan turnuvanın kuralları kilitlenir.
+- Demo modunda (`DEMO_DATA=true`) **demo turnuvalar**: demo oyuncular atanır, süre içinde puan toplar, bitişte kazanan ve kaybedenler otomatik belirlenir; bakiyeye para yazılmaz. **Demo otomatik pilot** her zaman 1 devam eden ve 2 yaklaşan demo turnuva tutar. Gerçek oyuncular demo turnuvaya ücretsiz katılır.
+- Arka plan işi her 60 saniyede puanları ve havuzları günceller (`jobs/tournaments.js`).
+
+**Kırılan Değişiklikler**
+- Veritabanı: yeni `tournaments` ve `tournamententries` koleksiyonları; `Transaction.type` alanına `tournament_entry`, `tournament_prize`, `tournament_refund` değerleri eklendi. İşlem türlerini kendi raporlarında sabit listeyle süzen API tüketicileri bu üç değeri tanımalı.
+
 ## [1.9.0] — 2026-12-04
 
 ### Dil seçici mobilde de üst menüde

@@ -15,6 +15,7 @@ All endpoints are grouped under `/api` (except the setup wizard, which is under 
 | Users | `/api/users` | Profile, balance, favorites/recently played, password/email change, KVKK data export, account deletion, responsible gaming limits |
 | Transactions | `/api/transactions` | Simple deposit/withdrawal records |
 | Promotions | `/api/promotions` | Bonus claiming, active promotions, wagering conversion |
+| Tournaments | `/api/tournaments` | Tournament lobby, detail with masked leaderboard, own position, join (see `11-admin-araclari.md` → Tournaments) |
 | Casino | `/api/casino` | Aggregator-agnostic spin endpoint (currently always rejects, see below) — **casino-content module gate** |
 | Igames | `/api/igames` | Casino aggregator-specific endpoints (game list, session, callback) — paid Casino Content add-on, **no module gate**; `503 MODULE_NOT_INSTALLED` if the add-on is absent |
 | In-house games (core) | `/api/inhouse` | Only `GET /recent-winners` (public) — the 15 games' own endpoints moved out of the core |

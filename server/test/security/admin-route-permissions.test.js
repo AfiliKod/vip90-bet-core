@@ -40,6 +40,8 @@ export const ADMIN_MOUNTS = [
   { prefix: '/api/admin/brands', file: 'routes/multiBrand.js', mode: 'per-line' },
   { prefix: '/api/admin/jurisdictions', file: 'routes/multiJurisdiction.js', mode: 'per-line' },
   { prefix: '/api/admin/mail-templates', file: 'routes/adminMailTemplates.js', mode: 'per-line' },
+  // Tournaments: admin:settings:read|write via the read/write arrays; money moves only in settle/cancel. Reviewed 2026-12-05.
+  { prefix: '/api/admin/tournaments', file: 'routes/adminTournaments.js', mode: 'per-line', routerVar: 'r', count: 12, needle: /\.\.\.(read|write),/ },
   { prefix: '/api/admin/settings/seo', file: 'routes/seoAdmin.js', mode: 'per-line', count: 2 },
   { prefix: '/api/admin/risk', file: 'routes/risk.js', mode: 'per-line', routerVar: 'router' },
   { prefix: '/api/admin/responsible-gaming', file: 'routes/responsibleGaming.js', mode: 'router', routerVar: 'adminRouter' },

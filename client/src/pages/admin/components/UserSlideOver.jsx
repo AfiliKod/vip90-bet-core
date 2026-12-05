@@ -49,6 +49,8 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
     casino_bet: t('admin.userSlideOver.txCasinoBet'), casino_win: t('admin.userSlideOver.txCasinoWin'),
     casino_cancel: t('admin.userSlideOver.txCasinoCancel'), reversal: t('admin.userSlideOver.txReversal'),
     casino_transfer: t('admin.userSlideOver.txCasinoTransfer'),
+    tournament_entry: t('admin.userSlideOver.txTournamentEntry'), tournament_prize: t('admin.userSlideOver.txTournamentPrize'),
+    tournament_refund: t('admin.userSlideOver.txTournamentRefund'),
   };
 
   useEffect(() => {

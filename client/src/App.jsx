@@ -32,6 +32,8 @@ const MyBets = lazy(() => import('./pages/MyBets'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Kyc = lazy(() => import('./pages/Kyc'));
 const Promotions = lazy(() => import('./pages/Promotions'));
+const Tournaments = lazy(() => import('./pages/Tournaments'));
+const TournamentDetail = lazy(() => import('./pages/TournamentDetail'));
 const Settings = lazy(() => import('./pages/Settings'));
 const ResponsibleGamingLimits = lazy(() => import('./pages/ResponsibleGaming'));
 const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'));
@@ -43,6 +45,7 @@ const AdminGameSettings = lazy(() => import('./pages/admin/GameSettings'));
 const AdminRoles = lazy(() => import('./pages/admin/Roles'));
 const AdminVip = lazy(() => import('./pages/admin/Vip'));
 const AdminPromotions = lazy(() => import('./pages/admin/Promotions'));
+const AdminTournaments = lazy(() => import('./pages/admin/Tournaments'));
 const AdminCommunications = lazy(() => import('./pages/admin/Communications'));
 const AdminBots = lazy(() => import('./pages/admin/Bots'));
 const AdminTickets = lazy(() => import('./pages/admin/Tickets'));
@@ -202,6 +205,8 @@ export default function App() {
         <Route path="/kyc" element={<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><Kyc /></Suspense></Layout></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><Settings /></Suspense></Layout></ProtectedRoute>} />
         <Route path="/promotions" element={<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><Promotions /></Suspense></Layout></ProtectedRoute>} />
+        <Route path="/tournaments" element={<Layout><Suspense fallback={<PageLoader />}><Tournaments /></Suspense></Layout>} />
+        <Route path="/tournaments/:id" element={<Layout><Suspense fallback={<PageLoader />}><TournamentDetail /></Suspense></Layout>} />
         <Route
           path="/admin"
           element={
@@ -233,6 +238,7 @@ export default function App() {
           <Route path="roles" element={<Suspense fallback={<PageLoader />}><AdminRoles /></Suspense>} />
           <Route path="vip" element={<Suspense fallback={<PageLoader />}><AdminVip /></Suspense>} />
           <Route path="promotions" element={<Suspense fallback={<PageLoader />}><AdminPromotions /></Suspense>} />
+          <Route path="tournaments" element={<Suspense fallback={<PageLoader />}><AdminTournaments /></Suspense>} />
           <Route path="communications" element={<Suspense fallback={<PageLoader />}><AdminCommunications /></Suspense>} />
           {/* Eski yer imleri — tek iletişim sayfasına taşındı (2026-10-03). */}
           <Route path="sms-templates" element={<Navigate to="/admin/communications?channel=sms" replace />} />

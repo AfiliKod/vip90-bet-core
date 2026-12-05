@@ -77,6 +77,7 @@ function Footer({ onOpenHelp }) {
         { label: t('nav.liveBetting'), to: '/live-betting' },
         { label: t('nav.upcomingMatches'), to: '/sports-betting' },
         { label: t('nav.casino'), to: '/casino' },
+        { label: t('nav.tournaments'), to: '/tournaments' },
         { label: t('nav.promotions'), to: '/promotions' },
       ],
     },
