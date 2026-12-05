@@ -34,9 +34,10 @@ import { resolveLandingSections, pickEventsWithOdds } from './home/landingSectio
 import { HOME_CARD, HOME_BORDER } from './home/homeTheme';
 
 const MATCHES_PER_ROW = 8;
-// Upcoming events come sorted by start time; many have no odds yet, so ask
-// for more than one row needs and keep the first ones with odds.
-const UPCOMING_FETCH_LIMIT = 60;
+// Upcoming events come sorted by start time and many have no odds yet:
+// `hasOdds=1` makes the server skip those, and a few spare rows cover events
+// whose markets exist but carry no price yet (hasDisplayableOdds).
+const UPCOMING_FETCH_LIMIT = 24;
 const TOURNAMENT_CARDS = 3;
 
 // Placeholders with the real cards' size: rows whose data is still loading
@@ -96,7 +97,7 @@ export default function LandingPage() {
   useEffect(() => {
     if (!bettingOn) return undefined;
     let cancelled = false;
-    api.get(`/events?status=upcoming&limit=${UPCOMING_FETCH_LIMIT}`)
+    api.get(`/events?status=upcoming&hasOdds=1&limit=${UPCOMING_FETCH_LIMIT}`)
       .then(({ data }) => { if (!cancelled) setUpcoming(data?.events || []); })
       .catch(() => { if (!cancelled) setUpcoming([]); });
     return () => { cancelled = true; };

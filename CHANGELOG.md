@@ -18,6 +18,14 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Ana sayfa "Öne Çıkan Maçlar" yalnız 1-2 maç gösteriyordu
+
+**Düzeltildi**
+- Ana sayfadaki "Öne Çıkan Maçlar" satırı başlama saatine göre ilk 60 yaklaşan maçı alıp oranı olanları gösteriyordu. Oran beslemesi yakın saatteki alt lig maçlarının çoğunu oransız listelediği için bu 60 maçın yalnız birkaçında oran vardı ve satırda 1-2 maç kalıyordu. Satır artık yalnız oranı olan maçları ister ve en fazla 8 maçla dolar.
+
+**Eklendi**
+- `GET /api/events` isteğe bağlı `hasOdds=1` parametresini kabul eder: en az bir pazarı olan etkinlikleri döner.
+
 ## [1.11.0] — 2026-12-05
 
 ### Ana sayfada turnuva kartları

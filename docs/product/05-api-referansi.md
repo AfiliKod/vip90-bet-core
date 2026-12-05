@@ -273,7 +273,7 @@ If the module is disabled, all these endpoints return `503 { error: { code: 'MOD
 
 | Method + Path | Auth |
 |---|---|
-| `GET /` | Public — query `sport`, `status` (`upcoming`/`live`/`all`), `country`, `league`, `search`, `page`, `limit`, `full`; upcoming limited to the next 30 days, first page cached 5 s |
+| `GET /` | Public — query `sport`, `status` (`upcoming`/`live`/`all`), `country`, `league`, `search`, `page`, `limit`, `full`, `hasOdds` (`1` = only events with at least one market); upcoming limited to the next 30 days, first page cached 5 s |
 | `GET /summary` | Public — sport → league tree with counts (`{ sports, prioritySport, priorityCountry }`) |
 | `GET /countries` | Public — distinct countries, optional `?sport=` |
 | `GET /:id` | Public |
