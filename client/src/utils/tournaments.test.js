@@ -1,6 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { countdownTarget, splitDuration, formatCountdown, elapsedPercent, tournamentTitle, medal } from './tournaments.js';
+import { pickHomeTournaments } from './tournaments.js';
 
 describe('tournament helpers', () => {
   test('countdown runs to the start while upcoming and to the end while running', () => {
@@ -42,4 +43,13 @@ test('currencyFor reuses the active currency for its code and builds one otherwi
   assert.equal(currencyFor('TRY', active), active);
   assert.equal(currencyFor(undefined, active), active);
   assert.deepEqual(currencyFor('USD', active), { code: 'USD', symbol: 'USD', locale: 'tr-TR' });
+});
+
+test('pickHomeTournaments puts running first, then upcoming, capped at 3', () => {
+  const r = [{ id: 'r1' }, { id: 'r2' }];
+  const u = [{ id: 'u1' }, { id: 'u2' }];
+  assert.deepEqual(pickHomeTournaments(r, u).map(x => x.id), ['r1', 'r2', 'u1']);
+  assert.deepEqual(pickHomeTournaments([], u, 3).map(x => x.id), ['u1', 'u2']);
+  assert.deepEqual(pickHomeTournaments(undefined, null), []);
+  assert.deepEqual(pickHomeTournaments([{ id: 'a' }], [{ id: 'a' }, null, { id: 'b' }]).map(x => x.id), ['a', 'b']);
 });

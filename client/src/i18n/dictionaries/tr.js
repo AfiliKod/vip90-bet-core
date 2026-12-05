@@ -528,6 +528,9 @@ export default {
   'home.landing.featuredMatchesDesc': 'Yaklaşan maçlar ve oranları',
   'home.landing.goLive': 'Canlıya git ›',
   'home.landing.allMatches': 'Tüm maçlar ›',
+  'home.landing.tournaments': 'Turnuvalar',
+  'home.landing.tournamentsDesc': 'Katıl, oyna, büyüyen ödül havuzundan payını al',
+  'home.landing.allTournaments': 'Tüm turnuvalar ›',
   'home.landing.popularCasino': 'Popüler Casino Oyunları',
   'home.landing.toCasino': 'Casinoya git ›',
   'home.games.allGamesDesc': 'Tüm slot ve masa oyunlarını keşfet',
@@ -1815,6 +1818,7 @@ export default {
   'admin.pages.sections.sportsBets': 'Spor Bahisleri',
   'admin.pages.sections.liveBets': 'Canlı Bahis',
   'admin.pages.sections.casinoGames': 'Casino Oyunları',
+  'admin.pages.sections.tournaments': 'Turnuvalar',
   'admin.pages.sections.features': 'Neden Biz?',
   'admin.pages.sections.bottomCta': 'Alt Çağrı Bandı',  // Modül kapısı
 

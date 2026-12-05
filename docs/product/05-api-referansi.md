@@ -577,7 +577,7 @@ Destructive/financial endpoints additionally apply `blockDemoAdmin` (marked belo
 - `GET /theme`, `PATCH /theme` (`updateThemeSchema`: `id`, `value`)
 - `GET /theme/presets`, `POST /theme/apply-preset` (`applyThemePresetSchema`: `id`)
 - `GET /branding`, `PATCH /branding` (`updateBrandingSchema`: `id`, `value` — image/font fields `data:` URL, size limit varies by definition)
-- `GET /pages/home`, `PATCH /pages/home` (`updateHomeContentSchema`: `sectionOrder[]`, `banners[]`)
+- `GET /pages/home`, `PATCH /pages/home` (`updateHomeContentSchema`: `sectionOrder[]`, optional `hiddenSections[]`, `banners[]`)
 - `GET /games/featured`, `PATCH /games/featured` (`updateFeaturedGamesSchema`: `codes[]`, max 60)
 
 **Game settings (RTP/limit/house edge — the 15 in-house games; the King of Money slot accepts only `*MinBet`/`*MaxBet` and `isActive`)**

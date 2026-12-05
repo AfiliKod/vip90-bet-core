@@ -568,6 +568,9 @@ export default {
   'home.landing.featuredMatchesDesc': 'Próximas partidas e suas odds',
   'home.landing.goLive': 'Ir para ao vivo ›',
   'home.landing.allMatches': 'Todas as partidas ›',
+  'home.landing.tournaments': 'Torneios',
+  'home.landing.tournamentsDesc': 'Participe, jogue e ganhe parte de um prêmio que cresce',
+  'home.landing.allTournaments': 'Todos os torneios ›',
   'home.landing.popularCasino': 'Jogos de cassino populares',
   'home.landing.toCasino': 'Ir para o cassino ›',
   'home.games.allGamesDesc': 'Explore todos os slots e jogos de mesa',
@@ -1777,6 +1780,7 @@ export default {
   'admin.pages.sections.sportsBets': 'Apostas Esportivas',
   'admin.pages.sections.liveBets': 'Apostas ao Vivo',
   'admin.pages.sections.casinoGames': 'Jogos de Cassino',
+  'admin.pages.sections.tournaments': 'Torneios',
   'admin.pages.sections.features': 'Por Que Nós?',
   'admin.pages.sections.bottomCta': 'Banner CTA Inferior',  // Portão do Módulo
 

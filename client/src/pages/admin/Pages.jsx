@@ -64,7 +64,7 @@ export default function AdminPages() {
     api.get('/admin/pages/home')
       .then(({ data }) => {
         const content = data?.content;
-        setSectionOrder(resolveSectionOrder(content?.sectionOrder));
+        setSectionOrder(resolveSectionOrder(content?.sectionOrder, content?.hiddenSections));
         const resolved = resolveBanners(ALL_SLIDES, content?.banners);
         setBanners(resolved.map(b => ({ id: b.id, title: b.title, desc: b.desc, cta: b.cta, image: b.image })));
       })
@@ -126,7 +126,10 @@ export default function AdminPages() {
     setSaving(true);
     setNotice(null);
     try {
-      await api.patch('/admin/pages/home', { sectionOrder, banners });
+      // hiddenSections tells a hidden section apart from one added in a later
+      // release (pageContent.js resolveSectionOrder).
+      const hiddenSections = DEFAULT_SECTION_ORDER.filter(id => !sectionOrder.includes(id));
+      await api.patch('/admin/pages/home', { sectionOrder, hiddenSections, banners });
       setNotice({ type: 'ok', text: t('admin.pages.saved') });
     } catch (e) {
       setNotice({ type: 'error', text: e.response?.data?.error?.message || t('admin.pages.saveError') });

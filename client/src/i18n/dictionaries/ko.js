@@ -568,6 +568,9 @@ export default {
   'home.landing.featuredMatchesDesc': '예정된 경기와 배당',
   'home.landing.goLive': '라이브로 ›',
   'home.landing.allMatches': '전체 경기 ›',
+  'home.landing.tournaments': '토너먼트',
+  'home.landing.tournamentsDesc': '참가하고 플레이하며 커지는 상금 풀을 나눠 가지세요',
+  'home.landing.allTournaments': '전체 토너먼트 ›',
   'home.landing.popularCasino': '인기 카지노 게임',
   'home.landing.toCasino': '카지노로 ›',
   'home.games.allGamesDesc': '모든 슬롯 및 테이블 게임 둘러보기',
@@ -1776,6 +1779,7 @@ export default {
   'admin.pages.sections.sportsBets': '스포츠 베팅',
   'admin.pages.sections.liveBets': '라이브 베팅',
   'admin.pages.sections.casinoGames': '카지노 게임',
+  'admin.pages.sections.tournaments': '토너먼트',
   'admin.pages.sections.features': '선택 이유',
   'admin.pages.sections.bottomCta': '하단 CTA 배너',  // 모듈 게이트
 

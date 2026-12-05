@@ -3,8 +3,9 @@ import assert from 'node:assert';
 import { createHomeContentStore, DEFAULT_HOME_CONTENT, HOME_SECTION_IDS, HOME_BANNER_IDS } from '../src/pages/registry.js';
 
 describe('HOME_SECTION_IDS / HOME_BANNER_IDS', () => {
-  test('8 bölüm id\'si tanımlı', () => {
-    assert.strictEqual(HOME_SECTION_IDS.length, 8);
+  test('9 bölüm id\'si tanımlı', () => {
+    assert.strictEqual(HOME_SECTION_IDS.length, 9);
+    assert.ok(HOME_SECTION_IDS.includes('tournaments'));
     assert.ok(HOME_SECTION_IDS.includes('hero'));
   });
 
@@ -34,6 +35,13 @@ describe('createHomeContentStore', () => {
     const s = store(JSON.stringify({ sectionOrder: ['hero'], banners: [{ id: 'a' }] }));
     const content = await s.get();
     assert.deepStrictEqual(content, { sectionOrder: ['hero'], banners: [{ id: 'a' }] });
+  });
+
+  test('hiddenSections kayıtlıysa döner, yoksa alan hiç eklenmez', async () => {
+    const withHidden = await store(JSON.stringify({ sectionOrder: ['hero'], hiddenSections: ['tournaments'], banners: [] })).get();
+    assert.deepStrictEqual(withHidden, { sectionOrder: ['hero'], banners: [], hiddenSections: ['tournaments'] });
+    const legacy = await store(JSON.stringify({ sectionOrder: ['hero'], banners: [] })).get();
+    assert.ok(!('hiddenSections' in legacy));
   });
 
   test('bozuk JSON varsayılana düşer, throw etmez', async () => {

@@ -5,23 +5,43 @@ import { DEFAULT_SECTION_ORDER } from './pageContent.js';
 import { HOME_SECTION_IDS } from '../../../../server/src/pages/registry.js';
 
 test('default order mixes sports and casino rows', () => {
-  assert.deepEqual(resolveLandingSections(undefined), ['hero', 'liveBets', 'casinoGames', 'sportsBets', 'inhouseGames']);
+  assert.deepEqual(resolveLandingSections(undefined), ['hero', 'liveBets', 'casinoGames', 'sportsBets', 'tournaments', 'inhouseGames']);
 });
 
 test('saved admin order is followed and hidden sections stay hidden', () => {
-  assert.deepEqual(resolveLandingSections(['inhouseGames', 'hero', 'sportsBets']), ['inhouseGames', 'hero', 'sportsBets']);
+  const hidden = ['liveBets', 'casinoGames', 'tournaments'];
+  assert.deepEqual(resolveLandingSections(['inhouseGames', 'hero', 'sportsBets'], {}, hidden), ['inhouseGames', 'hero', 'sportsBets']);
+});
+
+test('a save older than tournaments gets the row right after featured matches', () => {
+  assert.deepEqual(
+    resolveLandingSections(['hero', 'liveBets', 'casinoGames', 'sportsBets', 'inhouseGames']),
+    ['hero', 'liveBets', 'casinoGames', 'sportsBets', 'tournaments', 'inhouseGames'],
+  );
+});
+
+test('tournaments hidden by the admin stays hidden', () => {
+  assert.deepEqual(
+    resolveLandingSections(['hero', 'sportsBets', 'inhouseGames'], {}, ['liveBets', 'casinoGames', 'tournaments']),
+    ['hero', 'sportsBets', 'inhouseGames'],
+  );
+});
+
+test('tournaments do not depend on the betting or casino module', () => {
+  assert.ok(resolveLandingSections(undefined, { betting: false, casino: false }).includes('tournaments'));
 });
 
 test('legacy ids in a saved order are ignored on the landing page', () => {
-  assert.deepEqual(resolveLandingSections(['quickNav', 'liveBets', 'features']), ['liveBets']);
+  // A save older than tournaments still gets that row (see the next tests).
+  assert.deepEqual(resolveLandingSections(['quickNav', 'liveBets', 'features'], {}, DEFAULT_SECTION_ORDER.filter(id => !['quickNav', 'liveBets', 'features'].includes(id))), ['liveBets']);
 });
 
 test('betting module off drops both sports rows', () => {
-  assert.deepEqual(resolveLandingSections(undefined, { betting: false }), ['hero', 'casinoGames', 'inhouseGames']);
+  assert.deepEqual(resolveLandingSections(undefined, { betting: false }), ['hero', 'casinoGames', 'tournaments', 'inhouseGames']);
 });
 
 test('casino-content module off drops provider game rows but keeps our own games', () => {
-  assert.deepEqual(resolveLandingSections(undefined, { casino: false }), ['hero', 'liveBets', 'sportsBets', 'inhouseGames']);
+  assert.deepEqual(resolveLandingSections(undefined, { casino: false }), ['hero', 'liveBets', 'sportsBets', 'tournaments', 'inhouseGames']);
 });
 
 test('unknown module state counts as available', () => {

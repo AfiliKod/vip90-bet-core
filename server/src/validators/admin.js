@@ -199,6 +199,7 @@ function isValidBannerImage(value) {
 
 export const updateHomeContentSchema = z.object({
   sectionOrder: z.array(z.enum(HOME_SECTION_IDS)).max(HOME_SECTION_IDS.length),
+  hiddenSections: z.array(z.enum(HOME_SECTION_IDS)).max(HOME_SECTION_IDS.length).optional(),
   banners: z.array(z.object({
     id:    z.enum(HOME_BANNER_IDS),
     title: z.string().min(1).max(80).optional(),

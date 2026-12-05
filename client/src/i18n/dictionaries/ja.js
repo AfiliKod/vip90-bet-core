@@ -568,6 +568,9 @@ export default {
   'home.landing.featuredMatchesDesc': '今後の試合とオッズ',
   'home.landing.goLive': 'ライブへ ›',
   'home.landing.allMatches': 'すべての試合 ›',
+  'home.landing.tournaments': 'トーナメント',
+  'home.landing.tournamentsDesc': '参加してプレイし、成長する賞金プールを獲得しよう',
+  'home.landing.allTournaments': 'すべてのトーナメント ›',
   'home.landing.popularCasino': '人気のカジノゲーム',
   'home.landing.toCasino': 'カジノへ ›',
   'home.games.allGamesDesc': 'すべてのスロットとテーブルゲームを探す',
@@ -1775,6 +1778,7 @@ export default {
   'admin.pages.sections.sportsBets': 'スポーツベッティング',
   'admin.pages.sections.liveBets': 'ライブベッティング',
   'admin.pages.sections.casinoGames': 'カジノゲーム',
+  'admin.pages.sections.tournaments': 'トーナメント',
   'admin.pages.sections.features': '選ばれる理由',
   'admin.pages.sections.bottomCta': '下部CTAバナー',  // Module gate
 

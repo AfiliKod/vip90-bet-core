@@ -529,6 +529,9 @@ export default {
   'home.landing.featuredMatchesDesc': 'Upcoming matches and their odds',
   'home.landing.goLive': 'Go to live ›',
   'home.landing.allMatches': 'All matches ›',
+  'home.landing.tournaments': 'Tournaments',
+  'home.landing.tournamentsDesc': 'Join, play and win a share of a growing prize pool',
+  'home.landing.allTournaments': 'All tournaments ›',
   'home.landing.popularCasino': 'Popular Casino Games',
   'home.landing.toCasino': 'Go to casino ›',
   'home.games.allGamesDesc': 'Explore all slots and table games',
@@ -1816,6 +1819,7 @@ export default {
   'admin.pages.sections.sportsBets': 'Sports Betting',
   'admin.pages.sections.liveBets': 'Live Betting',
   'admin.pages.sections.casinoGames': 'Casino Games',
+  'admin.pages.sections.tournaments': 'Tournaments',
   'admin.pages.sections.features': 'Why Us?',
   'admin.pages.sections.bottomCta': 'Bottom CTA Banner',  // Module gate
 

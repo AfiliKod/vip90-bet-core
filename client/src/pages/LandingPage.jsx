@@ -3,7 +3,7 @@
  *
  * The casino page moved to `/casino` only (HomePage.jsx). Here the rows
  * alternate between the two: live matches, popular casino games, upcoming
- * matches, our own games, new games. Section order and visibility come from
+ * matches, tournaments, our own games, new games. Section order and visibility come from
  * the admin "Pages" setting (see home/landingSections.js); rows whose module
  * is off, or that have nothing to show, are not rendered.
  */
@@ -19,6 +19,8 @@ import WinnersPanel from '../components/home/WinnersPanel';
 import PromoPanel from '../components/home/PromoPanel';
 import PromoHeroSlider from '../components/home/PromoHeroSlider';
 import HomePromoCards from '../components/home/HomePromoCards';
+import TournamentCard from '../components/tournaments/TournamentCard';
+import { pickHomeTournaments } from '../utils/tournaments';
 import { PROMO_CARD_SLOTS } from './home/promoCards';
 import { useAuthStore } from '../store/authStore';
 import { useBrandingStore } from '../store/brandingStore';
@@ -35,6 +37,7 @@ const MATCHES_PER_ROW = 8;
 // Upcoming events come sorted by start time; many have no odds yet, so ask
 // for more than one row needs and keep the first ones with odds.
 const UPCOMING_FETCH_LIMIT = 60;
+const TOURNAMENT_CARDS = 3;
 
 // Placeholders with the real cards' size: rows whose data is still loading
 // keep their height, so later rows do not jump down when it arrives (CLS).
@@ -43,6 +46,9 @@ function MatchSkeleton() {
 }
 function GameSkeleton() {
   return <div className="shrink-0 w-[140px] sm:w-[150px] aspect-[3/4] rounded-xl animate-pulse" style={{ background: HOME_CARD, border: `1px solid ${HOME_BORDER}` }} />;
+}
+function TournamentSkeleton() {
+  return <div className="shrink-0 w-[280px] sm:w-[300px] lg:w-[calc((100%-2rem)/3)] h-[400px] rounded-2xl animate-pulse" style={{ background: HOME_CARD, border: `1px solid ${HOME_BORDER}` }} />;
 }
 const SKELETON_COUNT = 6;
 const skeletons = Comp => Array.from({ length: SKELETON_COUNT }, (_, i) => <Comp key={i} />);
@@ -66,6 +72,7 @@ export default function LandingPage() {
   const [pageContent, setPageContent] = useState(null);
   const [upcoming, setUpcoming] = useState(null); // null = loading
   const [liveLoaded, setLiveLoaded] = useState(false);
+  const [tournaments, setTournaments] = useState(null); // null = loading
   const { events, fetchEvents, initSocket, cleanup } = useEventsStore();
   const { popularGames, newGames, loaded: casinoLoaded } = useIgamesCatalog({ enabled: casinoOn });
 
@@ -95,7 +102,16 @@ export default function LandingPage() {
     return () => { cancelled = true; };
   }, [bettingOn]);
 
-  const order = resolveLandingSections(pageContent?.sectionOrder, { betting: bettingOn, casino: casinoOn });
+  // Running tournaments first, then upcoming ones; the row hides when there are none.
+  useEffect(() => {
+    let cancelled = false;
+    const phase = p => api.get('/tournaments', { params: { phase: p } }).then(({ data }) => data?.items || []).catch(() => []);
+    Promise.all([phase('running'), phase('upcoming')])
+      .then(([running, upcoming]) => { if (!cancelled) setTournaments(pickHomeTournaments(running, upcoming, TOURNAMENT_CARDS)); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const order = resolveLandingSections(pageContent?.sectionOrder, { betting: bettingOn, casino: casinoOn }, pageContent?.hiddenSections);
   const liveEvents = pickEventsWithOdds(events.filter(e => e.status === 'live'), hasDisplayableOdds, MATCHES_PER_ROW);
   const upcomingEvents = pickEventsWithOdds(upcoming || [], hasDisplayableOdds, MATCHES_PER_ROW);
   const inhouseGames = getInhouseGames(t);
@@ -124,6 +140,14 @@ export default function LandingPage() {
       </GameRowSection>
     ) : null,
 
+    tournaments: tournaments === null || tournaments.length > 0 ? (
+      <GameRowSection id="turnuvalar" icon="emoji_events" title={t('home.landing.tournaments')} subtitle={t('home.landing.tournamentsDesc')} viewAllTo="/tournaments" viewAllLabel={t('home.landing.allTournaments')}>
+        {tournaments
+          ? tournaments.map(item => <div key={item.id} className="shrink-0 w-[280px] sm:w-[300px] lg:w-[calc((100%-2rem)/3)] grid"><TournamentCard item={item} /></div>)
+          : Array.from({ length: TOURNAMENT_CARDS }, (_, i) => <TournamentSkeleton key={i} />)}
+      </GameRowSection>
+    ) : null,
+
     inhouseGames: (
       <GameRowSection id="ozel-oyunlar" icon="diamond" title={t('home.games.exclusive')} subtitle={t('home.games.exclusiveDesc', { siteName })}>
         {inhouseGames.map(g => <InhouseGameCard key={g.path} game={g} />)}
@@ -141,6 +165,7 @@ export default function LandingPage() {
     liveBets: { icon: 'sensors', label: t('home.landing.liveNow'), target: 'canli-maclar' },
     casinoGames: { icon: 'whatshot', label: t('home.landing.popularCasino'), target: 'populer-casino' },
     sportsBets: { icon: 'sports_soccer', label: t('home.landing.featuredMatches'), target: 'one-cikan-maclar' },
+    tournaments: { icon: 'emoji_events', label: t('home.landing.tournaments'), target: 'turnuvalar' },
     inhouseGames: { icon: 'diamond', label: t('home.games.exclusive'), target: 'ozel-oyunlar' },
   };
   const scrollTo = id => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });

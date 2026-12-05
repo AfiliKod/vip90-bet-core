@@ -12,11 +12,17 @@
  */
 
 // The landing page (`/`, landingSections.js) renders hero, liveBets,
-// casinoGames, sportsBets and inhouseGames in this order unless the admin
-// saved another one; the casino page (`/casino`) uses hero and inhouseGames.
+// casinoGames, sportsBets, tournaments and inhouseGames in this order unless
+// the admin saved another one; the casino page (`/casino`) uses hero and
+// inhouseGames.
 export const DEFAULT_SECTION_ORDER = [
-  'hero', 'liveBets', 'casinoGames', 'sportsBets', 'inhouseGames', 'quickNav', 'features', 'bottomCta',
+  'hero', 'liveBets', 'casinoGames', 'sportsBets', 'tournaments', 'inhouseGames', 'quickNav', 'features', 'bottomCta',
 ];
+
+// Sections added after admins could already save an order. A saved order
+// from before `hiddenSections` existed cannot say whether one of these was
+// hidden, so it was not: it is shown at its default position.
+export const LATE_SECTIONS = ['tournaments'];
 
 // Admin panelindeki (Slider Düzenleme Aracı) bölüm etiketleri — i18n'e
 // bağlı olduğundan (dil değişince Türkçe'de takılı kalmasın) sabit obje
@@ -29,6 +35,7 @@ export function getSectionLabel(t, id) {
     sportsBets: 'admin.pages.sections.sportsBets',
     liveBets: 'admin.pages.sections.liveBets',
     casinoGames: 'admin.pages.sections.casinoGames',
+    tournaments: 'admin.pages.sections.tournaments',
     features: 'admin.pages.sections.features',
     bottomCta: 'admin.pages.sections.bottomCta',
   }[id];
@@ -36,14 +43,33 @@ export function getSectionLabel(t, id) {
 }
 
 /**
- * Sunucudan gelen (veya eksik/geçersiz) sectionOrder'ı güvenli bir diziye
- * çevirir: tanınmayan id'ler elenir, hiçbir geçerli id kalmazsa (ör. hiç
- * override yoksa) varsayılan tam sıraya düşülür. Sayfa asla boş kalmaz.
+ * Turns the saved (or missing/invalid) sectionOrder into a safe array.
+ * Unknown ids are dropped; if no valid id is left (e.g. nothing saved) the
+ * full default order is used, so the page is never empty.
+ *
+ * A section missing from a saved order is hidden only if the admin hid it.
+ * `hiddenSections` (saved by the editor since 1.11.0) lists those; any other
+ * missing section is new and goes in after the section that precedes it in
+ * DEFAULT_SECTION_ORDER. Without `hiddenSections` (an older save) only
+ * LATE_SECTIONS are treated as new.
  */
-export function resolveSectionOrder(order) {
+export function resolveSectionOrder(order, hiddenSections) {
   if (!Array.isArray(order)) return DEFAULT_SECTION_ORDER;
-  const valid = order.filter(id => DEFAULT_SECTION_ORDER.includes(id));
-  return valid.length ? valid : DEFAULT_SECTION_ORDER;
+  const valid = order.filter((id, i) => DEFAULT_SECTION_ORDER.includes(id) && order.indexOf(id) === i);
+  if (!valid.length) return DEFAULT_SECTION_ORDER;
+  const hidden = Array.isArray(hiddenSections) ? hiddenSections : null;
+  const isNew = id => !valid.includes(id) && (hidden ? !hidden.includes(id) : LATE_SECTIONS.includes(id));
+  const out = [...valid];
+  DEFAULT_SECTION_ORDER.forEach((id, i) => {
+    if (!isNew(id)) return;
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) {
+      const k = out.indexOf(DEFAULT_SECTION_ORDER[j]);
+      if (k !== -1) { at = k + 1; break; }
+    }
+    out.splice(at, 0, id);
+  });
+  return out;
 }
 
 /**

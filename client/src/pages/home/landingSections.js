@@ -8,12 +8,12 @@
  *
  * A section whose module is turned off is dropped instead of rendering an
  * empty block: sports rows need `betting`, provider game rows need
- * `casino-content`. Our own games (inhouseGames) and the promo slider never
- * depend on a module.
+ * `casino-content`. Our own games (inhouseGames), tournaments and the promo
+ * slider never depend on a module.
  */
 import { resolveSectionOrder } from './pageContent.js';
 
-export const LANDING_SECTION_IDS = ['hero', 'liveBets', 'casinoGames', 'sportsBets', 'inhouseGames'];
+export const LANDING_SECTION_IDS = ['hero', 'liveBets', 'casinoGames', 'sportsBets', 'tournaments', 'inhouseGames'];
 
 const NEEDS_BETTING = new Set(['liveBets', 'sportsBets']);
 const NEEDS_CASINO = new Set(['casinoGames']);
@@ -21,12 +21,13 @@ const NEEDS_CASINO = new Set(['casinoGames']);
 /**
  * @param {unknown} sectionOrder  saved order from GET /pages/home (may be missing)
  * @param {{ betting?: boolean, casino?: boolean }} modules  availability; a missing flag counts as available
+ * @param {unknown} hiddenSections  saved hidden ids from GET /pages/home (may be missing)
  * @returns {string[]} landing section ids in render order
  */
-export function resolveLandingSections(sectionOrder, modules = {}) {
+export function resolveLandingSections(sectionOrder, modules = {}, hiddenSections) {
   const betting = modules.betting !== false;
   const casino = modules.casino !== false;
-  return resolveSectionOrder(sectionOrder).filter(id => {
+  return resolveSectionOrder(sectionOrder, hiddenSections).filter(id => {
     if (!LANDING_SECTION_IDS.includes(id)) return false;
     if (NEEDS_BETTING.has(id) && !betting) return false;
     if (NEEDS_CASINO.has(id) && !casino) return false;
