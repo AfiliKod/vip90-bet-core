@@ -568,6 +568,9 @@ export default {
   'home.landing.featuredMatchesDesc': 'แมตช์ที่กำลังจะมาถึงและอัตราต่อรอง',
   'home.landing.goLive': 'ไปที่สด ›',
   'home.landing.allMatches': 'แมตช์ทั้งหมด ›',
+  'home.landing.tournaments': 'ทัวร์นาเมนต์',
+  'home.landing.tournamentsDesc': 'เข้าร่วม เล่น และรับส่วนแบ่งเงินรางวัลที่เพิ่มขึ้น',
+  'home.landing.allTournaments': 'ทัวร์นาเมนต์ทั้งหมด ›',
   'home.landing.popularCasino': 'เกมคาสิโนยอดนิยม',
   'home.landing.toCasino': 'ไปที่คาสิโน ›',
   'home.games.allGamesDesc': 'สำรวจเกมสล็อตและเกมบนโต๊ะทั้งหมด',
@@ -1776,6 +1779,7 @@ export default {
   'admin.pages.sections.sportsBets': 'พนันกีฬา',
   'admin.pages.sections.liveBets': 'พนันสด',
   'admin.pages.sections.casinoGames': 'เกมคาสิโน',
+  'admin.pages.sections.tournaments': 'ทัวร์นาเมนต์',
   'admin.pages.sections.features': 'ทำไมต้องเรา?',
   'admin.pages.sections.bottomCta': 'แบนเนอร์ CTA ด้านล่าง',  // Module Gate
 

@@ -553,6 +553,9 @@ export default {
   'home.landing.featuredMatchesDesc': 'Kommende Spiele und ihre Quoten',
   'home.landing.goLive': 'Zu Live ›',
   'home.landing.allMatches': 'Alle Spiele ›',
+  'home.landing.tournaments': 'Turniere',
+  'home.landing.tournamentsDesc': 'Mitmachen, spielen und am wachsenden Preispool teilhaben',
+  'home.landing.allTournaments': 'Alle Turniere ›',
   'home.landing.popularCasino': 'Beliebte Casino-Spiele',
   'home.landing.toCasino': 'Zum Casino ›',
   'home.games.allGamesDesc': 'Entdecken Sie alle Slot- und Tischspiele',
@@ -1707,6 +1710,7 @@ export default {
   'admin.pages.sections.sportsBets': 'Sportwetten',
   'admin.pages.sections.liveBets': 'Live-Wetten',
   'admin.pages.sections.casinoGames': 'Casino-Spiele',
+  'admin.pages.sections.tournaments': 'Turniere',
   'admin.pages.sections.features': 'Warum wir?',
   'admin.pages.sections.bottomCta': 'Unteres CTA-Banner',  // Modultor
   'admin.dashboard.promotions.title': 'Kampagnen',

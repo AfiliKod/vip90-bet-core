@@ -13,7 +13,7 @@
  */
 
 export const HOME_SECTION_IDS = [
-  'hero', 'quickNav', 'inhouseGames', 'sportsBets', 'liveBets', 'casinoGames', 'features', 'bottomCta',
+  'hero', 'quickNav', 'inhouseGames', 'sportsBets', 'liveBets', 'casinoGames', 'tournaments', 'features', 'bottomCta',
 ];
 
 // 'welcome'..'casino' — HomePage'in hero slider'ındaki 4 gezinme slaydı
@@ -61,6 +61,9 @@ export function createHomeContentStore({ load, now = Date.now, ttlMs = TTL_MS } 
       return {
         sectionOrder: Array.isArray(parsed?.sectionOrder) ? parsed.sectionOrder : [],
         banners: Array.isArray(parsed?.banners) ? parsed.banners : [],
+        // Sections the admin hid; missing in saves older than 1.11.0, where
+        // the client treats only late-added sections as new (pageContent.js).
+        ...(Array.isArray(parsed?.hiddenSections) ? { hiddenSections: parsed.hiddenSections } : {}),
       };
     },
 

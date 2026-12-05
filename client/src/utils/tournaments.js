@@ -74,3 +74,13 @@ export function currencyFor(code, active) {
   if (!code || active?.code === code) return active;
   return { code, symbol: code, locale: active?.locale || 'en-US' };
 }
+
+/**
+ * Landing page cards: running tournaments first (soonest to end, the API's
+ * order), then upcoming ones (soonest to start), at most `limit`.
+ */
+export function pickHomeTournaments(running, upcoming, limit = 3) {
+  const list = [...(Array.isArray(running) ? running : []), ...(Array.isArray(upcoming) ? upcoming : [])];
+  const seen = new Set();
+  return list.filter(t => t && !seen.has(t.id) && seen.add(t.id)).slice(0, limit);
+}

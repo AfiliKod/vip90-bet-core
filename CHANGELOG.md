@@ -18,6 +18,18 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Ana sayfada turnuva kartları
+
+**Eklendi**
+- Ana sayfada (`/`) **Turnuvalar** satırı: "Öne Çıkan Maçlar" ile "Özel Oyunlar" arasında en fazla 3 turnuva kartı; önce devam edenler (bitişi en yakın olan önce), sonra yaklaşanlar. Hiç açık turnuva yoksa satır görünmez. "Tüm turnuvalar" bağlantısı `/tournaments`'a, sol menüdeki kısayol satıra gider.
+- Admin **Kişiselleştirme → Ana Sayfa Slideri** bölüm sırasında yeni **Turnuvalar** bölümü: gizlenebilir ve taşınabilir.
+
+**Değişti**
+- Ana sayfa içeriği (`page.home`) artık gizlenen bölümleri `hiddenSections` alanında da saklar. Bu sayede sonradan eklenen bir bölüm, daha önce kaydedilmiş bir bölüm sırasında gizli sayılmaz; varsayılan sıradaki yerine girer. Bu alanı içermeyen eski kayıtlarda yalnız Turnuvalar bölümü yeni sayılır.
+
+**Kırılan Değişiklikler**
+- API: `PATCH /api/admin/pages/home` isteğe bağlı `hiddenSections[]` alanını kabul eder; `GET /api/pages/home` ve `GET /api/admin/pages/home` kayıtlıysa onu döner. `sectionOrder` ve `hiddenSections` yeni `tournaments` değerini alabilir; bölüm kimliklerini sabit listeyle doğrulayan tüketiciler bu değeri tanımalı.
+
 ## [1.10.0] — 2026-12-05
 
 ### Turnuvalar: katılımla büyüyen ödül havuzu
