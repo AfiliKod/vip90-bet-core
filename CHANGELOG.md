@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [1.11.1] — 2026-12-05
+
 ### Ana sayfa "Öne Çıkan Maçlar" yalnız 1-2 maç gösteriyordu
 
 **Düzeltildi**
