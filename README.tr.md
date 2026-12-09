@@ -391,6 +391,10 @@ referansları için [Bilinen Kısıtlar](docs/product/09-bilinen-kisitlar.md):
 AGPL gereği, çekirdeği değiştirip ağ üzerinden kullanıcılara sunan
 operatör, değiştirilmiş kaynak kodunu bu kullanıcılara açmakla yükümlüdür.
 
+VIP90'ın kendi ürün modülleri çekirdekle birlikte, AGPL 7. bölüm kapsamındaki
+ek izinle ([`LICENSE-EXCEPTION.md`](LICENSE-EXCEPTION.md)) çalışır; çekirdeğin
+kendisi ve her değiştirilmiş sürümü AGPL kalır.
+
 In-house Games, Sports Betting ve Casino Content eklentileri ayrı, kapalı
 kaynaklı ticari ürünlerdir; kendi private depolarında tutulur ve çekirdek
 lisansından bağımsız olarak lisanslanır.
