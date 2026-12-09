@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Lisans: VIP90 ürün modülleri için AGPL 7. bölüm ek izni
+
+**Eklendi**
+- `LICENSE-EXCEPTION.md`: telif hakkı sahibi, VIP90'ın yayımladığı ürün modüllerinin (In-house Games, Sports Betting, Casino Content, NC) çekirdekle aynı süreçte birleştirilip çalıştırılmasına, modülün kendisi AGPL'e tabi olmadan izin verir (AGPL-3.0 7. bölüm ek izni). Çekirdek ve her değiştirilmiş sürümü AGPL kalır; izin bir modülün kullanım lisansını vermez. Operatör kurulumunda değişen bir şey yok.
+
 ### Çok operatörlü program açık maddeleri: modül gövde sınırı, kiracısız kayıt onarımı, cüzdan mesajları MongoDB'de (T9.1 F-8)
 
 **Kırılan Değişiklikler**
