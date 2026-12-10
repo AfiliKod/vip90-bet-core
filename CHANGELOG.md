@@ -18,6 +18,15 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Personel 2FA: kayıt ve giriş HTTP üzerinden tamamlanır
+
+**Düzeltildi**
+- Personel 2FA HTTP akışı uçtan uca çalışır. Önceden `/api/staff/auth/2fa/setup` ve `/confirm` girişin verdiği `setupToken`'ı tanımıyordu (`401 UNAUTHORIZED "Personel kimliği gerekli"`), bu yüzden çok modda hiçbir personel ilk girişte 2FA kuramıyor ve konsola giremiyordu. `/2fa/challenge-verify` de kodu doğrulayıp oturum açmıyordu (`accessToken` ve yenileme çerezi yoktu), yani 2FA'sı açık personel tek modda da giriş yapamıyordu. Artık kurulum ve onay uç noktaları `setupToken`'ı (çok mod) ya da geçerli bir personel oturumunu (tek mod) kabul eder; `challenge-verify` başarılı kodla `amr: ["pwd","otp"]` içeren erişim token'ı ve `staffRefreshToken` çerezi döndürür. İstek biçimleri değişmedi; konsol istemcisi zaten bu yanıtı bekliyordu.
+- Personel oturum durumu önbelleği (süreç başına 30 sn) yeni bir oturumu reddetmez. Giriş ve token yenileme `tokenVersion`'ı artırıyordu, ama önbellek eski sürümü tutmaya devam ediyordu. Bu yüzden önceki oturum son 30 saniyede kullanıldıysa yeni erişim token'ı (`/login`, `challenge-verify`, `/refresh`) o süre boyunca `401 INVALID_TOKEN` alıyordu; konsolda her 15 dakikalık yenilemeden sonra oturum düşebiliyordu. Token'ın taşıdığı sürüm önbellektekinden büyükse durum veritabanından yeniden okunur (HTTP ve Socket.IO personel kimlik doğrulaması).
+
+**Güvenlik**
+- Etkin bir 2FA, kayıt uç noktasıyla değiştirilemez (`400 ALREADY_ENABLED`); kaydın tamamlanması personelin `tokenVersion` değerini artırır, böylece kurulum token'ı ve yalnız parolayla açılmış eski oturumlar geçersizleşir. `setupToken` bir oturum değildir: `aud` taşımaz, korumalı personel uç noktalarında `401` alır.
+
 ### Çok operatörlü program açık maddeleri: modül gövde sınırı, kiracısız kayıt onarımı, cüzdan mesajları MongoDB'de (T9.1 F-8)
 
 **Kırılan Değişiklikler**

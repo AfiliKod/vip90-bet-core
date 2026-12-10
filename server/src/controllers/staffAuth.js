@@ -8,8 +8,10 @@ import {
   signStaffAccess,
   signStaffRefresh,
   verifyStaffRefresh,
+  verifyStaffSetupToken,
 } from '../services/staffSession.js';
-import { createStaffChallengeToken } from './staff2fa.js';
+import { requireStaff } from '../middleware/auth.js';
+import { createStaffChallengeToken, verifyStaffChallenge } from './staff2fa.js';
 
 function staffAccessSecret() {
   return process.env.JWT_STAFF_SECRET || process.env.JWT_SECRET;
@@ -65,6 +67,39 @@ export async function login(req, res, next) {
     setStaffRefreshCookie(res, session.refreshToken);
     return res.json({ accessToken: session.accessToken, staff: staff.toSafeObject(), amr: session.amr });
   } catch (error) { return next(error); }
+}
+
+/** Second half of a 2FA login: the challenge code turns into an OTP-backed staff session. */
+export async function challengeVerify(req, res, next) {
+  try {
+    const { challengeToken, code } = req.body || {};
+    const { staff, amr } = await verifyStaffChallenge(challengeToken, code);
+    const session = await issueStaffSession(staff, req, amr);
+    setStaffRefreshCookie(res, session.refreshToken);
+    return res.json({ accessToken: session.accessToken, staff: staff.toSafeObject(), amr: session.amr });
+  } catch (error) { return next(error); }
+}
+
+/**
+ * Authenticates the 2FA setup and confirm endpoints: either the setup token from /login (multi mode,
+ * no second factor yet) or a regular staff session (single mode, enrolling from the admin panel).
+ */
+export function requireStaffEnrolment() {
+  const asSession = requireStaff();
+  return async (req, res, next) => {
+    const token = req.headers.authorization?.split(' ')[1];
+    let payload;
+    try { payload = token ? verifyStaffSetupToken(token) : null; } catch { payload = null; }
+    if (!payload) return asSession(req, res, next);
+    try {
+      const staff = await StaffAccount.findById(payload.sub).select('status tokenVersion twoFactor.enabled').lean();
+      if (!staff || staff.status !== 'active' || (staff.tokenVersion || 0) !== (payload.tv || 0) || staff.twoFactor?.enabled) {
+        return next(createError(401, 'INVALID_TOKEN', 'Geçersiz token'));
+      }
+      req.staff = { id: String(staff._id), enrolment: true };
+      return next();
+    } catch (error) { return next(error); }
+  };
 }
 
 export async function refresh(req, res, next) {

@@ -1,12 +1,13 @@
 import { Router } from 'express';
-import { challengeVerify, confirm2fa, setup2fa } from '../controllers/staff2fa.js';
+import { confirm2fa, setup2fa } from '../controllers/staff2fa.js';
+import { challengeVerify, requireStaffEnrolment } from '../controllers/staffAuth.js';
 
 const router = Router();
 
-// Staff authentication middleware is mounted by the staff API integration.
-// These handlers additionally require req.staff before any account mutation.
-router.post('/setup', setup2fa);
-router.post('/confirm', confirm2fa);
+// Enrolment accepts the /login setup token (multi mode) or a staff session (single mode).
+router.post('/setup', requireStaffEnrolment(), setup2fa);
+router.post('/confirm', requireStaffEnrolment(), confirm2fa);
+// The challenge token from /login is the credential here; success issues the staff session.
 router.post('/challenge-verify', challengeVerify);
 
 export default router;
