@@ -45,6 +45,19 @@ export function verifyStaffAccess(token) {
   return jwt.verify(token, staffAccessSecret(), { audience: 'staff' });
 }
 
+/**
+ * Verify the short-lived token that /login returns as `setupToken` when a staff account must enrol a
+ * second factor first. It authorises only the 2FA setup and confirm endpoints; it carries no `aud`, so
+ * verifyStaffAccess (audience "staff") never accepts it as a session.
+ */
+export function verifyStaffSetupToken(token) {
+  const payload = jwt.verify(token, staffAccessSecret());
+  if (payload.typ !== 'staff-setup' || payload.purpose !== 'staff-2fa-setup' || !payload.sub || payload.aud) {
+    throw new Error('not a staff setup token');
+  }
+  return payload;
+}
+
 export function verifyStaffRefresh(token) {
   return jwt.verify(token, staffRefreshSecret(), { audience: 'staff-refresh' });
 }
