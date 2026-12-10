@@ -116,7 +116,13 @@ export async function migrateAdminUsersToStaff({ defaultTenantId = null } = {}) 
     let tenantId = defaultTenantId;
     if (!tenantId) {
       const def = await Tenant.findOne({ isDefault: true }).select('_id').lean();
-      if (!def) throw new Error('Cannot migrate staff without a default tenant (run G1 first)');
+      if (!def) {
+        // A fresh multi-mode installation has no default tenant (G1 is skipped in multi mode) and no
+        // legacy admin Users: nothing to migrate. Only a waiting admin User needs the default tenant.
+        const waiting = await User.exists({ role: 'admin', staffMigratedAt: null });
+        if (!waiting) return { scanned: 0, migrated: 0, skipped: 0, errors: [] };
+        throw new Error('Cannot migrate staff without a default tenant (run G1 first)');
+      }
       tenantId = def._id;
     } else if (!(tenantId instanceof mongoose.Types.ObjectId)) {
       tenantId = new mongoose.Types.ObjectId(String(tenantId));
