@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Çok mod: ikinci kiracı tohum verisiyle açılabilir
+
+**Düzeltildi**
+- Çok modda ikinci kiracının açılışı (`POST /api/platform/tenants`) `500 E11000 … viplevels index: level_1` ile düşüyordu. Kiracı tohum verisi (VIP seviyeleri, statik sayfalar, sistem e-posta ve SMS şablonları, genel sohbet odası, risk kuralları, oyuncu segmentleri) her kiracıya aynı değerlerle yazılıyor, ama bu modellerde tek alanlı global unique indeksler kalmıştı (`level`, `slug`, `event`, `key`, `name`). Bu modeller artık global unique'i yalnız tek modda tanımlar; çok modda kiracı bileşik unique indeksleri geçerlidir. Yeni `tenancy-008-seed-unique-per-tenant` migration'ı (yalnız çok mod; tek modda bekler) bileşik indeksleri kurup doğrular, sonra yalnız bu alanlardaki tek alanlı global unique indeksleri düşürür. Tek mod değişmedi. Çok modlu kurulumda yükseltmeden sonra `node server/scripts/migrate.js` çalıştırın. (`docs/product/02-yapilandirma.md`)
+
 ### Çok operatörlü program açık maddeleri: modül gövde sınırı, kiracısız kayıt onarımı, cüzdan mesajları MongoDB'de (T9.1 F-8)
 
 **Kırılan Değişiklikler**
