@@ -19,12 +19,8 @@
 //   node migrate-bonus-to-balance.mjs --dry-run   (varsayılan, sadece raporlar)
 //   node migrate-bonus-to-balance.mjs --commit     (gerçekten yazar, TEK SEFER)
 
-import { config } from 'dotenv';
-import { resolve, dirname } from 'path';
-import { fileURLToPath } from 'url';
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-config({ path: resolve(__dirname, '../.env') });
+// First import: loads server/.env before the models below are compiled (they read TENANCY_MODE at load).
+import './lib/env.mjs';
 
 import mongoose from 'mongoose';
 import User from '../src/models/User.js';

@@ -65,6 +65,7 @@ const CORE_MULTI_ONLY = [
   'tenancy-006-user-unique-per-tenant',
   'compliance-001-policies',
   'finance-001-module-currency-map',
+  'tenancy-009-user-unique-reapply',
 ];
 const MODULE_MIGRATIONS = (await discoverMigrations()).filter((m) => m.module).map((m) => m.name);
 const isModule = (name) => MODULE_MIGRATIONS.includes(name);
@@ -245,7 +246,7 @@ describe('U1, U6b, U6 and U3 — L1 legacy upgrade lifecycle', () => {
     assert.deepEqual(
       coreOnly(report.single.deferred),
       CORE_MULTI_ONLY,
-      '0009, 0010, 0011 and 0012 defer in single mode',
+      '0009, 0010, 0011, 0012 and 0015 defer in single mode',
     );
     assertModulePass(report.single, 'U1 single');
     moduleAppliedSingle = moduleOnly(report.single.applied);
