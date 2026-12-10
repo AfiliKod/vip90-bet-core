@@ -18,6 +18,14 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Platform bootstrap CLI'ı `.env`'i modellerden önce yükler; kiracı bazlı kullanıcı benzersizliği onarımı
+
+**Düzeltildi**
+- `scripts/platform-bootstrap.mjs`, `.env`'i modelleri içe aktardıktan sonra yüklüyordu. Modeller `TENANCY_MODE`'u yüklenirken okur, bu yüzden çok modlu bir kurulumda `User` tek mod gibi derleniyordu ve Mongoose `autoIndex`, 0010'un kaldırdığı global kimlik unique'lerini (`username_1`, `email_1`, `walletAddress_1`, …) yeniden kuruyordu. Sonuç: aynı cüzdan veya e-posta ikinci kiracıda `E11000` veriyordu. Env artık ilk içe aktarılan `scripts/lib/platformBootstrapEnv.mjs` modülünde yükleniyor. Aynı sıra hatası `server/scripts/add-deneme-bonusu-promotion.mjs` ve `server/scripts/migrate-bonus-to-balance.mjs` betiklerinde de düzeltildi; ikisi artık `./lib/env.mjs`'i kullanıyor.
+
+**Eklendi**
+- Göç `tenancy-009-user-unique-reapply` (`server/migrations/0015_tenancy_user_unique_reapply.js`, `1.6.0`) yalnız çok modda çalışır: 0010'u yeniden uygulayarak bootstrap CLI'ının geri kurduğu global `User` unique'lerini kaldırır. İdempotenttir; tek modda ertelenir. Çok modlu kurulumlarda yükseltmeden sonra `node server/scripts/migrate.js` çalıştırın.
+
 ### Çok operatörlü program açık maddeleri: modül gövde sınırı, kiracısız kayıt onarımı, cüzdan mesajları MongoDB'de (T9.1 F-8)
 
 **Kırılan Değişiklikler**

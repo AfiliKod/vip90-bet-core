@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Must stay the first import: loads .env before any model below is compiled (see the module).
+import './lib/platformBootstrapEnv.mjs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,10 +9,6 @@ import crypto from 'node:crypto';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const requireFromServer = createRequire(join(__dirname, '..', 'server', 'package.json'));
 const mongoose = requireFromServer('mongoose');
-const dotenv = requireFromServer('dotenv');
-
-dotenv.config({ path: join(__dirname, '..', '.env') });
-dotenv.config({ path: join(__dirname, '..', 'server', '.env') });
 
 import StaffAccount from '../server/src/models/StaffAccount.js';
 import Role from '../server/src/models/Role.js';
