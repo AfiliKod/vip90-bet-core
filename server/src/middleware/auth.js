@@ -218,7 +218,7 @@ export function requireStaff(allowedScope = null) {
     }
 
     try {
-      const { version, revoked } = await getStaffAuthState(payload.sub);
+      const { version, revoked } = await getStaffAuthState(payload.sub, { minVersion: payload.tv ?? 0 });
       if (revoked || (payload.tv ?? 0) !== version) {
         return next(createError(401, 'INVALID_TOKEN', 'Geçersiz token'));
       }

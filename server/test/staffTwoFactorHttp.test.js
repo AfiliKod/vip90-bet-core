@@ -95,6 +95,20 @@ describe('Staff 2FA over HTTP (multi mode)', () => {
     assert.match(verified.cookie, /staffRefreshToken=/);
   });
 
+  it('a new session works at once although an older one was just used (auth-state cache)', async () => {
+    const session = async () => {
+      const login = await post('/api/staff/auth/login', { username: 'owner', password: 'Correct-Horse-1' });
+      const v = await post('/api/staff/auth/2fa/challenge-verify', { challengeToken: login.body.challengeToken, code: speakeasy.totp({ secret, encoding: 'base32' }) });
+      return v.body.accessToken;
+    };
+    const me = async (token) => (await fetch(`${base}/api/staff/auth/me`, { headers: { authorization: `Bearer ${token}` } })).status;
+    const first = await session();
+    assert.equal(await me(first), 200); // caches the auth state for this staff account
+    const second = await session();
+    assert.equal(await me(second), 200, 'the newer token is not rejected by the cached older version');
+    assert.equal(await me(first), 401, 'the older token is retired');
+  });
+
   it('a setup token is not a staff session', async () => {
     const owner = await StaffAccount.findOne({ username: 'owner' });
     await StaffAccount.updateOne({ _id: owner._id }, { $set: { 'twoFactor.enabled': false } });

@@ -77,10 +77,16 @@ export async function invalidateStaffTokens(staffId) {
   staffAuthCache.delete(String(staffId));
 }
 
-export async function getStaffAuthState(staffId) {
+/**
+ * Token version and revocation of a staff account, cached for 30 s per process.
+ * `minVersion` is the version the presented token carries: versions only grow (login, refresh and
+ * revocation each increment it), so a cached version below it is stale and is read again. Without
+ * this, a session issued by login or refresh was refused for up to 30 s after the previous one was used.
+ */
+export async function getStaffAuthState(staffId, { minVersion = 0 } = {}) {
   const cacheKey = String(staffId);
   const cached = staffAuthCache.get(cacheKey);
-  if (cached && Date.now() - cached.ts < STAFF_AUTH_CACHE_TTL) {
+  if (cached && Date.now() - cached.ts < STAFF_AUTH_CACHE_TTL && cached.version >= minVersion) {
     return { version: cached.version, revoked: cached.revoked };
   }
 
