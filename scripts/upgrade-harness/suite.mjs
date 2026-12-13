@@ -185,6 +185,10 @@ async function runChild(o) {
 
   // ---- A: the uninterrupted upgrade (single, then multi), the reference for U6/U6b/U7/U3 ----
   const A = dbUri('a');
+  // `since` of every end-state hash compared with this reference. One shared value: a legacy date
+  // after it (an event's future `startTime`) becomes a placeholder on both sides, and every write
+  // of a later run is after it too. A per-run `since` turned legacy dates between the two runs'
+  // starts into a placeholder on one side only (U6 failed on L2 depending on the clock).
   const t0 = Date.now();
   const single = await upgrade({ ...source, targetUri: A, hashes: { since: t0 }, listBefore: true });
   const afterSingleList = await list({ targetUri: A, mode: 'single' });
@@ -241,10 +245,9 @@ async function runChild(o) {
       }
       for (const n of points) {
         const B = dbUri(`b${n}`);
-        const tN = Date.now();
         const half = await upgrade({ ...source, targetUri: B, stopAfter: n, skipAssertions: true });
         u6.checks.push({ name: `single:stop-after-${n}:interrupted`, ok: half.error === null && half.single?.interrupted === true && half.single?.applied?.length === n, detail: half.error ?? `interrupted after ${half.single?.applied?.length}` });
-        const resumed = await upgrade({ targetUri: B, skipRestore: true, hashes: { since: tN }, skipAssertions: true });
+        const resumed = await upgrade({ targetUri: B, skipRestore: true, hashes: { since: t0 }, skipAssertions: true });
         u6.checks.push({ name: `single:stop-after-${n}:resumed`, ok: resumed.error === null && resumed.single?.applied?.length === singleApplied - n, detail: resumed.error ?? `${resumed.single?.applied?.length} applied on rerun, ${resumed.single?.skipped} skipped` });
         u6.checks.push(idem.checkSameState(`single:stop-after-${n}:same-end-state`, single.state, resumed.state));
         playUri = B;
@@ -312,11 +315,10 @@ async function runChild(o) {
       u6.evidence.multi = { total: multiApplied, points };
       for (const n of points) {
         const C = dbUri(`c${n}`);
-        const tN = Date.now();
         const first = await upgrade({ ...source, targetUri: C, skipAssertions: true });
         const half = await upgrade({ targetUri: C, skipRestore: true, mode: 'multi', stopAfter: n, skipAssertions: true });
         u6.checks.push({ name: `multi:stop-after-${n}:interrupted`, ok: first.error === null && half.error === null && half.multi?.interrupted === true, detail: first.error ?? half.error ?? `interrupted after ${half.multi?.applied?.length}` });
-        const resumed = await upgrade({ targetUri: C, skipRestore: true, mode: 'multi', hashes: { since: tN }, skipAssertions: true });
+        const resumed = await upgrade({ targetUri: C, skipRestore: true, mode: 'multi', hashes: { since: t0 }, skipAssertions: true });
         u6.checks.push({ name: `multi:stop-after-${n}:resumed`, ok: resumed.error === null && resumed.multi?.applied?.length === multiApplied - n, detail: resumed.error ?? `${resumed.multi?.applied?.length} applied on rerun` });
         u6.checks.push(idem.checkSameState(`multi:stop-after-${n}:same-end-state`, multi.state, resumed.state));
       }
@@ -336,8 +338,7 @@ async function runChild(o) {
     try {
       if (!playUri) {
         playUri = dbUri('p');
-        const t = Date.now();
-        const p = await upgrade({ ...source, targetUri: playUri, hashes: { since: t }, skipAssertions: true });
+        const p = await upgrade({ ...source, targetUri: playUri, hashes: { since: t0 }, skipAssertions: true });
         loginResult.checks.push(idem.checkSameState('play-db:same-end-state-as-reference', single.state, p.state));
       }
       await mongoose.connect(await resolveSafeTestUri(playUri, process.env));
