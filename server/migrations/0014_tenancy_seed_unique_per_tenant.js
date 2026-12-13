@@ -55,6 +55,13 @@ export default {
             dropped.push(`${collection.collectionName}.${index.name}`);
           }
         }
+        // A field the multi-mode schema still indexes plainly (`index: true`, e.g. SystemMailTemplate.event) gets that
+        // non-unique index here, so the end state does not depend on whether autoIndex ran before or after this drop.
+        for (const field of fields) {
+          if (!Model.schema.path(field)?.options?.index) continue;
+          const present = (await collection.listIndexes().toArray()).some((i) => same(i.key, { [field]: 1 }));
+          if (!present) await collection.createIndex({ [field]: 1 }, { background: true });
+        }
       }
       return { dropped };
     });

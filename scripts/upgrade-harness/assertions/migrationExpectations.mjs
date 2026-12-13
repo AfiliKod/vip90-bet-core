@@ -22,6 +22,7 @@ export const CORE_MIGRATION_DESIGN = Object.freeze({
   'compliance-001-policies': { single: 'defer', multi: 'apply' },
   'finance-001-module-currency-map': { single: 'defer', multi: 'apply' },
   'tenancy-007-compound-indexes-refresh': { single: 'apply', multi: 'apply' },
+  'tenancy-008-seed-unique-per-tenant': { single: 'defer', multi: 'apply' },
 });
 
 const names = (list = []) => list.map((m) => (typeof m === 'string' ? m : m.name));
