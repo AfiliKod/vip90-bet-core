@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 import { defineTenantModel } from '../tenancy/models.js';
 import { registerTenantIndexes } from '../tenancy/indexRegistry.js';
+import { getTenancyMode } from '../config/tenancy.js';
+
+// Single mode keeps the global unique; multi mode relies on the tenant compound below
+// (migration tenancy-008-seed-unique-per-tenant drops the old index).
+const globalUnique = getTenancyMode() === 'single' ? { unique: true } : {};
 
 /**
  * Sistem e-posta şablonu — admin panelinden CRUD edilir.
@@ -40,7 +45,7 @@ const statsSchema = new mongoose.Schema({
 const schema = new mongoose.Schema({
   tenantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: false, index: true, immutable: true },
   // MAIL_EVENTS kataloğundaki olay adı — hem kimlik hem çözüm anahtarı.
-  event: { type: String, required: true, unique: true, index: true },
+  event: { type: String, required: true, ...globalUnique, index: true },
   category: { type: String, enum: ['action', 'scheduled'], required: true, index: true },
   // Adminin tanıdığı kısa görünen ad (panelde ana sütun) — veri, arayüz metni değil.
   name: { type: String, required: true, trim: true, maxlength: 120 },

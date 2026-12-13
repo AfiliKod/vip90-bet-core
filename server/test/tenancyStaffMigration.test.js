@@ -99,3 +99,27 @@ describe('G5 Staff Migration: privilege mapping (review)', () => {
     assert.equal(await staff.comparePassword('Owner-pass-1'), true);
   });
 });
+
+describe('G5 Staff Migration: fresh multi-mode installation', () => {
+  before(async () => {
+    if (mongoose.connection.readyState === 0) await mongoose.connect(TEST_DB);
+    await Promise.all([User.deleteMany({}), StaffAccount.deleteMany({}), Role.deleteMany({}), RoleAssignment.deleteMany({}), Tenant.deleteMany({}), Migration.deleteMany({})]);
+  });
+
+  after(async () => {
+    await Promise.all([User.deleteMany({}), StaffAccount.deleteMany({}), Tenant.deleteMany({})]);
+    await mongoose.disconnect();
+  });
+
+  it('is a no-op without a default tenant when there is no admin User to migrate', async () => {
+    await User.create({ username: 'just_a_player', email: 'p@sanitised.example.com', password: 'x', role: 'user' });
+    const res = await migrateAdminUsersToStaff();
+    assert.deepEqual(res, { scanned: 0, migrated: 0, skipped: 0, errors: [] });
+    assert.equal(await StaffAccount.countDocuments(), 0);
+  });
+
+  it('still refuses without a default tenant when an admin User is waiting', async () => {
+    await User.create({ username: 'legacy_admin', email: 'a@sanitised.example.com', password: 'x', role: 'admin' });
+    await assert.rejects(() => migrateAdminUsersToStaff(), /without a default tenant/);
+  });
+});
