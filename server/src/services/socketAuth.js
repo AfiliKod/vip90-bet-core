@@ -53,7 +53,7 @@ export async function verifySocketStaff(token) {
   try { payload = verifyStaffAccess(token); } catch { return null; }
   if (payload.aud !== 'staff' || payload.typ !== 'staff' || !payload.sub) return null;
   try {
-    const state = await getStaffAuthState(payload.sub);
+    const state = await getStaffAuthState(payload.sub, { minVersion: payload.tv ?? 0 });
     if (state.revoked || (payload.tv ?? 0) !== state.version) return null;
     const hasOtp = Array.isArray(payload.amr) && payload.amr.includes('otp');
     if (getTenancyMode() === 'multi') return hasOtp ? payload : null;

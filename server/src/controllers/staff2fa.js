@@ -90,6 +90,9 @@ export async function confirmStaff2fa(staffId, { secret, token }) {
   if (!staff || staff.status !== 'active') {
     throw createError(401, 'INVALID_STAFF', 'Geçersiz personel hesabı');
   }
+  // An enabled second factor is never replaced through enrolment (a leaked setup token or session
+  // could otherwise swap in the attacker's secret).
+  if (staff.twoFactor?.enabled) throw createError(400, 'ALREADY_ENABLED', '2FA zaten aktif');
 
   const backupCodes = Array.from({ length: 8 }, () => crypto.randomBytes(8).toString('hex'));
   staff.twoFactor = {
@@ -97,6 +100,8 @@ export async function confirmStaff2fa(staffId, { secret, token }) {
     secretEnc: encryptSensitive(normalizedSecret),
     backupCodesHash: backupCodes.map(hashBackupCode),
   };
+  // Enrolment ends every earlier token: the setup token and any password-only session.
+  staff.tokenVersion = (staff.tokenVersion || 0) + 1;
   await staff.save();
 
   return { backupCodes };
@@ -205,10 +210,3 @@ export async function confirm2fa(req, res, next) {
   } catch (error) { next(error); }
 }
 
-export async function challengeVerify(req, res, next) {
-  try {
-    const { challengeToken, code } = req.body || {};
-    const { staff, amr } = await verifyStaffChallenge(challengeToken, code);
-    res.json({ staff: staff.toSafeObject(), amr });
-  } catch (error) { next(error); }
-}
