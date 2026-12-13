@@ -105,6 +105,11 @@ const MULTI_SWITCH_WRITES = new Set([
   'compliancepolicies', 'jurisdictions', // compliance-001-policies: platform default and jurisdiction policies
 ]);
 const USER_IDENTITY_FIELDS = new Set(['username', 'email', 'walletAddress', 'phone', 'googleId', 'telegramId', 'palaceUserCode']);
+// Seed models whose global uniques tenancy-008 (0014, SEED_UNIQUE_FIELDS) replaces with tenant compounds in multi mode.
+const SEED_UNIQUE_FIELDS_BY_COLLECTION = Object.freeze({
+  viplevels: ['level'], staticpages: ['slug'], systemmailtemplates: ['event'], smstemplates: ['key'],
+  chatrooms: ['name', 'slug'], riskrules: ['name'], playersegments: ['slug'],
+});
 
 async function runChild(o) {
   const run = await import('./run.mjs');
@@ -277,12 +282,14 @@ async function runChild(o) {
         if (!MULTI_SWITCH_WRITES.has(name) && preMulti.documentHashes[name] !== multi.state.documentHashes[name]) changedDocs.push(name);
         const after = new Set((multi.state.indexes[name] ?? []).map((i) => i.name));
         for (const idx of preMulti.indexes[name] ?? []) {
-          const identity = name === 'users' && idx.unique && Object.keys(idx.key).length === 1 && USER_IDENTITY_FIELDS.has(Object.keys(idx.key)[0]);
-          if (!after.has(idx.name) && !identity) droppedIdx.push(`${name}.${idx.name}`);
+          const single = idx.unique && Object.keys(idx.key).length === 1 ? Object.keys(idx.key)[0] : null;
+          const identity = name === 'users' && single && USER_IDENTITY_FIELDS.has(single);
+          const seedUnique = single && (SEED_UNIQUE_FIELDS_BY_COLLECTION[name] ?? []).includes(single);
+          if (!after.has(idx.name) && !identity && !seedUnique) droppedIdx.push(`${name}.${idx.name}`);
         }
       }
       r.checks.push({ name: 'multi:nothing-else-changes:documents', ok: changedDocs.length === 0, detail: changedDocs.length ? `changed outside the designed writes: ${changedDocs.join(', ')}` : `documents unchanged outside ${[...MULTI_SWITCH_WRITES].join(', ')} and new collections` });
-      r.checks.push({ name: 'multi:nothing-else-changes:indexes', ok: droppedIdx.length === 0, detail: droppedIdx.length ? `dropped: ${droppedIdx.join(', ')}` : 'no index dropped besides the User identity uniques' });
+      r.checks.push({ name: 'multi:nothing-else-changes:indexes', ok: droppedIdx.length === 0, detail: droppedIdx.length ? `dropped: ${droppedIdx.join(', ')}` : 'no index dropped besides the User identity and seed-model global uniques' });
       r.evidence = {
         applied: multi.multi?.applied?.map((m) => m.name),
         deferred: multi.multi?.deferred?.map((m) => m.name),

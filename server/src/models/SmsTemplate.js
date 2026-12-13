@@ -2,6 +2,11 @@ import mongoose from 'mongoose';
 import { SMS_AUDIENCE_TYPES } from './SmsLog.js';
 import { defineTenantModel } from '../tenancy/models.js';
 import { registerTenantIndexes } from '../tenancy/indexRegistry.js';
+import { getTenancyMode } from '../config/tenancy.js';
+
+// Single mode keeps the global unique; multi mode relies on the tenant compound below
+// (migration tenancy-008-seed-unique-per-tenant drops the old index).
+const globalUnique = getTenancyMode() === 'single' ? { unique: true } : {};
 
 /**
  * SMS mesaj şablonu — iki farklı tetiklenme tipi bir arada:
@@ -55,7 +60,7 @@ const schema = new mongoose.Schema({
   // `lowercase` YOK: anahtar sözleşmesi camelCase (aynı i18n anahtar kuralı ve
   // kodun referans verdiği sabit ad). Küçültme `betWinNotice`'i `betwinnotice`
   // yapıp log/rapor eşleşmelerini bozuyordu.
-  key: { type: String, required: true, unique: true, trim: true, maxlength: 60 },
+  key: { type: String, required: true, ...globalUnique, trim: true, maxlength: 60 },
   title: { type: String, required: true, trim: true, maxlength: 120 },
 
   type: { type: String, enum: SMS_TEMPLATE_TYPES, required: true, default: 'scheduled' },
