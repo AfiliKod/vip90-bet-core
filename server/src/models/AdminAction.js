@@ -11,6 +11,8 @@ const schema = new mongoose.Schema({
   tenantId:   { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: false, default: null, index: true, immutable: true },
   actorScope: { type: String, enum: ['platform', 'partner', 'tenant'], default: 'tenant' },
   onBehalfOfTenantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', default: null },
+  // `user`: a player account with role 'admin' (actorId is a User); `staff`: a StaffAccount (core#118).
+  actorKind:  { type: String, enum: ['user', 'staff'], default: 'user' },
   actorId:    { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   actorUsername: { type: String, required: true },
   action:     { type: String, required: true, index: true },

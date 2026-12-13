@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAuth, requireAdminAuth, requireAdmin } from '../middleware/auth.js';
 import { requirePermission } from '../services/permissions.js';
 import { validate } from '../middleware/validate.js';
 import { depositSchema, withdrawSchema } from '../validators/transaction.js';
@@ -19,8 +19,8 @@ r.post('/withdraw', requireAuth, financialLimiter, validate(withdrawSchema), req
 r.get('/requests', requireAuth, ctrl.getMyRequests);
 
 /* Admin */
-r.get('/admin/pending', requireAuth, requireAdmin, requirePermission('admin:bank:read'), ctrl.getAllPending);
-r.patch('/admin/pending/:id/approve', requireAuth, requireAdmin, requirePermission('admin:bank:write'), ctrl.approve);
-r.patch('/admin/pending/:id/reject', requireAuth, requireAdmin, requirePermission('admin:bank:write'), validate(adminRejectSchema), ctrl.reject);
+r.get('/admin/pending', requireAdminAuth, requireAdmin, requirePermission('admin:bank:read'), ctrl.getAllPending);
+r.patch('/admin/pending/:id/approve', requireAdminAuth, requireAdmin, requirePermission('admin:bank:write'), ctrl.approve);
+r.patch('/admin/pending/:id/reject', requireAdminAuth, requireAdmin, requirePermission('admin:bank:write'), validate(adminRejectSchema), ctrl.reject);
 
 export default r;

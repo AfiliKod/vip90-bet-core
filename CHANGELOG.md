@@ -18,6 +18,14 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Kiracı admin API'si personel token'ını kabul eder
+
+**Düzeltildi**
+- Çok modda kiracı personeli `/api/staff/auth` ile giriş yapıp StaffAccount token'ı alıyordu, ancak `/api/admin/*` yalnız oyuncu hesabı tabanlı `requireAuth` ile korunduğu için bu token reddediliyordu; personel admin panelini kullanamıyordu. Admin route'ları artık `requireAdminAuth` kullanıyor: personel token'ı kiracı personel kurallarıyla doğrulanıyor (2FA, kiracılar arası ret, platform personeline yazma izni olmadan salt-okuma, admin IP listesi). İzinler personelin kendi kiracı rollerinden geliyor. Diğer token'lar eskisi gibi `requireAuth` ile doğrulanıyor.
+
+**Eklendi**
+- `AdminAction.actorKind` (`user` | `staff`, varsayılan `user`): denetim kaydı, işlemi yapanın oyuncu-admin mi personel mi olduğunu ve personelin kapsamını yazar. Göç gerekmez; eski kayıtlar `user` sayılır.
+
 ### 5xx hataları sunucu log'una yazılır
 
 **Düzeltildi**
