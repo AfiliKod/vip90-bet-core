@@ -295,7 +295,7 @@ Every setting and credential store (email, Slikair, Google, KYC/Sumsub, SMS, cry
 **Site base URL and CORS (İP-4).** In multi mode links, redirects and callback targets (`getTenantBaseUrl`) and the platform CORS allowlist (`server/src/tenancy/corsDomains.js`) both come from the `Domain` collection:
 
 - The base URL is the tenant's **primary, verified** `Domain` (`isPrimary: true`, a brand primary first, then the tenant's); `localhost`/`127.0.0.1` hosts get `http://`, every other host `https://`. **Without such a record the call throws `TenantScopeError`** instead of producing a `localhost` link — verify a domain before a tenant goes live, or its verification, password-reset, OAuth, Slikair and help links fail.
-- The CORS list is every **verified** domain host, each expanded with its `www` ↔ apex twin, plus `http://` for local hosts; `GAME_HOST_URL` and `RAILWAY_PUBLIC_DOMAIN` are added in both modes, and a new domain is visible after at most 30 seconds of in-process cache.
+- The CORS list is every **verified** domain host, each expanded with its `www` ↔ apex twin, plus `http://` for local hosts, plus the platform host (`PLATFORM_HOST`, as configured, without `www` expansion) so the Platform Owner console's own scripts and requests are accepted; `GAME_HOST_URL` and `RAILWAY_PUBLIC_DOMAIN` are added in both modes, and a new domain is visible after at most 30 seconds of in-process cache.
 - Operator origins (`Operator.allowedOrigins`) still grant access only to `/api/provider/v1/*` and Socket.IO.
 - Single mode keeps the historical behaviour: base URL from the first `CLIENT_URL` entry (the `Domain` collection is not consulted) and the `CLIENT_URL` / `GAME_HOST_URL` / Railway CORS list.
 

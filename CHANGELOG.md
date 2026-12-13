@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Platform konsolu çoklu modda açılır
+
+**Düzeltildi**
+- Çoklu modda platform konsolu (`/console`) beyaz sayfa olarak açılıyordu. CORS izin listesi yalnızca doğrulanmış kiracı alan adlarından oluşuyordu; platform alanı (`PLATFORM_HOST`) bir kiracı alan adı olmadığı için listede yoktu. Tarayıcı modül script'lerinde ve aynı origin'den yapılan POST isteklerinde `Origin` başlığı gönderdiğinden, konsolun kendi JS ve CSS dosyaları `500 CORS: …` ile reddediliyordu. Davet kabulü ve konsol girişi bu yüzden çalışmıyordu. Artık çoklu modda `PLATFORM_HOST`'un origin'i yapılandırıldığı biçimiyle listeye eklenir: `www` genişletmesi yapılmaz, yalnız https kabul edilir, yerel adreslerde http de kabul edilir. Tek mod değişmedi. Göç gerekmez.
+
 ### Kiracı admin API'si personel token'ını kabul eder
 
 **Düzeltildi**
