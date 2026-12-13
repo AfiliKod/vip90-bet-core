@@ -1,7 +1,7 @@
 # VIP90 Product Module Exception
 
 Additional permission under section 7 of the GNU Affero General Public License,
-version 3 (`LICENSE`), granted by the copyright holder of VIP90 CORE.
+version 3 (`LICENSE`), granted by the copyright holder of VIP90 CORE, AfiliKod.
 
 ## Definitions
 
