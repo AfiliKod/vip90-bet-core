@@ -17,11 +17,13 @@ test('a 5xx is logged with method, path (no query) and a redacted message; the r
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^\[error\] 500 SERVER_ERROR POST \/api\/nc\/sessions\/open: HTTP request failed\. URL: https:\/\/arb-sepolia\.example\.io\/…/);
   assert.doesNotMatch(lines[0], /SECRETKEY123|apikey|x=1/);
+  assert.doesNotMatch(res.b.error.message, /SECRETKEY123|apikey/, 'the client does not get the key either');
 });
 
-test('a 4xx is not logged', () => {
-  const { res, lines } = run(Object.assign(new Error('bad'), { status: 400, code: 'BAD_SIGNATURE' }));
+test('a 4xx is not logged and its message is unchanged', () => {
+  const { res, lines } = run(Object.assign(new Error('bad https://x.example/a'), { status: 400, code: 'BAD_SIGNATURE' }));
   assert.equal(res.s, 400);
+  assert.equal(res.b.error.message, 'bad https://x.example/a');
   assert.deepEqual(lines, []);
 });
 

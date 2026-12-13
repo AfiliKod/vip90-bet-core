@@ -9,7 +9,10 @@ export function redactUrls(text) {
 
 export function errorHandler(err, req, res, next) {
   const status = err.status || 500;
-  const body = { code: err.code || 'SERVER_ERROR', message: err.message || 'Sunucu hatası' };
+  // A 5xx message comes from code that did not expect to talk to a client (an RPC library error carries the
+  // endpoint URL, key included): the client gets it with URLs reduced to their origin, as the log does.
+  const message = err.message || 'Sunucu hatası';
+  const body = { code: err.code || 'SERVER_ERROR', message: status >= 500 ? redactUrls(message) : message };
   if (err.details) body.details = err.details;
   // A 5xx is the server's own failure: without this line it reached only the client (soak staging 2026-12-13:
   // an NC session open answered SERVER_ERROR and nothing in the log said why). 4xx stay quiet (client errors).
