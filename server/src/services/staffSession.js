@@ -45,6 +45,19 @@ export function verifyStaffAccess(token) {
   return jwt.verify(token, staffAccessSecret(), { audience: 'staff' });
 }
 
+/**
+ * Verify the short-lived token that /login returns as `setupToken` when a staff account must enrol a
+ * second factor first. It authorises only the 2FA setup and confirm endpoints; it carries no `aud`, so
+ * verifyStaffAccess (audience "staff") never accepts it as a session.
+ */
+export function verifyStaffSetupToken(token) {
+  const payload = jwt.verify(token, staffAccessSecret());
+  if (payload.typ !== 'staff-setup' || payload.purpose !== 'staff-2fa-setup' || !payload.sub || payload.aud) {
+    throw new Error('not a staff setup token');
+  }
+  return payload;
+}
+
 export function verifyStaffRefresh(token) {
   return jwt.verify(token, staffRefreshSecret(), { audience: 'staff-refresh' });
 }
@@ -64,10 +77,16 @@ export async function invalidateStaffTokens(staffId) {
   staffAuthCache.delete(String(staffId));
 }
 
-export async function getStaffAuthState(staffId) {
+/**
+ * Token version and revocation of a staff account, cached for 30 s per process.
+ * `minVersion` is the version the presented token carries: versions only grow (login, refresh and
+ * revocation each increment it), so a cached version below it is stale and is read again. Without
+ * this, a session issued by login or refresh was refused for up to 30 s after the previous one was used.
+ */
+export async function getStaffAuthState(staffId, { minVersion = 0 } = {}) {
   const cacheKey = String(staffId);
   const cached = staffAuthCache.get(cacheKey);
-  if (cached && Date.now() - cached.ts < STAFF_AUTH_CACHE_TTL) {
+  if (cached && Date.now() - cached.ts < STAFF_AUTH_CACHE_TTL && cached.version >= minVersion) {
     return { version: cached.version, revoked: cached.revoked };
   }
 
