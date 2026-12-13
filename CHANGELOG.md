@@ -23,6 +23,15 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 **Düzeltildi**
 - Çok modda ikinci kiracının açılışı (`POST /api/platform/tenants`) `500 E11000 … viplevels index: level_1` ile düşüyordu. Kiracı tohum verisi (VIP seviyeleri, statik sayfalar, sistem e-posta ve SMS şablonları, genel sohbet odası, risk kuralları, oyuncu segmentleri) her kiracıya aynı değerlerle yazılıyor, ama bu modellerde tek alanlı global unique indeksler kalmıştı (`level`, `slug`, `event`, `key`, `name`). Bu modeller artık global unique'i yalnız tek modda tanımlar; çok modda kiracı bileşik unique indeksleri geçerlidir. Yeni `tenancy-008-seed-unique-per-tenant` migration'ı (yalnız çok mod; tek modda bekler) bileşik indeksleri kurup doğrular, sonra yalnız bu alanlardaki tek alanlı global unique indeksleri düşürür. Tek mod değişmedi. Çok modlu kurulumda yükseltmeden sonra `node server/scripts/migrate.js` çalıştırın. (`docs/product/02-yapilandirma.md`)
 
+### Personel 2FA: kayıt ve giriş HTTP üzerinden tamamlanır
+
+**Düzeltildi**
+- Personel 2FA HTTP akışı uçtan uca çalışır. Önceden `/api/staff/auth/2fa/setup` ve `/confirm` girişin verdiği `setupToken`'ı tanımıyordu (`401 UNAUTHORIZED "Personel kimliği gerekli"`), bu yüzden çok modda hiçbir personel ilk girişte 2FA kuramıyor ve konsola giremiyordu. `/2fa/challenge-verify` de kodu doğrulayıp oturum açmıyordu (`accessToken` ve yenileme çerezi yoktu), yani 2FA'sı açık personel tek modda da giriş yapamıyordu. Artık kurulum ve onay uç noktaları `setupToken`'ı (çok mod) ya da geçerli bir personel oturumunu (tek mod) kabul eder; `challenge-verify` başarılı kodla `amr: ["pwd","otp"]` içeren erişim token'ı ve `staffRefreshToken` çerezi döndürür. İstek biçimleri değişmedi; konsol istemcisi zaten bu yanıtı bekliyordu.
+- Personel oturum durumu önbelleği (süreç başına 30 sn) yeni bir oturumu reddetmez. Giriş ve token yenileme `tokenVersion`'ı artırıyordu, ama önbellek eski sürümü tutmaya devam ediyordu. Bu yüzden önceki oturum son 30 saniyede kullanıldıysa yeni erişim token'ı (`/login`, `challenge-verify`, `/refresh`) o süre boyunca `401 INVALID_TOKEN` alıyordu; konsolda her 15 dakikalık yenilemeden sonra oturum düşebiliyordu. Token'ın taşıdığı sürüm önbellektekinden büyükse durum veritabanından yeniden okunur (HTTP ve Socket.IO personel kimlik doğrulaması).
+
+**Güvenlik**
+- Etkin bir 2FA, kayıt uç noktasıyla değiştirilemez (`400 ALREADY_ENABLED`); kaydın tamamlanması personelin `tokenVersion` değerini artırır, böylece kurulum token'ı ve yalnız parolayla açılmış eski oturumlar geçersizleşir. `setupToken` bir oturum değildir: `aud` taşımaz, korumalı personel uç noktalarında `401` alır.
+
 ### Çok modda sıfırdan kurulum: personel göçü boş kurulumda durmuyor
 
 **Düzeltildi**
