@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Çok modda açılış tohumu atlanır
+
+**Düzeltildi**
+- Çok modda her açılışta tek operatörlü varsayılan veri işlevleri (VIP seviyeleri, statik sayfalar, sohbet odası, risk kuralları, segmentler, SMS ve e-posta şablonları, varsayılan yönetici rolleri) kiracı bağlamı olmadan çalışıyordu. Tenancy koruması her birini reddediyordu (`[tenancy] unscoped …`, işlev başına bir hata satırı). Bu işlevler artık yalnız tek modda çalışır (`server/src/services/bootSeed.js`). Çok modda her kiracı varsayılanlarını açılışta (`platform/services/tenantSeed.js`), platform rolleri ise platform bootstrap göçünden alır; açılışta tek bir bilgi satırı yazılır. Tek modda davranış değişmedi.
+
 ### Platform bootstrap CLI'ı `.env`'i modellerden önce yükler; kiracı bazlı kullanıcı benzersizliği onarımı
 
 **Düzeltildi**

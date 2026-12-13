@@ -29,6 +29,7 @@ import { initDefaultPermissions, initDefaultRoles, migrateOrphanedAdminRoles, sy
 import { seedDefaultEnabledModules } from './modules/index.js';
 import { initDefaultVipLevels, migrateLegacyVipIcons } from './services/vip.js';
 import { seedDefaultPages } from './services/staticPages.js';
+import { runBootSeed } from './services/bootSeed.js';
 import { initDefaultChatRoom } from './services/chat.js';
 import { initDefaultRules, dedupeRuleNames } from './services/riskRule.js';
 import { initDefaultSegments } from './services/playerSegment.js';
@@ -215,41 +216,33 @@ connectDB()
     // O4 — kademeli yönetici yetkileri: varsayılan izin/rol setini oluşturur
     // (idempotent, koleksiyon boşsa doldurur). Daha önce hiçbir yerden
     // çağrılmadığı için Permission/Role koleksiyonları hep boştu.
-    initDefaultPermissions()
-      .then(() => initDefaultRoles()) // roller izinlere referans verir, sırayla çalışmalı
-      // mevcut seed'de eksik kalan izinleri (ör. admin:activity:read) idempotent ekle
-      .then(() => syncMissingPermissions())
-      // roles boş olan role='admin' kullanıcılara super_admin ata — 2026-09-22'de
-      // canlı olarak bulundu: bu adım hiç çalışmadığı için tek admin hesabı
-      // panelin neredeyse tamamında "Yetki yok" hatası alıyordu.
-      .then(() => migrateOrphanedAdminRoles())
-      .catch(err => console.error('initDefaultPermissions/Roles error:', err.message));
-    // O1 — VIP/seviye programı: varsayılan Bronze..Diamond seviyeleri
-    initDefaultVipLevels()
-      // Faz 9 (Material Symbols) öncesi kayıtların icon alanını glyph adına taşı
-      .then(() => migrateLegacyVipIcons())
-      .catch(err => console.error('initDefaultVipLevels/migrateLegacyVipIcons error:', err.message));
-    // Yayın öncesi canlı olan modüller (slikair-payment) kayıt yoksa açık tohumlanır
+    // Single-operator default data; skipped in multi mode, where each tenant is seeded at provisioning (bootSeed.js).
+    // Not awaited: a slow seeder never delays the boot (as before).
+    void runBootSeed({
+      mode: getTenancyMode(),
+      seeders: [
+        // O4 — kademeli yönetici yetkileri: varsayılan izin/rol seti (idempotent); roller izinlere referans verir,
+        // eksik izinler eklenir, rolü olmayan role='admin' kullanıcılar super_admin olur (2026-09-22 bulgusu).
+        { name: 'initDefaultPermissions/Roles', run: () => initDefaultPermissions().then(() => initDefaultRoles()).then(() => syncMissingPermissions()).then(() => migrateOrphanedAdminRoles()) },
+        // O1 — VIP/seviye programı; Faz 9 öncesi kayıtların icon alanı glyph adına taşınır
+        { name: 'initDefaultVipLevels/migrateLegacyVipIcons', run: () => initDefaultVipLevels().then(() => migrateLegacyVipIcons()) },
+        // Footer/statik sayfalar: yasal metinler + kurumsal sayfa placeholder'ları
+        { name: 'seedDefaultPages', run: () => seedDefaultPages() },
+        // P1 — sohbet: hiç oda yoksa "Genel Sohbet"
+        { name: 'initDefaultChatRoom', run: () => initDefaultChatRoom() },
+        // Risk kuralları: önce eşzamanlı-çağrı bug'ından kalmış çift isimler temizlenir (unique index), sonra varsayılan set
+        { name: 'initDefaultRules', run: () => dedupeRuleNames().then(() => initDefaultRules()) },
+        // Segments sayfası boş görünmesin (denetim bulgusu)
+        { name: 'initDefaultSegments', run: () => initDefaultSegments() },
+        // SMS Gateway demo şablonları ($setOnInsert, yalnız eksik anahtarlar) ve varsayılan gönderici
+        { name: 'initDefaultSmsTemplates', run: () => initDefaultSmsTemplates() },
+        { name: 'initDefaultSmsSender', run: () => initDefaultSmsSender() },
+        // Sistem e-postaları: eksik varsayılan (demo) şablonlar — panel "Sistem E-postaları" açılışta dolu gelsin
+        { name: 'ensureDefaultMailTemplates', run: () => import('./services/mailTemplates.js').then((m) => m.ensureDefaultMailTemplates()).then((r) => { if (r?.inserted) console.log(`[systemMail] ${r.inserted} varsayılan şablon eklendi`); }) },
+      ],
+    });
+    // Yayın öncesi canlı olan modüller (slikair-payment) kayıt yoksa açık tohumlanır (her iki modda)
     seedDefaultEnabledModules().catch(err => console.error('seedDefaultEnabledModules error:', err.message));
-    // Footer/statik sayfalar: yasal metinler + kurumsal sayfa placeholder'ları
-    seedDefaultPages().catch(err => console.error('seedDefaultPages error:', err.message));
-    // P1 — sohbet: hiç oda yoksa "Genel Sohbet" odasını oluşturur
-    initDefaultChatRoom().catch(err => console.error('initDefaultChatRoom error:', err.message));
-    // Risk kuralları: Rules koleksiyonu boşsa varsayılan seti boot'ta bir kez doldurur
-    // (initDefaultRules içinde countDocuments guard'ı var — idempotent)
-    // dedupeRuleNames önce çalışır: name üzerindeki unique index, bu index
-    // eklenmeden önceki eşzamanlı-çağrı bug'ından kalmış olabilecek çift
-    // kayıtlar varsa kurulamaz — temizlik olmadan index sessizce kurulmaz.
-    dedupeRuleNames()
-      .then(() => initDefaultRules())
-      .catch(err => console.error('initDefaultRules error:', err.message));
-    // Segments sayfası: kriter motoru baştan beri çalışıyordu ama hiç
-    // varsayılan segment yoktu, sayfa hep boş görünüyordu (denetim bulgusu)
-    initDefaultSegments().catch(err => console.error('initDefaultSegments error:', err.message));
-    // SMS Gateway demo şablonları — $setOnInsert ile yalnızca EKSİK anahtarları
-    // ekler; operatörün düzenlediği/sildiği şablonlara dokunmaz.
-    initDefaultSmsTemplates().catch(err => console.error('initDefaultSmsTemplates error:', err.message));
-    initDefaultSmsSender().catch(err => console.error('initDefaultSmsSender error:', err.message));
     initSocket(io);
     // İP-10a: capacity measurement runs in both modes until the İP-10 thresholds.
     startCapacitySampler({ io });
@@ -262,12 +255,7 @@ connectDB()
     startCryptoWithdrawalReconcileJob();
     // T7.3: daily NGR/billing inputs (custodial + product module figures) at 00:30 UTC.
     startTenantDailyStatsJob();
-    // Sistem e-postaları: eksik varsayılan (demo) şablonları ekle + zamanlanmış
-    // gönderim işini başlat — panel "Sistem E-postaları" sayfası açılışta dolu gelsin.
-    import('./services/mailTemplates.js')
-      .then((m) => m.ensureDefaultMailTemplates())
-      .then((r) => { if (r?.inserted) console.log(`[systemMail] ${r.inserted} varsayılan şablon eklendi`); })
-      .catch((err) => console.error('ensureDefaultMailTemplates error:', err.message));
+    // Sistem e-postaları: zamanlanmış gönderim işi (varsayılan şablonlar runBootSeed'de).
     import('./services/systemMail.js')
       .then((m) => m.startScheduledMailJob())
       .catch((err) => console.error('startScheduledMailJob error:', err.message));
