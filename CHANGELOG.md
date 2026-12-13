@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Çok modda sıfırdan kurulum: personel göçü boş kurulumda durmuyor
+
+**Düzeltildi**
+- `TENANCY_MODE=multi` ile boş bir veritabanına kurulumda `tenancy-004-staff-accounts` göçü "Cannot migrate staff without a default tenant" hatasıyla duruyor, sonraki bütün göçler (ayarlar, kiracı başına tekillik, uyum politikaları, NC modül göçleri) uygulanmıyordu: çok modda varsayılan kiracı oluşturulmaz. Taşınacak yönetici kullanıcı yoksa göç artık hiçbir şey yapmadan tamamlanır; bekleyen bir yönetici kullanıcı varsa eskisi gibi varsayılan kiracıyı ister.
+
 ### Çok operatörlü program açık maddeleri: modül gövde sınırı, kiracısız kayıt onarımı, cüzdan mesajları MongoDB'de (T9.1 F-8)
 
 **Kırılan Değişiklikler**
