@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAdminAuth, requireAdmin } from '../middleware/auth.js';
 import { requirePermission } from '../services/permissions.js';
 import { validate } from '../middleware/validate.js';
 import { auditLog } from '../middleware/audit.js';
@@ -7,7 +7,7 @@ import { createJobSchema, resolveItemSchema } from '../validators/reconciliation
 import * as ctrl from '../controllers/reconciliation.js';
 
 const r = Router();
-r.use(requireAuth, requireAdmin, requirePermission('admin:reconciliation:read'));
+r.use(requireAdminAuth, requireAdmin, requirePermission('admin:reconciliation:read'));
 
 // List reconciliation jobs
 r.get('/jobs', ctrl.listJobs);

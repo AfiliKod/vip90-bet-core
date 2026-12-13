@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import crypto from 'crypto';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAuth, requireAdminAuth, requireAdmin } from '../middleware/auth.js';
 import { createError } from '../middleware/error.js';
 import { assertNoOpenIgamesSession } from '../services/igamesSessionGuard.js';
 import { requirePermission } from '../services/permissions.js';

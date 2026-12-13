@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAdminAuth, requireAdmin } from '../middleware/auth.js';
 import { auditLog } from '../middleware/audit.js';
 import { validate } from '../middleware/validate.js';
 import { createEventSchema, settleEventSchema, createUserSchema, updateBalanceSchema, updateThemeSchema, updateBrandingSchema, updateHomeContentSchema, updateFeaturedGamesSchema, applyThemePresetSchema, updateGameSettingsSchema, simulateRtpSchema, updateCurrencySchema, updateTimezoneSchema, updateDefaultLocaleSchema, createRoleSchema, updateRoleSchema, assignRoleSchema, upsertVipLevelSchema, upsertPromotionSchema, createBotSchema, updateBotSchema, upsertStaticPageSchema, toggleStaticPageSchema, updateFakeWinnersSchema, updateUserAdminSchema, updateTaskSchema, createIgamesUserSchema, launchIgamesGameSchema, setIgamesRtpSchema, startIgamesBonusCallSchema, cancelIgamesBonusCallSchema, createFreeRoundSchema, cancelFreeRoundSchema, updateAlertSettingsSchema, updateKycSettingsSchema, approveKycSubmissionSchema, rejectKycSubmissionSchema, updateCryptoSettingsSchema, updateReferralSettingsSchema, updateSlikairSettingsSchema, updateEmailSettingsSchema, updateGoogleAuthSettingsSchema, testEmailSchema } from '../validators/admin.js';
@@ -34,7 +34,7 @@ const r = Router();
 r.use('/partner-grants', partnerGrantsRouter);
 // Compliance policy (T2.3): staff tokens, so mounted before the player-admin chain.
 r.use('/compliance', complianceRouter);
-r.use(requireAuth, requireAdmin, auditLog('ADMIN_ACTION'));
+r.use(requireAdminAuth, requireAdmin, auditLog('ADMIN_ACTION'));
 
 // Modül yönetimi (M3) — kendi router'ı, controllers/modules.js'te
 r.use('/modules', modulesAdminRouter);

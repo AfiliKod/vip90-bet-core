@@ -338,6 +338,31 @@ export function requireStaff(allowedScope = null) {
   };
 }
 
+/**
+ * Authentication of the tenant admin API (`/api/admin/*`, core#118). One principal for both kinds of admin:
+ * - a staff access token (`aud: 'staff'`): checked as `requireStaff('tenant')` (2FA, cross-tenant refusal, platform
+ *   staff read-only without a write grant, admin IP allowlist); its permissions come from its scoped role
+ *   assignments (`requirePermission` reads `req.staff`). `req.user` is set to a staff principal
+ *   (`{ id, username, role: 'admin', kind: 'staff', scope }`) for handlers and audit rows that name the actor;
+ * - any other token: `requireAuth`, unchanged (a player account with `role: 'admin'`, single mode's admin).
+ * The token is only peeked at to pick the path; each path verifies it in full.
+ */
+const requireTenantStaff = requireStaff('tenant');
+export function requireAdminAuth(req, res, next) {
+  const token = req.headers.authorization?.split(' ')[1];
+  const aud = token ? jwt.decode(token)?.aud : null;
+  if (aud !== 'staff') return requireAuth(req, res, next);
+  return requireTenantStaff(req, res, (err) => {
+    if (err) return next(err);
+    StaffAccount.findById(req.staff.id).select('username').lean()
+      .then((account) => {
+        req.user = { id: req.staff.id, username: account?.username ?? null, role: 'admin', kind: 'staff', scope: req.staff.scope };
+        next();
+      })
+      .catch(next);
+  });
+}
+
 export async function requireAdmin(req, res, next) {
   if (req.staff) {
     // Same meaning as today's role === 'admin': any tenant or platform staff

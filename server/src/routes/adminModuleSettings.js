@@ -5,7 +5,7 @@
  * alanıyla çakışmaz").
  */
 import { Router } from 'express';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAdminAuth, requireAdmin } from '../middleware/auth.js';
 import { auditLog } from '../middleware/audit.js';
 import { requirePermission } from '../services/permissions.js';
 import { validate } from '../middleware/validate.js';
@@ -54,7 +54,7 @@ try {
 }
 
 const r = Router();
-r.use(requireAuth, requireAdmin, auditLog('ADMIN_ACTION'));
+r.use(requireAdminAuth, requireAdmin, auditLog('ADMIN_ACTION'));
 
 // ─── In-house oyunlar provider'ı ───────────────────────────────────────────
 function requireInhouseProvider(req, res, next) {

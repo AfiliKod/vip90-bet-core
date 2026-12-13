@@ -15,7 +15,11 @@ export function auditLog(action, options = {}) {
       const resourceId = req.params?.id || req.body?.userId || req.body?.id || null;
       const resource = options.resource || req.baseUrl?.split('/').pop() || null;
 
+      const staff = req.user?.kind === 'staff';
       AdminAction.create({
+        actorKind: staff ? 'staff' : 'user',
+        ...(staff && ['platform', 'partner', 'tenant'].includes(req.user.scope) ? { actorScope: req.user.scope } : {}),
+        ...(staff && req.user.scope !== 'tenant' && req.tenant?.id ? { onBehalfOfTenantId: req.tenant.id } : {}),
         actorId: req.user.id,
         actorUsername: req.user.username || 'unknown',
         action,
