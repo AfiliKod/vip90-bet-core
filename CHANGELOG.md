@@ -31,6 +31,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 **Düzeltildi**
 - Çok modda ikinci kiracının açılışı (`POST /api/platform/tenants`) `500 E11000 … viplevels index: level_1` ile düşüyordu. Kiracı tohum verisi (VIP seviyeleri, statik sayfalar, sistem e-posta ve SMS şablonları, genel sohbet odası, risk kuralları, oyuncu segmentleri) her kiracıya aynı değerlerle yazılıyor, ama bu modellerde tek alanlı global unique indeksler kalmıştı (`level`, `slug`, `event`, `key`, `name`). Bu modeller artık global unique'i yalnız tek modda tanımlar; çok modda kiracı bileşik unique indeksleri geçerlidir. Yeni `tenancy-008-seed-unique-per-tenant` migration'ı (yalnız çok mod; tek modda bekler) bileşik indeksleri kurup doğrular, sonra yalnız bu alanlardaki tek alanlı global unique indeksleri düşürür. Tek mod değişmedi. Çok modlu kurulumda yükseltmeden sonra `node server/scripts/migrate.js` çalıştırın. (`docs/product/02-yapilandirma.md`)
 
+### Lisans: VIP90 ürün modülleri için AGPL 7. bölüm ek izni
+
+**Eklendi**
+- `LICENSE-EXCEPTION.md`: telif hakkı sahibi, VIP90'ın yayımladığı ürün modüllerinin (In-house Games, Sports Betting, Casino Content, NC) çekirdekle aynı süreçte birleştirilip çalıştırılmasına, modülün kendisi AGPL'e tabi olmadan izin verir (AGPL-3.0 7. bölüm ek izni). Çekirdek ve her değiştirilmiş sürümü AGPL kalır; izin bir modülün kullanım lisansını vermez. Operatör kurulumunda değişen bir şey yok.
+
 ### Personel 2FA: kayıt ve giriş HTTP üzerinden tamamlanır
 
 **Düzeltildi**
