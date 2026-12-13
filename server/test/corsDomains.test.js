@@ -62,4 +62,26 @@ describe('Task 6: Dynamic CORS allowlist from Domain', () => {
     assert.equal(origins.has('https://operator-a.com'), false);
     assert.equal(origins.has('http://localhost:5173'), false);
   });
+  it('multi mode: the platform host (PLATFORM_HOST) is allowed, exactly as configured', async () => {
+    invalidateDomainOrigins();
+    const origins = await getDomainOrigins({ env: { TENANCY_MODE: 'multi', PLATFORM_HOST: 'platform.example.com' } });
+    assert.ok(origins.has('https://platform.example.com'));
+    assert.equal(origins.has('http://platform.example.com'), false);
+    assert.equal(origins.has('https://www.platform.example.com'), false);
+    invalidateDomainOrigins();
+    const withScheme = await getDomainOrigins({ env: { TENANCY_MODE: 'multi', PLATFORM_HOST: 'https://Platform.Example.com:443' } });
+    assert.ok(withScheme.has('https://platform.example.com'));
+    invalidateDomainOrigins();
+    const local = await getDomainOrigins({ env: { TENANCY_MODE: 'multi', PLATFORM_HOST: 'localhost:4000' } });
+    assert.ok(local.has('http://localhost:4000'));
+  });
+
+  it('multi mode: no or an unusable PLATFORM_HOST adds nothing; single mode never adds it', async () => {
+    invalidateDomainOrigins();
+    const none = await getDomainOrigins({ env: { TENANCY_MODE: 'multi', PLATFORM_HOST: 'https://evil.example/path' } });
+    assert.equal([...none].some((o) => o.includes('evil.example')), false);
+    invalidateDomainOrigins();
+    const single = await getDomainOrigins({ env: { TENANCY_MODE: 'single', PLATFORM_HOST: 'platform.example.com', CLIENT_URL: 'https://app.example.com' } });
+    assert.equal(single.has('https://platform.example.com'), false);
+  });
 });

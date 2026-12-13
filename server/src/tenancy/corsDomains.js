@@ -1,5 +1,5 @@
 import Domain from '../models/Domain.js';
-import { getTenancyMode } from '../config/tenancy.js';
+import { getTenancyMode, parsePlatformHost } from '../config/tenancy.js';
 import { expandOrigins } from '../utils/origins.js';
 
 const CACHE_TTL_MS = 30_000;
@@ -43,6 +43,12 @@ function envOrigins(env, mode) {
   if (mode === 'single') {
     const clientUrl = env.CLIENT_URL || 'http://localhost:5173';
     origins.push(...expandOrigins(splitList(clientUrl)));
+  } else {
+    // The platform host serves the Platform Owner console and the platform API. It is no tenant
+    // Domain, so without this its own pages were refused: a browser sends `Origin` on module
+    // scripts and same-origin POSTs, and the console's bundle answered 500 `CORS: …`.
+    const platformHost = parsePlatformHost(env.PLATFORM_HOST);
+    if (platformHost) origins.push(...originsForHost(platformHost));
   }
   origins.push(...splitList(env.GAME_HOST_URL));
   if (env.RAILWAY_PUBLIC_DOMAIN) {
@@ -53,7 +59,8 @@ function envOrigins(env, mode) {
 
 /**
  * Resolve the platform CORS allowlist.
- * Multi mode derives origins from every registered Domain (www/apex expanded);
+ * Multi mode derives origins from every verified Domain (www/apex expanded) and the
+ * platform host (PLATFORM_HOST, exactly as configured: no www expansion);
  * single mode keeps the historical CLIENT_URL/GAME_HOST_URL/Railway allowlist
  * and never reads the Domain collection.
  *
