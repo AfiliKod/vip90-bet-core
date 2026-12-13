@@ -400,6 +400,10 @@ published in the public
 Under the AGPL, an operator who modifies the core and offers it to users over
 a network must make the modified source code available to those users.
 
+VIP90's own product modules run inside the core under an additional permission
+(AGPL section 7) in [`LICENSE-EXCEPTION.md`](LICENSE-EXCEPTION.md); the core
+itself and every modification of it stay AGPL.
+
 The In-house Games, Sports Betting and Casino Content add-ons are separate,
 closed-source commercial products; they are kept in their own private
 repositories and licensed independently of the core license.
