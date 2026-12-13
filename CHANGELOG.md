@@ -18,6 +18,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### 5xx hataları sunucu log'una yazılır
+
+**Düzeltildi**
+- Genel hata işleyicisi (`server/src/middleware/error.js`) 5xx yanıtlarını yalnız istemciye dönüyordu, log'a hiçbir şey yazmıyordu. Soak staging'de bir NC oturum açılışı `SERVER_ERROR` döndü ve nedeni hiçbir yerde görünmedi. 5xx artık `[error] <status> <code> <method> <path>: <mesaj>` biçiminde, kısa yığın izi ile loglanır. Mesajdaki URL'ler yalnız origin olarak yazılır (RPC anahtarı, kullanıcı:parola, sorgu dizesi atılır); yol sorgu dizesi olmadan yazılır. 4xx loglanmaz. İstemciye dönen 5xx mesajında da URL'ler artık yalnız origin olarak yer alır: önceden bir RPC hatası uç nokta URL'sini, varsa anahtarıyla birlikte, oyuncuya iletebiliyordu. Yanıt biçimi değişmedi.
+
 ### Çok modda açılış tohumu atlanır
 
 **Düzeltildi**
