@@ -216,7 +216,7 @@ export default function SmsGatewayBody() {
         <Field
           label={t('admin.smsGateway.fromNumber')}
           badgeValue={status.fromNumberSource}
-          placeholder="+905321112233"
+          placeholder="+15555550123"
           activeValue={status.fromNumber}
           value={form.fromNumber}
           onChange={v => setForm(f => ({ ...f, fromNumber: v }))}

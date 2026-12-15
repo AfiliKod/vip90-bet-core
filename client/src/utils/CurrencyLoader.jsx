@@ -4,7 +4,7 @@ import { setActiveCurrency } from './money.js';
 
 /**
  * Sunucudan aktif para birimini çekip `money.js`'in modül-seviyesi
- * önbelleğine yazar. Fetch başarısız olursa varsayılan (TRY) ile devam
+ * önbelleğine yazar. Fetch başarısız olursa varsayılan (USD) ile devam
  * eder — arayüz kırılmaz. `ThemeStyleInjector` ile aynı desen.
  *
  * Render etmez; App.jsx kökünde bir kez mount edilir.
@@ -15,7 +15,7 @@ export default function CurrencyLoader() {
     api.get('/currency').then(({ data }) => {
       if (cancelled || !data?.active) return;
       setActiveCurrency(data.active);
-    }).catch(() => { /* varsayılan (TRY) ile devam */ });
+    }).catch(() => { /* varsayılan (USD) ile devam */ });
     return () => { cancelled = true; };
   }, []);
 

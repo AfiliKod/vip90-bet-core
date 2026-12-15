@@ -12,7 +12,7 @@
 const TTL_MS = 30 * 1000;
 
 export const TIMEZONE_KEY = 'general.timezone';
-export const DEFAULT_TIMEZONE = 'Europe/Istanbul';
+export const DEFAULT_TIMEZONE = 'UTC';
 
 /** IANA bölgesi geçerlilik kontrolü — Node'un ICU verisiyle. */
 export function isValidTimezone(tz) {

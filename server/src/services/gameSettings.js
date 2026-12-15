@@ -114,7 +114,7 @@ export async function initDefaultGameSettings() {
     },
     {
       // Coin Flip (14. oyun) — ONAYLI spec (2026-10-09): RTP %98.00 (mult 1.96),
-      // min 1.00 / max 1.000,00 TRY. Matematik tek kaynak: inhouse-provider
+      // min 1.00 / max 1.000,00. Matematik tek kaynak: inhouse-provider
       // alt modülündeki math/coinflipMath.js (engine buradan import eder).
       gameId: 'inhouse-coinflip',
       gameTitle: 'Coin Flip',
@@ -413,7 +413,7 @@ const OPERATOR_GAME_DEFAULTS = {
     vpMinBet: 1,
     vpMaxBet: 50000,
   },
-  // ONAYLI spec (2026-10-09): RTP %98.00 (çarpan 1.96), min 1.00 / max 1.000,00 TRY
+  // ONAYLI spec (2026-10-09): RTP %98.00 (çarpan 1.96), min 1.00 / max 1.000,00
   'inhouse-coinflip': {
     gameTitle: 'Coin Flip',
     coinflipPayoutMult: 1.96,

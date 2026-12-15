@@ -5,71 +5,8 @@ import { withTransactionRetry } from '../utils/transactionRetry.js';
 import User from '../models/User.js';
 import BankDepositRequest from '../models/BankDepositRequest.js';
 import { createError } from '../middleware/error.js';
-import { assertNoOpenIgamesSession } from '../services/igamesSessionGuard.js';
-import { formatMoney } from '../currency/index.js';
 import { createTransaction, adjustBalance } from '../services/ledger.js';
 import { updateDailyStats } from '../services/responsibleGaming.js';
-
-export function getInfo(req, res) {
-  res.json({
-    bankName:        process.env.BANK_NAME        || 'Ziraat Bankası',
-    bankBranch:      process.env.BANK_BRANCH      || 'İstanbul Merkez Şubesi',
-    // Geçici: gerçek hesap bilgisi kaldırıldı. Doğru IBAN gelince
-    // BANK_HOLDER / BANK_IBAN env'i (veya buradaki fallback) güncellenecek.
-    accountHolder:   process.env.BANK_HOLDER      || '****',
-    iban:            process.env.BANK_IBAN        || '****',
-  });
-}
-
-export async function createDeposit(req, res, next) {
-  try {
-    const { amount } = req.validated;
-    const deposit = await BankDepositRequest.create({
-      userId: req.user.id,
-      type: 'deposit',
-      amount,
-    });
-    res.status(201).json({ deposit, message: 'Yatırma talebi oluşturuldu. Hesap bilgilerine havale yaptıktan sonra admin onayı bekleyin.' });
-  } catch (e) { next(e); }
-}
-
-export async function createWithdraw(req, res, next) {
-  try {
-    await assertNoOpenIgamesSession(req.user.id);
-    const { amount, confirmForfeit } = req.validated;
-    let user = await User.findById(req.user.id);
-    if (user.withdrawalLockUntil && user.withdrawalLockUntil > new Date()) {
-      const remaining = Math.ceil((user.withdrawalLockUntil - new Date()) / 1000 / 60);
-      throw createError(400, 'WITHDRAWAL_LOCKED', `Şifre değişikliğinden sonra ${remaining} dakika beklemelisiniz`);
-    }
-
-    const { getSpendableBreakdown, forfeitActiveWagerings, previewForfeitAmount } = await import('../services/wagering.js');
-    const breakdown = await getSpendableBreakdown(req.user.id);
-    if (amount > breakdown.withdrawable) {
-      if (breakdown.locked <= 0) throw createError(400, 'INSUFFICIENT_BALANCE', 'Yetersiz bakiye');
-      if (!confirmForfeit) {
-        throw createError(409, 'ACTIVE_BONUS_LOCK', `Bu çekim ${await formatMoney(breakdown.locked)} tutarındaki aktif bonusunuzu iptal eder. Onaylıyor musunuz?`);
-      }
-      // Forfeit geri dönüşsüz — önce, işe yarayıp yaramayacağını (state
-      // değiştirmeden) doğrula. Bkz. #17 final review Finding 1.
-      const forfeitPreview = await previewForfeitAmount(req.user.id);
-      const predictedWithdrawable = Math.max(0, parseFloat((breakdown.balance - forfeitPreview).toFixed(2)));
-      if (predictedWithdrawable < amount) {
-        throw createError(400, 'INSUFFICIENT_BALANCE', 'Bonus feshi bile bu tutarı çekmeye yetmiyor. Yetersiz bakiye.');
-      }
-      await forfeitActiveWagerings(req.user.id);
-      user = await User.findById(req.user.id);
-    }
-
-    if (user.balance < amount) throw createError(400, 'INSUFFICIENT_BALANCE', 'Yetersiz bakiye');
-    const withdraw = await BankDepositRequest.create({
-      userId: req.user.id,
-      type: 'withdraw',
-      amount,
-    });
-    res.status(201).json({ withdraw, message: 'Çekim talebi oluşturuldu. Admin onayından sonra hesabınıza aktarılacaktır.' });
-  } catch (e) { next(e); }
-}
 
 export async function getMyRequests(req, res, next) {
   try {

@@ -237,7 +237,7 @@ function IgamesLiveStatus() {
         )}
       </div>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 mb-3">
-        <MetricCard title={t('admin.casinoStats.agentBalance')} value={igames.agent?.balance !== undefined ? formatCurrency(igames.agent.balance) : '—'} subtitle={igames.agent?.currency || 'TRY'} color="text-primary" />
+        <MetricCard title={t('admin.casinoStats.agentBalance')} value={igames.agent?.balance !== undefined ? formatCurrency(igames.agent.balance) : '—'} subtitle={igames.agent?.currency || ''} color="text-primary" />
         <MetricCard title={t('admin.casinoStats.igamesUsers')} value={igames.igamesUserCount == null ? '—' : fmt.formatNumber(igames.igamesUserCount)} subtitle={t('admin.casinoStats.totalRegistered')} />
         <MetricCard
           title={t('admin.casinoStats.activeSessions')}

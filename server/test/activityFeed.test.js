@@ -44,8 +44,8 @@ describe('activityFeed — logActivity', () => {
 
     const user = await User.create({ username: 'activitytestuser', email: 'activitytestuser@test.com', password: 'x' });
     const ev = await logActivity({
-      type: 'deposit', userId: user._id, status: 'completed', summary: '₺50 yatırma (credit_card)',
-      amount: 50, currency: 'TRY', referenceId: new mongoose.Types.ObjectId(), referenceModel: 'Transaction',
+      type: 'deposit', userId: user._id, status: 'completed', summary: '$50 yatırma (credit_card)',
+      amount: 50, currency: 'USD', referenceId: new mongoose.Types.ObjectId(), referenceModel: 'Transaction',
     });
 
     assert.ok(ev._id);
@@ -155,7 +155,7 @@ describe('activityFeed — upsertGameSession', () => {
 
     const events = await ActivityEvent.find({ userId, type: 'game_session' });
     assert.equal(events.length, 1, 'Farklı oyun 10 dk penceresi içinde oturumu bölmeli değil, güncellemeli');
-    assert.match(events[0].summary, /^Crash — 2 tur, 30₺ bahis$/, 'Summary oturumun ilk oyununu (data.gameTitle) yansıtmalı, çağrının gameTitle\'ını değil');
+    assert.match(events[0].summary, /^Crash — 2 tur, \$30\.00 bahis$/, 'Summary oturumun ilk oyununu (data.gameTitle) yansıtmalı, çağrının gameTitle\'ını değil');
     assert.equal(events[0].data.gameId, 'crash', 'data.gameId oluşturulurken donmuş kalmalı');
     assert.equal(events[0].data.gameTitle, 'Crash', 'data.gameTitle oluşturulurken donmuş kalmalı');
     assert.equal(events[0].data.roundCount, 2, 'Toplamak per-user olduğu için roundCount yine artmalı');

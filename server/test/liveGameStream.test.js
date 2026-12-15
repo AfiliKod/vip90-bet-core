@@ -36,10 +36,10 @@ describe('liveGameStream', () => {
       assert.equal(all[0].userId, undefined);
     });
 
-    it('should default currency to TRY and stamp a timestamp', () => {
+    it('should default currency to USD and stamp a timestamp', () => {
       addRecentWinner({ userId: 'u1', username: 'test', gameId: 'inhouse-mines', gameTitle: 'Mines', amount: 5 });
       const [entry] = getRecentWinners(1);
-      assert.equal(entry.currency, 'TRY');
+      assert.equal(entry.currency, 'USD');
       assert.ok(typeof entry.timestamp === 'number');
     });
 

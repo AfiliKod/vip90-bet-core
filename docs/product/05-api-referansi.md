@@ -25,7 +25,7 @@ All endpoints are grouped under `/api` (except the setup wizard, which is under 
 | Slikair | `/api/slikair` | Deposit initiation, own payment history, provider webhooks |
 | Help | `/api/help` | AI support assistant (chatbot) |
 | Crypto | `/api/crypto` | USDT-TRC20 deposit address/tracking + withdrawal request — **crypto-payment module gate** |
-| Bank | `/api/bank` | Bank transfer deposit/withdrawal requests + admin approval flow |
+| Bank | `/api/bank` | Past bank transfer requests and settling the ones left pending (bank transfer is no longer a player payment method) |
 | Support tickets | `/api/tickets` | User support tickets + admin reply/status |
 | Chat | `/api/chat` | Live chat rooms + admin moderation |
 | Theme | `/api/theme` | Panel-managed visual tokens (public) |
@@ -163,7 +163,7 @@ The following limiters are defined with `express-rate-limit` in `server/src/midd
 | `loginLimiter` | 15 min | 10 failed attempts/IP (successful logins are not counted) | `/auth/login`, `/auth/wallet/login` |
 | `emailFlowLimiter` | 15 min | 8 requests/IP | `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password` |
 | `authLimiter` | 15 min | 5 requests/IP | `/auth/wallet/nonce`, `/auth/google`, `/auth/telegram`, `/auth/telegram/widget-state` |
-| `financialLimiter` | 60 min | 10 requests/IP | `/bank/deposit`, `/bank/withdraw` |
+| `financialLimiter` | 60 min | 10 requests/IP | not mounted on a route since the bank endpoints were removed (2026-12-15) |
 | `spinLimiter` | 60 sec | 60 requests/IP | `/casino/spin` |
 | `adminLimiter` | 15 min | 50 requests/IP | `/auth/2fa/setup`, `/auth/2fa/verify`, `/auth/2fa/disable` |
 | `emailTestLimiter` | 15 min | 5 requests/IP | `POST /admin/settings/email/test` |
@@ -310,7 +310,7 @@ Response shapes and payload rules are documented with the Sports Betting add-on.
 | Method + Path | Body schema |
 |---|---|
 | `POST /deposit` | `depositSchema`: `amount` (10-50000). **Demo only:** credits the balance without a payment, so it answers `404 DEMO_FEATURE_DISABLED` unless `DEMO_INSTANT_DEPOSIT=true` and `TENANCY_MODE` is not `multi` |
-| `POST /withdraw` | `withdrawSchema`: `amount` (20-50000), `iban` (TR + 24 digits, mod-97 checksum), `fullName` (3-100), `confirmForfeit?` (default `false`). If `amount` exceeds the withdrawable part while a bonus is active → `409 ACTIVE_BONUS_LOCK`; repeat with `confirmForfeit: true` to forfeit it — see [10 — Bonus and Wagering](10-bonus-ve-cevrim.md). `409 IGAMES_SESSION_OPEN` while the user has an open (`active`/`closing`) Igames session, `409 IGAMES_SESSION_REVIEW` while that session is under staff review |
+| `POST /withdraw` | `withdrawSchema`: `amount` (20-50000), `iban` (any country, ISO 13616: country code, check digits, mod-97 checksum), `fullName` (3-100), `confirmForfeit?` (default `false`). If `amount` exceeds the withdrawable part while a bonus is active → `409 ACTIVE_BONUS_LOCK`; repeat with `confirmForfeit: true` to forfeit it — see [10 — Bonus and Wagering](10-bonus-ve-cevrim.md). `409 IGAMES_SESSION_OPEN` while the user has an open (`active`/`closing`) Igames session, `409 IGAMES_SESSION_REVIEW` while that session is under staff review |
 
 ### Responsible gaming — `/api/responsible-gaming` (`routes/responsibleGaming.js`) — requires user login
 
@@ -422,7 +422,7 @@ Crash and Roulette are multiplayer games and run over Socket.IO namespaces, not 
 | `POST /documents` | Manual provider: multipart upload, field `documents`, up to 6 files; puts the submission in the admin review queue |
 | `GET /documents/:id` | Streams one uploaded document (`inline`, `Cache-Control: private, no-store`, `nosniff`, `Content-Security-Policy: sandbox`). Allowed for the document's owner, or an admin with `admin:kyc:read` from an allowed IP; anyone else gets `403` whether or not the document exists. `400 INVALID_DOCUMENT_ID`, `404` when the record or file is missing. Files live in `KYC_UPLOAD_DIR`; the old `/uploads/kyc/*` static URLs no longer exist |
 
-`POST /api/webhook/sumsub` (`routes/sumsubWebhook.js`) receives Sumsub's result; it is mounted outside the module gate and requires the `x-app-timestamp` header (rejected with `401` if missing or older than 5 minutes). KYC approval sets `kycStatus`/`kycVerified` on the user; while the `kyc-verification` module is enabled, player withdrawals (`POST /api/bank/withdraw`, `/api/transactions/withdraw`, `/api/crypto/withdraw-request`) require an approved KYC and otherwise answer `403 KYC_REQUIRED` (`details.kycStatus`); deposits and bets are not gated (`server/src/middleware/kycGate.js`).
+`POST /api/webhook/sumsub` (`routes/sumsubWebhook.js`) receives Sumsub's result; it is mounted outside the module gate and requires the `x-app-timestamp` header (rejected with `401` if missing or older than 5 minutes). KYC approval sets `kycStatus`/`kycVerified` on the user; while the `kyc-verification` module is enabled, player withdrawals (`/api/transactions/withdraw`, `/api/crypto/withdraw-request`) require an approved KYC and otherwise answer `403 KYC_REQUIRED` (`details.kycStatus`); deposits and bets are not gated (`server/src/middleware/kycGate.js`).
 
 ### Slikair — `/api/slikair` (`routes/slikair.js`)
 
@@ -451,11 +451,10 @@ Crash and Roulette are multiplayer games and run over Socket.IO namespaces, not 
 
 ### Bank — `/api/bank` (`routes/bank.js`)
 
+Since 2026-12-15 players can no longer create bank transfer requests (`GET /info`, `POST /deposit` and `POST /withdraw` were removed). The routes below keep the history readable and let staff settle requests that were still pending.
+
 | Method + Path | Auth | Body schema |
 |---|---|---|
-| `GET /info` | User | — |
-| `POST /deposit` | User + `financialLimiter` | `depositSchema` |
-| `POST /withdraw` | User + `financialLimiter` | `withdrawSchema`; `409 IGAMES_SESSION_OPEN` / `IGAMES_SESSION_REVIEW` while an Igames session is open or under review |
 | `GET /requests` | User | — |
 | `GET /admin/pending` | Admin (`admin:bank:read`) | — |
 | `PATCH /admin/pending/:id/approve` | Admin (`admin:bank:write`) | — (`409 INSUFFICIENT_BALANCE` when approving a withdrawal the player's balance no longer covers; `409 ALREADY_PROCESSED` when a parallel approve/reject won) |

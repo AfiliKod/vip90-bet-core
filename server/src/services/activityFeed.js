@@ -2,6 +2,7 @@ import ActivityEvent from '../models/ActivityEvent.js';
 import { getIO as _getIO } from './socketEmitter.js';
 import { publishToTenantAdmins } from '../socket/publish.js';
 import { getCurrentTenantId } from '../tenancy/context.js';
+import { formatMoney } from '../currency/index.js';
 import { getTenancyMode } from '../config/tenancy.js';
 
 // slikairController.js'teki _setSlikairService deseniyle tutarlı — testlerin
@@ -61,7 +62,7 @@ export async function upsertGameSession({ userId, gameId, gameTitle, bet, net })
       existing.data.totalBet = (existing.data.totalBet || 0) + bet;
       existing.data.totalNet = (existing.data.totalNet || 0) + net;
       const sessionGameTitle = existing.data.gameTitle ?? gameTitle;
-      existing.summary = `${sessionGameTitle} — ${existing.data.roundCount} tur, ${existing.data.totalBet}₺ bahis`;
+      existing.summary = `${sessionGameTitle} — ${existing.data.roundCount} tur, ${await formatMoney(existing.data.totalBet)} bahis`;
       existing.markModified('data');
       await existing.save();
       try {
@@ -80,7 +81,7 @@ export async function upsertGameSession({ userId, gameId, gameTitle, bet, net })
       type: 'game_session',
       userId,
       status: 'active',
-      summary: `${gameTitle} — 1 tur, ${bet}₺ bahis`,
+      summary: `${gameTitle} — 1 tur, ${await formatMoney(bet)} bahis`,
       data: { gameId, gameTitle, roundCount: 1, totalBet: bet, totalNet: net, startedAt: new Date() },
       tenantId,
     });

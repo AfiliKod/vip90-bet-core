@@ -2,9 +2,9 @@ import User from '../models/User.js';
 import { createError } from '../middleware/error.js';
 import { normalizePhone } from './smsGateway.js';
 
-// Kayıt formundaki PhoneInput'un varsayılan ülkesi TR; "+"/"00" önekisiz
-// gelen ulusal biçim ("0532 ...") bu kodla E.164'e çevrilir.
-const DEFAULT_COUNTRY_CODE = '90';
+// No default country: PhoneInput always sends international E.164, and a number
+// without a "+"/"00" prefix is rejected instead of being given a guessed country.
+const DEFAULT_COUNTRY_CODE = null;
 
 /**
  * Kullanıcı telefonunu E.164'e normalize eder ve başka bir hesapta

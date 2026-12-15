@@ -90,15 +90,15 @@ describe('modül durumu: kapalı ile okunamadı ayrımı', () => {
 });
 
 describe('çekim uçlarına bağlı + expireOldKyc', () => {
-  it('bank/transactions/crypto çekim route\'larında kapı var, yatırmada yok', async () => {
+  it('transactions/crypto çekim route\'larında kapı var, yatırmada yok; bank oyuncu uçları yok', async () => {
     const find = (router, path, method = 'post') => router.stack.find(l => l.route?.path === path && l.route.methods[method]).route.stack.map(s => s.name);
     const bank = (await import('../src/routes/bank.js')).default;
     const tx = (await import('../src/routes/transactions.js')).default;
     const crypto = (await import('../src/routes/crypto.js')).default;
-    assert.ok(find(bank, '/withdraw').includes('kycGate'));
     assert.ok(find(tx, '/withdraw').includes('kycGate'));
     assert.ok(find(crypto, '/withdraw-request').includes('kycGate'));
-    assert.ok(!find(bank, '/deposit').includes('kycGate'));
+    // Bank transfer is no longer a player method: no /deposit or /withdraw route
+    assert.ok(!bank.stack.some(l => ['/deposit', '/withdraw', '/info'].includes(l.route?.path)));
     assert.ok(!find(tx, '/deposit').includes('kycGate'));
   });
 

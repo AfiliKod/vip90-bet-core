@@ -123,7 +123,7 @@ export async function load(count) {
       slikairDocs.push({
         userId, requestId: `seed_${crypto.randomBytes(12).toString('hex')}`,
         amount: randomFloat(20, 1500), currency: 'EUR', paymentMethod: 'card',
-        email: `seed_payment_${i}@seed.local`, country: 'TR',
+        email: `seed_payment_${i}@seed.local`, country: 'DE',
         status: pickWeighted([['succeeded', 60], ['created', 15], ['failed', 15], ['pending', 10]]),
         isSeed: true, createdAt,
       });

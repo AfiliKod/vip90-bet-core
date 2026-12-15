@@ -54,7 +54,7 @@ Events are stored in `ActivityEvent` (`server/src/models/ActivityEvent.js`) and 
 
 ### Verifying it end to end
 
-`server/scripts/verify-activity-feed.mjs` drives the feed in a browser against a **local** installation (it refuses a non-localhost `MONGODB_URI`): it approves a bank deposit and checks the row arrives over the socket without a reload, writes two in-house rounds and checks they fold into one session row, then opens a row's details and follows "View user" to the player's slide-over. Last run 2026-10-03: 8/8 PASS. On a live site, `server/scripts/verify-activity-feed-prod.mjs` runs the same three checks through the HTTP API and Socket.IO with a dedicated **test** account that is both admin and has a small balance (it creates a ₺10 deposit for that account and plays two ₺1 Dice rounds; it touches no other user). Last production run 2026-10-03: 10/10 PASS.
+`server/scripts/verify-activity-feed.mjs` drives the feed in a browser against a **local** installation (it refuses a non-localhost `MONGODB_URI`): it approves a bank deposit and checks the row arrives over the socket without a reload, writes two in-house rounds and checks they fold into one session row, then opens a row's details and follows "View user" to the player's slide-over. Last run 2026-10-03: 8/8 PASS. On a live site, `server/scripts/verify-activity-feed-prod.mjs` runs the same three checks through the HTTP API and Socket.IO with a dedicated **test** account that is both admin and has a small balance (it creates a 10.00 deposit for that account and plays two 1.00 Dice rounds; it touches no other user). Last production run 2026-10-03: 10/10 PASS.
 
 ### Endpoints
 
@@ -67,7 +67,7 @@ Events are stored in `ActivityEvent` (`server/src/models/ActivityEvent.js`) and 
 
 ## Dashboard pending-finance table
 
-The Dashboard's **Pending finance** card lists the approval queue: pending crypto deposits (`CryptoDeposit.status: 'pending_approval'`), pending crypto withdrawals and pending bank deposit/withdrawal requests, **longest waiting first**. Each row shows the player, the TRY amount (plus the USDT amount for crypto), the method, a risk tag and the waiting time. Risk tag: the player's risk-engine profile `HIGH`/`CRITICAL` → *High*; otherwise VIP level ≥ 2 → *VIP*; otherwise the profile level, or *Low* for KYC-approved players without a profile, else *Medium*. The *VIP* / *High* buttons filter on that tag.
+The Dashboard's **Pending finance** card lists the approval queue: pending crypto deposits (`CryptoDeposit.status: 'pending_approval'`), pending crypto withdrawals and bank deposit/withdrawal requests still pending from before bank transfer was removed, **longest waiting first**. Each row shows the player, the TRY amount (plus the USDT amount for crypto), the method, a risk tag and the waiting time. Risk tag: the player's risk-engine profile `HIGH`/`CRITICAL` → *High*; otherwise VIP level ≥ 2 → *VIP*; otherwise the profile level, or *Low* for KYC-approved players without a profile, else *Medium*. The *VIP* / *High* buttons filter on that tag.
 
 Source: `GET /api/admin/queues/pending-finance?limit=` (`admin:transactions:read`, default 5, max 50) → `{ items: [{ ref, kind, userId, username, amount, usdtAmount, risk, status, createdAt }] }`, `server/src/services/pendingFinance.js`. Until 2026-10-03 the card read fields the old endpoints did not return, so player and amount showed "—" and risk was always *Medium*.
 

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { defineTenantModel } from '../tenancy/models.js';
 import { registerTenantIndexes } from '../tenancy/indexRegistry.js';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const CasinoRoundSchema = new mongoose.Schema({
   tenantId:      { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: false, index: true, immutable: true },
@@ -13,7 +14,7 @@ const CasinoRoundSchema = new mongoose.Schema({
   net:           { type: Number, required: true },
   balanceBefore: { type: Number, required: true },
   balanceAfter:  { type: Number, required: true },
-  currency:      { type: String, default: 'TRY', uppercase: true, trim: true },
+  currency:      { type: String, default: DEFAULT_CURRENCY_CODE, uppercase: true, trim: true },
   palaceUserCode: { type: String, default: null, index: true },
   note:          { type: String, default: '' },  // 'bet_cancel' | 'bonus_call:<id>'
   isSeed:        { type: Boolean, default: false, index: true },

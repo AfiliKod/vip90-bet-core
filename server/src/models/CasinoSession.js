@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { defineTenantModel } from '../tenancy/models.js';
 import { registerTenantIndexes } from '../tenancy/indexRegistry.js';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const CasinoSessionSchema = new mongoose.Schema({
   tenantId:      { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: false, index: true, immutable: true },
@@ -9,7 +10,7 @@ const CasinoSessionSchema = new mongoose.Schema({
   gameId:        { type: String, required: true },
   gameTitle:     { type: String, default: '' },
   initialBalance: { type: Number, required: true },
-  currency:      { type: String, default: 'TRY', uppercase: true, trim: true },
+  currency:      { type: String, default: DEFAULT_CURRENCY_CODE, uppercase: true, trim: true },
   transferredAt: { type: Date, required: true },
   // F3: 'provider' = the session's money sits at the provider until the close;
   // callbacks only record rounds (walletId 'igames' ledger rows) and the close

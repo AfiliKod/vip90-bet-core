@@ -7,16 +7,16 @@
  * state değil, `formatMoney`'in senkron okuyabileceği düz bir değer.
  *
  * Sunucudan hiç veri gelmeden önce (ya da fetch başarısız olursa) varsayılan
- * TRY ile devam eder — hiçbir çağrı throw etmez.
+ * USD ile devam eder — hiçbir çağrı throw etmez.
  *
  * Sayı biçimi (binlik/ondalık ayırıcı, sembol konumu) ayrıca aktif ARAYÜZ
- * diline göre de değişebilir — ör. İngilizce arayüzde TRY tutarı "₺1,000.00"
- * olarak görünmeli, "₺1.000,00" (tr-TR biçimi) değil. `setMoneyLocale`,
+ * diline göre de değişebilir — ör. Almanca arayüzde USD tutarı "1.000,00 $"
+ * olarak görünmeli, "$1,000.00" (en-US biçimi) değil. `setMoneyLocale`,
  * I18nProvider'ın locale değişimlerinde çağrılır (bkz. I18nProvider.jsx);
  * hiç çağrılmazsa (ör. testlerde) eski davranış — `currency.locale` — geçerli.
  */
 
-const DEFAULT_CURRENCY = { code: 'TRY', symbol: '₺', locale: 'tr-TR' };
+const DEFAULT_CURRENCY = { code: 'USD', symbol: '$', locale: 'en-US' };
 
 let activeCurrency = DEFAULT_CURRENCY;
 let uiLocale = null;

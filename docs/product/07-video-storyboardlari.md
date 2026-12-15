@@ -143,9 +143,9 @@ Editing the banner, campaign block, and section order from the panel.
 
 ## Group 6 — Payment Flow (2 videos) — **ready to film today**
 
-### V6.1 — "Depositing via Bank Transfer" (85 sec)
+### V6.1 — "Depositing via Bank Transfer" (85 sec) — **dropped 2026-12-15**
 
-Player side: creating a deposit request. Admin side: approving the request, balance being updated.
+Bank transfer is no longer a player payment method, so this video is not filmed.
 
 ### V6.2 — "Depositing Crypto via USDT-TRC20" (85 sec)
 

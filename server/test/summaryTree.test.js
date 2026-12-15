@@ -10,13 +10,18 @@ const ROWS = [
 ];
 
 describe('buildSummaryTree', () => {
-  test('varsayılan: football ilk spor, Turkey ilk ülke (ham kaynak verisi İngilizce olmalı)', () => {
+  test('varsayılan: football ilk spor, öncelikli ülke yok (ligler sayıya göre)', () => {
     const { sports } = buildSummaryTree(ROWS);
     assert.strictEqual(sports[0].sport, 'football');
     assert.strictEqual(sports[1].sport, 'basketball');
     const football = sports[0];
-    assert.strictEqual(football.leagues[0].country, 'Turkey');
-    assert.strictEqual(football.leagues[1].country, 'England');
+    assert.strictEqual(football.leagues[0].country, 'England');
+    assert.strictEqual(football.leagues[1].country, 'Turkey');
+  });
+
+  test('priorityCountry verilirse o ülkenin ligleri önce', () => {
+    const { sports } = buildSummaryTree(ROWS, { priorityCountry: 'Turkey' });
+    assert.strictEqual(sports[0].leagues[0].country, 'Turkey');
   });
 
   test('override: prioritySport=basketball ise basketball ilk sırada', () => {

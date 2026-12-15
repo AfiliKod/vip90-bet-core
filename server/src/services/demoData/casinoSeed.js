@@ -26,7 +26,7 @@ function randomRound(userId, isSeed, createdAt) {
   // Hedef RTP ~%96 (gerçekçi inhouse house-edge): p · (1+m)/2 ≈ 0.96
   // Eski oran (p=0.45, m=5) RTP=%135 üretiyordu → analytics GGR = −net
   // formülüyle seed'i kar-ZARAR hesabında oyuncu lehine çevirip
-  // Dashboard combined total'i negatife çekiyordu (₺-43.4B = −43.4k).
+  // Dashboard combined total'i negatife çekiyordu (-43.4B = −43.4k).
   const win = random() < 0.40;
   const payout = win ? randomFloat(bet, bet * 3.8) : 0;
   return {

@@ -99,7 +99,7 @@ eklentiler sağlar.
 
 - Hesap, e-posta doğrulama, şifre sıfırlama; e-posta/şifre + Google/Telegram
   girişi + **Web3 cüzdan imzasıyla** kayıt/giriş.
-- Cüzdan defteri (atomik, idempotent), banka havalesi (admin onay kuyruğu),
+- Cüzdan defteri (atomik, idempotent), kripto (USDT-TRC20) ve kart ödemeleri,
   bonus/çevrim (wagering) motoru, VIP programı, referans komisyonu.
 - Admin: roller/izinler (RBAC), TOTP 2FA, denetim kaydı, risk motoru ve
   kuralları, uzlaşma (reconciliation) çerçevesi, sorumlu oyun kontrolleri,

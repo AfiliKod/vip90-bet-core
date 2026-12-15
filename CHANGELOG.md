@@ -18,6 +18,27 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Banka havalesi ve TR/TRY varsayılanları kaldırıldı
+
+**Kırılan Değişiklikler**
+- Banka havalesi artık oyuncu ödeme yöntemi değil. `GET /api/bank/info`, `POST /api/bank/deposit` ve `POST /api/bank/withdraw` kaldırıldı (404). `GET /api/bank/requests` ve yönetici onay/red uçları geçmiş ve bekleyen talepler için kalır. `BANK_NAME`, `BANK_BRANCH`, `BANK_HOLDER`, `BANK_IBAN` artık okunmaz.
+- TRY desteklenen para birimi değil; varsayılan para birimi USD. Aktif para birimi olarak `TRY` kayıtlı bir kurulum USD'ye düşer (tutarlar çevrilmez, yalnız sembol ve biçim değişir). Kurulum sihirbazı, yönetici paneli ve platform konsolu TRY sunmaz. Para birimi taşıyan modellerin (`Transaction`, `Bet`, `CasinoRound`, `CasinoSession`, `InhousePlaySession`, `BankDepositRequest`, `CryptoDeposit`, `ReferralCommission`, `TenantDailyStat`, `Jurisdiction`, `Partner`, `PartnerOperatorLink`, `PartnerStatement`, `OperatorFeePlan`) varsayılanı `USD` oldu; daha önce yazılmış kayıtlar `TRY` olarak kalır. `aggregateTenantDailyStat` para birimi verilmezse artık `USD` satırlarını toplar.
+- Varsayılan saat dilimi `Europe/Istanbul` yerine `UTC`. Saat dilimini panelden kaydetmemiş bir kurulumda saatler UTC gösterilir; eski görünüm için **Ayarlar → Genel → Bölge** altından seçin.
+- Telefon numaraları artık varsayılan ülke (Türkiye, +90) varsaymaz: `+` ya da `00` ile başlamayan ulusal biçimdeki numara reddedilir (`INVALID_PHONE`). Kayıt formundaki ülke seçici önceden seçili gelmez.
+- Bahis sayfasının öncelikli ülkesi varsayılan olarak boş (önceden `Turkey`); ülke seçilmemişse ligler etkinlik sayısına göre sıralanır. Yönetici panelinde "Yok" seçilebilir.
+
+**Değişti**
+- Oyuncu para yatırma/çekme ekranı: banka seçeneği, IBAN kutusu ve TR IBAN alanı kalktı; varsayılan yöntem kripto. Çekimde yalnız kripto, yatırmada kripto ve (açıksa) Slikair görünür. Eski `?method=bank` bağlantıları kriptoya düşer.
+- `/api/transactions/withdraw` IBAN'ı artık ülkeden bağımsız doğrular (ISO 13616, mod-97); TR + 24 hane şartı kalktı.
+- Sunucu mesajlarındaki ve etkinlik özetlerindeki sabit `₺` kalktı; tutarlar aktif para birimiyle biçimlenir.
+- Hukuki metinler: Türkiye Cumhuriyeti maddesi, YEDAM yardım hattı ve banka transferi ifadeleri kaldırıldı; örnek tutarlar USD. Çok operatörlü kurulumda yeni operatörün varsayılanları `USD` / `UTC` / `en-US`.
+
+**Eklendi**
+- `server/scripts/migrate-static-pages-neutral.mjs`: mevcut kurulumdaki tohumlanmış statik sayfaları yeni metinlere çevirir. Yalnız eski tohum metniyle birebir aynı satırlara dokunur; varsayılanı kuru çalıştırmadır, `--commit` ile yazar.
+
+**Kaldırıldı**
+- Kullanılmayan ve `₺` ya da banka metni taşıyan 48 çeviri anahtarı (8 dil). Yeni anahtar: `admin.moduleCards.priorityCountryNone`.
+
 ### Casino oturumu incelemesi: oyuncu ve yönetici metinleri
 
 **Eklendi**

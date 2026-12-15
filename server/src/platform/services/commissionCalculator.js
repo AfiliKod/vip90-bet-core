@@ -1,4 +1,5 @@
 import { findNgrRuleViolation } from './ngrRules.js';
+import { DEFAULT_CURRENCY_CODE } from '../../currency/registry.js';
 /**
  * Pure Commission & Sportsbook Fee Calculator Engine.
  *
@@ -33,7 +34,7 @@ export function roundMoney(value, decimals = 2) {
 }
 
 /**
- * Convert a major currency amount (e.g. 10.50 TRY) to integer minor units (1050 cents).
+ * Convert a major currency amount (e.g. 10.50 USD) to integer minor units (1050 cents).
  * Uses exponential conversion to prevent floating-point multiplication errors.
  *
  * @param {number} value
@@ -251,7 +252,7 @@ export function calculateCommissionForPeriod({ partner, links = [], stats = [], 
   const byCurrency = {};
 
   for (const stat of stats) {
-    const currency = stat.currency || 'TRY';
+    const currency = stat.currency || DEFAULT_CURRENCY_CODE;
     if (!byCurrency[currency]) {
       byCurrency[currency] = {
         currency,
