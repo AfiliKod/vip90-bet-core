@@ -5,7 +5,7 @@ import { createFormatters, DEFAULT_TIMEZONE } from './format.js';
 
 /**
  * U5 — Operatör saat dilimi bir kez çekilir, modül önbelleğinde tutulur.
- * Uç erişilemezse varsayılan (Europe/Istanbul) ile devam — sayfa kırılmaz.
+ * Uç erişilemezse varsayılan (UTC) ile devam — sayfa kırılmaz.
  */
 let tzPromise = null;
 function fetchTimezone() {

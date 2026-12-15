@@ -4,6 +4,7 @@ import PartnerStatement from '../../models/PartnerStatement.js';
 import Tenant from '../../models/Tenant.js';
 import Partner from '../../models/Partner.js';
 import { roundMoney, findActiveFeePlan, toMinorUnits, fromMinorUnits, multiplyMinorUnitsByRate } from './commissionCalculator.js';
+import { DEFAULT_CURRENCY_CODE } from '../../currency/registry.js';
 
 /**
  * Cross-tenant performance report aggregating turnover and GGR across operators.
@@ -12,10 +13,10 @@ import { roundMoney, findActiveFeePlan, toMinorUnits, fromMinorUnits, multiplyMi
  * @param {string} params.from - Start date (YYYY-MM-DD inclusive)
  * @param {string} params.to - End date (YYYY-MM-DD inclusive)
  * @param {string} [params.groupBy='tenant'] - 'tenant' or 'day'
- * @param {string} [params.currency='TRY'] - Monocurrency filter
+ * @param {string} [params.currency='USD'] - Monocurrency filter
  * @returns {Promise<{ report: Array<object>, totals: object, currency: string, period: { from: string, to: string } }>}
  */
-export async function getCrossTenantPerformanceReport({ from, to, groupBy = 'tenant', currency = 'TRY' }) {
+export async function getCrossTenantPerformanceReport({ from, to, groupBy = 'tenant', currency = DEFAULT_CURRENCY_CODE }) {
   const match = { date: { $gte: from, $lte: to }, currency };
   const stats = await TenantDailyStat.find(match).populate('tenantId', 'key name').lean();
 
@@ -93,10 +94,10 @@ export async function getCrossTenantPerformanceReport({ from, to, groupBy = 'ten
  * @param {object} params
  * @param {string} params.from - Start date (YYYY-MM-DD inclusive)
  * @param {string} params.to - End date (YYYY-MM-DD inclusive)
- * @param {string} [params.currency='TRY'] - Monocurrency filter
+ * @param {string} [params.currency='USD'] - Monocurrency filter
  * @returns {Promise<{ report: Array<object>, totals: object, currency: string, period: { from: string, to: string } }>}
  */
-export async function getSportsbookOddsReport({ from, to, currency = 'TRY' }) {
+export async function getSportsbookOddsReport({ from, to, currency = DEFAULT_CURRENCY_CODE }) {
   const stats = await TenantDailyStat.find({ date: { $gte: from, $lte: to }, currency })
     .populate('tenantId', 'key name')
     .lean();
@@ -164,13 +165,13 @@ export async function getSportsbookOddsReport({ from, to, currency = 'TRY' }) {
  * Partner commercial balances report aggregating statement balances per partner.
  *
  * @param {object} [params]
- * @param {string} [params.currency='TRY']
+ * @param {string} [params.currency='USD']
  * @param {string} [params.partnerId]
  * @param {string} [params.from]
  * @param {string} [params.to]
  * @returns {Promise<{ report: Array<object>, totals: object, currency: string, period?: { from: string, to: string } }>}
  */
-export async function getPartnerCommercialBalancesReport({ currency = 'TRY', partnerId, from, to } = {}) {
+export async function getPartnerCommercialBalancesReport({ currency = DEFAULT_CURRENCY_CODE, partnerId, from, to } = {}) {
   const partnerMatch = partnerId ? { _id: partnerId } : {};
   const partners = await Partner.find(partnerMatch).lean();
   const partnerMap = new Map(partners.map((p) => [String(p._id), p]));

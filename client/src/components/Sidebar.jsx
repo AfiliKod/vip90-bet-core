@@ -63,7 +63,7 @@ export default function Sidebar() {
     }
   }
 
-  // Sport sırası. Summary modunda summary'nin verdiği sıra (futbol+Türkiye önce) korunur;
+  // Sport sırası. Summary modunda summary'nin verdiği sıra (öncelikli spor ve ülke önce) korunur;
   // events modunda mevcut SPORT_ORDER + favori sıralaması.
   let sports;
   if (useSummaryTree) {

@@ -3,7 +3,7 @@ import { billingApi } from '../../api/client.js';
 
 const h = React.createElement;
 
-export function formatMoney(amount, currency = 'TRY') {
+export function formatMoney(amount, currency = 'USD') {
   if (amount === undefined || amount === null || isNaN(amount)) return `0.00 ${currency}`;
   const formatted = Number(amount).toLocaleString('tr-TR', {
     minimumFractionDigits: 2,
@@ -71,7 +71,7 @@ export default function BillingDashboard() {
       statusCounts[s.status] += 1;
     }
 
-    const cur = s.currency || 'TRY';
+    const cur = s.currency || 'USD';
     if (!currencyStats[cur]) {
       currencyStats[cur] = { revShare: 0, wholesale: 0, totalNet: 0 };
     }
@@ -185,7 +185,7 @@ export default function BillingDashboard() {
         { className: 'p-5 rounded-lg bg-slate-900 border border-slate-800 shadow-sm' },
         h('div', { className: 'text-xs font-medium text-slate-400 uppercase tracking-wider' }, 'Gelir Paylaşımı (RevShare)'),
         currencies.length === 0
-          ? h('div', { className: 'text-2xl font-bold text-slate-500 mt-2' }, '0.00 TRY')
+          ? h('div', { className: 'text-2xl font-bold text-slate-500 mt-2' }, '0.00 USD')
           : h(
               'div',
               { className: 'mt-2 space-y-1' },
@@ -206,7 +206,7 @@ export default function BillingDashboard() {
         { className: 'p-5 rounded-lg bg-slate-900 border border-slate-800 shadow-sm' },
         h('div', { className: 'text-xs font-medium text-slate-400 uppercase tracking-wider' }, 'Toptan / Platform Ücreti'),
         currencies.length === 0
-          ? h('div', { className: 'text-2xl font-bold text-slate-500 mt-2' }, '0.00 TRY')
+          ? h('div', { className: 'text-2xl font-bold text-slate-500 mt-2' }, '0.00 USD')
           : h(
               'div',
               { className: 'mt-2 space-y-1' },

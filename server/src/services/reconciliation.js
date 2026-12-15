@@ -123,12 +123,12 @@ async function fetchInternalRecords(job) {
       records = await Transaction.find({ ...query, type: 'withdraw', ...filters }).limit(INTERNAL_FETCH_CAP).lean();
       break;
     case 'cryptoDeposit': {
-      // CryptoDeposit'in tutarı (usdtAmount) Transaction'ın TRY tutarından
+      // CryptoDeposit'in tutarı (usdtAmount) Transaction'ın site para birimi tutarından
       // farklı bir birimde (USDT) — dış kaynak da (TronGrid) USDT döndüreceği
       // için compareRecords'un jenerik amount/referenceId karşılaştırmasını
       // değiştirmeden, eşleşme alanlarını buradan senkronize ediyoruz:
       // referenceId=txHash (TronGrid'in transaction_id'siyle eşleşecek anahtar),
-      // amount=usdtAmount (TRY'ye çevrilmeden, on-chain birimle karşılaştırma).
+      // amount=usdtAmount (site para birimine çevrilmeden, on-chain birimle karşılaştırma).
       const deposits = await CryptoDeposit.find({ ...query, ...filters }).limit(INTERNAL_FETCH_CAP).lean();
       records = deposits.map(d => ({ ...d, referenceId: d.txHash, amount: d.usdtAmount }));
       break;

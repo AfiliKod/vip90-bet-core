@@ -20,10 +20,10 @@ function fakeBackend({ initial = {} } = {}) {
 }
 
 describe('createTimezoneStore — operatör saat dilimi ayarı', () => {
-  test('DB kaydı yoksa varsayılan Europe/Istanbul döner', async () => {
+  test('DB kaydı yoksa varsayılan UTC döner', async () => {
     const backend = fakeBackend();
     const s = createTimezoneStore(backend);
-    assert.strictEqual(await s.get(), 'Europe/Istanbul');
+    assert.strictEqual(await s.get(), 'UTC');
   });
 
   test('DB değeri varsa o döner', async () => {

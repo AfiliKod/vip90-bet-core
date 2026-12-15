@@ -11,7 +11,7 @@
  * sayı/yüzde formatlayıcıları vardır.
  */
 
-export const DEFAULT_TIMEZONE = 'Europe/Istanbul';
+export const DEFAULT_TIMEZONE = 'UTC';
 
 const INVALID = '—';
 

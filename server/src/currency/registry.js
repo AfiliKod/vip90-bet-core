@@ -4,16 +4,16 @@
  * Site genelinde tek bir aktif para birimi vardır (operatör panelden seçer).
  * `theme/registry.js` ve `modules/registry.js` ile aynı DI deseni: saf store
  * + injected `load`, DB erişilemezse/bozuk değer varsa sessizce varsayılana
- * (TRY) düşer — asla throw etmez.
+ * (USD) düşer — asla throw etmez. Bilinmeyen/kaldırılmış bir kod da (ör. TRY,
+ * 2026-12-15'te listeden çıkarıldı) aynı şekilde USD'ye düşer.
  */
 
 export const CURRENCY_DEFINITIONS = [
-  { code: 'TRY', symbol: '₺', locale: 'tr-TR' },
   { code: 'USD', symbol: '$', locale: 'en-US' },
   { code: 'EUR', symbol: '€', locale: 'de-DE' },
 ];
 
-export const DEFAULT_CURRENCY_CODE = 'TRY';
+export const DEFAULT_CURRENCY_CODE = 'USD';
 
 const TTL_MS = 30 * 1000;
 

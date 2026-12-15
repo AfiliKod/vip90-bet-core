@@ -19,7 +19,7 @@
 │              Admin Panel                      │
 │  - Payment enable/disable toggle              │
 │  - Wallet address management                  │
-│  - Currency conversion rate (USDT↔TRY)       │
+│  - Currency conversion rate (USDT↔site)      │
 │  - Network selection (Mainnet/Testnet)        │
 │  - Auto-limit settings                        │
 │  - Transaction monitoring                     │
@@ -209,7 +209,7 @@ Return 409 ACTIVE_BONUS_LOCK
 {
   error: "ACTIVE_BONUS_LOCK",
   locked: 200,
-  message: "200₺ bonus locked. Do you want to forfeit?"
+  message: "$200 bonus locked. Do you want to forfeit?"
 }
         │
         ▼
@@ -261,18 +261,18 @@ newWithdrawable = newBalance
 ### Example
 
 ```
-User: balance = 1000₺, active bonus wagering = 200₺
+User: balance = $1000, active bonus wagering = $200
 locked = 200
 withdrawable = 800
 
-User wants to withdraw 500₺:
+User wants to withdraw $500:
   500 ≤ 800 → Allowed
 
-User wants to withdraw 900₺:
+User wants to withdraw $900:
   900 > 800 → Request bonus forfeit approval
-  Forfeit: 200₺ bonus removed
-  New balance: 800₺
-  New withdrawable: 800₺
+  Forfeit: $200 bonus removed
+  New balance: $800
+  New withdrawable: $800
   900 > 800 → "Insufficient balance"
 ```
 
@@ -308,7 +308,7 @@ export const CRYPTO_SETTINGS = {
   minWithdraw: 5,
 
   // Configurable in the admin panel
-  usdtTryRate: 1,               // 1 USDT = X TRY conversion rate
+  usdtTryRate: 1,               // 1 USDT = X site-currency units
   network: 'mainnet',           // mainnet | shasta | nile
 };
 ```

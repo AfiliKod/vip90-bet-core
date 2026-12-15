@@ -8,6 +8,7 @@ import { getTenancyMode } from '../config/tenancy.js';
 import { getDefaultTenantId } from '../tenancy/defaultTenantId.js';
 import { clientsRoom } from '../tenancy/tenantKeys.js';
 import { publishToTenant } from '../socket/publish.js';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 /**
  * "Son Kazananlar" simülasyonu — kullanıcı isteği üzerine P3'ün gerçek
@@ -156,10 +157,10 @@ export function regeneratePool(tenantId = getDefaultTenantId()) {
 /** Oyunun tipik bahis ölçeğine göre kabaca inandırıcı bir kazanç üretir. */
 function randomAmount() {
   // Düz uniform yerine hafif logaritmik dağılım — çoğu kazanç orta bantta,
-  // ara sıra "büyük vuruş" görünsün (reference'taki ₺45k–₺125k gibi).
+  // ara sıra "büyük vuruş" görünsün (45k–125k gibi).
   const t = Math.random() ** 2; // 0'a yakın daha olası
   const amount = config.amountMin + t * (config.amountMax - config.amountMin);
-  return Math.round(amount / 5) * 5; // ₺5'e yuvarla, "525,00" gibi doğal bir sayı
+  return Math.round(amount / 5) * 5; // 5'e yuvarla, "525,00" gibi doğal bir sayı
 }
 
 function fireInhouseWin() {
@@ -172,7 +173,7 @@ function fireInhouseWin() {
     gameId: `inhouse-${gameId}`,
     gameTitle: INHOUSE_GAME_TITLES[gameId],
     amount: randomAmount(),
-    currency: 'TRY',
+    currency: DEFAULT_CURRENCY_CODE,
   });
 }
 
@@ -210,7 +211,7 @@ async function fireCasinoWin() {
     gameTitle: game.game_name,
     image: game.game_image_narrow || game.game_image || null,
     amount: randomAmount(),
-    currency: 'TRY',
+    currency: DEFAULT_CURRENCY_CODE,
   });
 }
 
@@ -251,7 +252,7 @@ export function releaseBettingWinsForEvent(event) {
       gameId: `bet-${key}`,
       gameTitle: eventTitle,
       amount: randomAmount(),
-      currency: 'TRY',
+      currency: DEFAULT_CURRENCY_CODE,
     });
   }
 }

@@ -65,7 +65,7 @@ test('GET /api/platform/reports/cross-tenant aggregates portfolio performance ac
   await TenantDailyStat.create({
     tenantId: t1._id,
     date: '2026-11-01',
-    currency: 'TRY',
+    currency: 'USD',
     casinoTurnover: 50000,
     casinoGgr: 10000,
     sportsTurnover: 20000,
@@ -75,7 +75,7 @@ test('GET /api/platform/reports/cross-tenant aggregates portfolio performance ac
   await TenantDailyStat.create({
     tenantId: t2._id,
     date: '2026-11-01',
-    currency: 'TRY',
+    currency: 'USD',
     casinoTurnover: 30000,
     casinoGgr: 6000,
     sportsTurnover: 10000,
@@ -94,7 +94,7 @@ test('GET /api/platform/reports/cross-tenant aggregates portfolio performance ac
     assert.equal(body.report.length, 2);
     assert.equal(body.totals.casinoTurnover, 80000);
     assert.equal(body.totals.totalGgr, 22000); // 14000 + 8000
-    assert.equal(body.currency, 'TRY');
+    assert.equal(body.currency, 'USD');
     assert.deepEqual(body.period, { from: '2026-11-01', to: '2026-11-30' });
   } finally {
     server.close();
@@ -109,7 +109,7 @@ test('GET /api/platform/reports/cross-tenant?groupBy=day groups portfolio perfor
   await TenantDailyStat.create({
     tenantId: t1._id,
     date: '2026-11-02',
-    currency: 'TRY',
+    currency: 'USD',
     casinoTurnover: 25000,
     casinoGgr: 5000,
     sportsTurnover: 10000,
@@ -196,7 +196,7 @@ test('GET /api/platform/reports/sportsbook-odds calculates fixed and turnover fe
       model: 'both',
       fixedMonthlyFee: 2500,
       turnoverRate: 0.015,
-      currency: 'TRY',
+      currency: 'USD',
     },
     createdBy: staff._id,
   });
@@ -210,7 +210,7 @@ test('GET /api/platform/reports/sportsbook-odds calculates fixed and turnover fe
       model: 'turnover_percentage',
       fixedMonthlyFee: 0,
       turnoverRate: 0.02,
-      currency: 'TRY',
+      currency: 'USD',
     },
     createdBy: staff._id,
   });
@@ -306,13 +306,13 @@ test('GET /api/platform/reports/partner-balances aggregates partner statement ba
   const partner1 = await Partner.create({ key: 'p-alpha', name: 'Partner Alpha', createdBy: staff._id });
   const partner2 = await Partner.create({ key: 'p-beta', name: 'Partner Beta', createdBy: staff._id });
 
-  // Partner 1: 1 issued statement (12000 TRY) and 1 settled (8000 TRY)
+  // Partner 1: 1 issued statement (12000 USD) and 1 settled (8000 USD)
   await PartnerStatement.create({
     statementNumber: 'STMT-PA-01',
     partnerId: partner1._id,
     periodStart: '2026-10-01',
     periodEnd: '2026-10-31',
-    currency: 'TRY',
+    currency: 'USD',
     status: 'settled',
     finalAmount: 8000,
     createdBy: staff._id,
@@ -323,19 +323,19 @@ test('GET /api/platform/reports/partner-balances aggregates partner statement ba
     partnerId: partner1._id,
     periodStart: '2026-11-01',
     periodEnd: '2026-11-30',
-    currency: 'TRY',
+    currency: 'USD',
     status: 'issued',
     finalAmount: 12000,
     createdBy: staff._id,
   });
 
-  // Partner 2: 1 draft statement (5000 TRY)
+  // Partner 2: 1 draft statement (5000 USD)
   await PartnerStatement.create({
     statementNumber: 'STMT-PB-01',
     partnerId: partner2._id,
     periodStart: '2026-11-01',
     periodEnd: '2026-11-30',
-    currency: 'TRY',
+    currency: 'USD',
     status: 'draft',
     finalAmount: 5000,
     createdBy: staff._id,
@@ -344,7 +344,7 @@ test('GET /api/platform/reports/partner-balances aggregates partner statement ba
   const { server, base } = await createServer();
 
   try {
-    const res = await fetch(`${base}/api/platform/reports/partner-balances?currency=TRY`, {
+    const res = await fetch(`${base}/api/platform/reports/partner-balances?currency=USD`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(res.status, 200);
@@ -373,7 +373,7 @@ test('GET /api/platform/reports/partner-balances aggregates partner statement ba
   }
 });
 
-test('Currency isolation: stats in another currency are not mixed into TRY report', async () => {
+test('Currency isolation: stats in another currency are not mixed into USD report', async () => {
   const staff = await StaffAccount.findOne({ email: 'repstaff@example.com' });
   const token = signStaffAccess(staff, { scopeType: 'platform', scopeId: null, amr: ['pwd', 'otp'] });
   const t1 = await Tenant.findOne({ key: 'rep-t1' });
@@ -392,13 +392,13 @@ test('Currency isolation: stats in another currency are not mixed into TRY repor
   const { server, base } = await createServer();
 
   try {
-    // TRY query: EUR amounts must NOT be added
-    const resTry = await fetch(`${base}/api/platform/reports/cross-tenant?from=2026-11-01&to=2026-11-01&currency=TRY`, {
+    // USD query: EUR amounts must NOT be added
+    const resTry = await fetch(`${base}/api/platform/reports/cross-tenant?from=2026-11-01&to=2026-11-01&currency=USD`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(resTry.status, 200);
     const bodyTry = await resTry.json();
-    assert.equal(bodyTry.currency, 'TRY');
+    assert.equal(bodyTry.currency, 'USD');
     assert.equal(bodyTry.totals.casinoTurnover, 80000); // 50000 + 30000, NOT 180000
 
     // EUR query: only EUR amounts

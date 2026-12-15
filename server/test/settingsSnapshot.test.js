@@ -157,14 +157,14 @@ describe('Task 8: Settings single-mode snapshot parity', () => {
     const betting = await getBettingDisplaySettings();
     assert.deepEqual(betting, {
       prioritySport: 'football',
-      priorityCountry: 'Turkey',
+      priorityCountry: null,
     });
 
     // 13. localeStore baseline
     assert.equal(await localeStore.get(), 'tr');
 
     // 14. timezoneStore baseline
-    assert.equal(await timezoneStore.get(), 'Europe/Istanbul');
+    assert.equal(await timezoneStore.get(), 'UTC');
 
     // 15. opsSettings baseline
     assert.equal(await opsSettings.get('TELEGRAM_BOT_TOKEN'), null);
@@ -180,8 +180,8 @@ describe('Task 8: Settings single-mode snapshot parity', () => {
 
     // 18. currencyStore baseline
     const curr = await currencyStore.getActive();
-    assert.equal(curr.code, 'TRY');
-    assert.equal(curr.symbol, '₺');
+    assert.equal(curr.code, 'USD');
+    assert.equal(curr.symbol, '$');
 
     // 19. agentToggleStore baseline
     assert.equal(await agentToggleStore.isEnabled(), false);

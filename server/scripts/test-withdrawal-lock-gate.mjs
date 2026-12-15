@@ -23,7 +23,6 @@ const BonusWagering = (await import('../src/models/BonusWagering.js')).default;
 const Transaction = (await import('../src/models/Transaction.js')).default;
 const BankDepositRequest = (await import('../src/models/BankDepositRequest.js')).default;
 const txCtrl = await import('../src/controllers/transactions.js');
-const bankCtrl = await import('../src/controllers/bank.js');
 
 async function resetDb() {
   await User.deleteMany({ username: /^test_wlg_/ });
@@ -43,7 +42,7 @@ function fakeReqRes(userId, validated) {
   return { req, res, next, getResult: () => jsonResult, getStatus: () => statusCode };
 }
 
-const VALID_IBAN = 'TR330006100519786457841326';
+const VALID_IBAN = 'DE89370400440532013000';
 
 await resetDb();
 
@@ -121,53 +120,6 @@ await test('transactions.withdraw: confirmForfeit:true → bonus feda edilir, ba
   assert(withdrawTx.amount === -80, 'withdraw Transaction amount -80 olmalıydı');
 });
 
-await test('bank.createWithdraw: withdrawable aşan tutar + aktif bonus + confirmForfeit yok → 409 ACTIVE_BONUS_LOCK, talep oluşmaz', async () => {
-  await resetDb();
-  const user = await User.create({ username: 'test_wlg_u4', email: 'wlg4@test.com', password: 'x', balance: 150 });
-  await BonusWagering.create({
-    userId: user._id, source: 'promotion', description: 'Test',
-    bonusAmount: 100, wageringRequired: 3500, wageringProgress: 0,
-    multiplier: 35, status: 'active',
-  });
-
-  const { req, res, next } = fakeReqRes(user._id.toString(), { amount: 80, iban: VALID_IBAN, fullName: 'Test User', confirmForfeit: false });
-  let error;
-  await bankCtrl.createWithdraw(req, res, (e) => { error = e; });
-
-  assert(error !== undefined, 'Hata dönmeliydi');
-  assert(error.code === 'ACTIVE_BONUS_LOCK', `Error code ACTIVE_BONUS_LOCK olmalıydı, ${error.code} bulundu`);
-
-  const count = await BankDepositRequest.countDocuments({ userId: user._id });
-  assert(count === 0, 'Talep oluşturulmamalıydı');
-});
-
-await test('bank.createWithdraw: confirmForfeit:true → bonus feda edilir, talep withdrawable içinde kabul edilir', async () => {
-  await resetDb();
-  const user = await User.create({ username: 'test_wlg_u5', email: 'wlg5@test.com', password: 'x', balance: 150 });
-  await BonusWagering.create({
-    userId: user._id, source: 'promotion', description: 'Test',
-    bonusAmount: 100, wageringRequired: 3500, wageringProgress: 1750,
-    multiplier: 35, status: 'active',
-  });
-  // withdrawable (forfeit öncesi) = 50; wageringProgress %50 → forfeitAmount=50 → forfeit sonrası balance=100
-  // amount=80 > withdrawable(50) → forfeit tetiklenir; bank.createWithdraw balance'ı debit ETMEZ
-  // (sadece talep oluşturur), bu yüzden final balance forfeit sonrası değerde kalır: 100
-
-  const { req, res, next, getStatus } = fakeReqRes(user._id.toString(), { amount: 80, iban: VALID_IBAN, fullName: 'Test User', confirmForfeit: true });
-  await bankCtrl.createWithdraw(req, res, next);
-
-  assert(getStatus() === 201, 'HTTP 201 dönmeliydi');
-
-  const wagering = await BonusWagering.findOne({ userId: user._id });
-  assert(wagering.status === 'forfeited', 'wagering forfeited olmalıydı');
-
-  const updated = await User.findById(user._id);
-  assert(updated.balance === 100, `balance 100 olmalıydı (150-50 forfeit, talep balance'ı debit etmez), ${updated.balance} bulundu`);
-
-  const count = await BankDepositRequest.countDocuments({ userId: user._id, type: 'withdraw' });
-  assert(count === 1, 'Talep oluşturulmalıydı');
-});
-
 await test('transactions.withdraw: fresh/unwagered bonus (ratio=1.0) → forfeit yine de yetmiyor → 400 INSUFFICIENT_BALANCE, hiçbir şey bozulmaz', async () => {
   await resetDb();
   const user = await User.create({ username: 'test_wlg_u6', email: 'wlg6@test.com', password: 'x', balance: 150 });
@@ -194,33 +146,6 @@ await test('transactions.withdraw: fresh/unwagered bonus (ratio=1.0) → forfeit
 
   const updated = await User.findById(user._id);
   assert(updated.balance === 150, `balance değişmemeliydi (150), ${updated.balance} bulundu`);
-});
-
-await test('bank.createWithdraw: fresh/unwagered bonus (ratio=1.0) → forfeit yine de yetmiyor → 400 INSUFFICIENT_BALANCE, hiçbir şey bozulmaz', async () => {
-  await resetDb();
-  const user = await User.create({ username: 'test_wlg_u7', email: 'wlg7@test.com', password: 'x', balance: 150 });
-  await BonusWagering.create({
-    userId: user._id, source: 'promotion', description: 'Fresh bonus',
-    bonusAmount: 100, wageringRequired: 3500, wageringProgress: 0,
-    multiplier: 35, status: 'active',
-  });
-
-  const { req, res, next } = fakeReqRes(user._id.toString(), { amount: 80, iban: VALID_IBAN, fullName: 'Test User', confirmForfeit: true });
-  let error;
-  await bankCtrl.createWithdraw(req, res, (e) => { error = e; });
-
-  assert(error !== undefined, 'Hata dönmeliydi');
-  assert(error.status === 400, `HTTP status 400 olmalıydı, ${error.status} bulundu`);
-  assert(error.code === 'INSUFFICIENT_BALANCE', `Error code INSUFFICIENT_BALANCE olmalıydı, ${error.code} bulundu`);
-
-  const wagering = await BonusWagering.findOne({ userId: user._id });
-  assert(wagering.status === 'active', `wagering hâlâ active olmalıydı (forfeit edilmemeli), ${wagering.status} bulundu`);
-
-  const updated = await User.findById(user._id);
-  assert(updated.balance === 150, `balance değişmemeliydi (150), ${updated.balance} bulundu`);
-
-  const count = await BankDepositRequest.countDocuments({ userId: user._id });
-  assert(count === 0, 'Talep oluşturulmamalıydı');
 });
 
 await resetDb();

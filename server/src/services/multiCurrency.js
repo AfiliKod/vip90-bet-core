@@ -29,9 +29,9 @@ async function loadActiveCurrencies() {
     // Fallback to default currency if DB fails
     activeCurrencies = [{
       code: DEFAULT_CURRENCY_CODE,
-      name: 'Turkish Lira',
-      symbol: '₺',
-      locale: 'tr-TR',
+      name: 'US Dollar',
+      symbol: '$',
+      locale: 'en-US',
       exchangeRate: 1,
       isDefault: true,
       decimalPlaces: 2,
@@ -183,8 +183,8 @@ export async function convertAmount(amount, fromCode, toCode) {
   if (!fromCurrency) throw new Error(`Currency ${fromCode} not found`);
   if (!toCurrency) throw new Error(`Currency ${toCode} not found`);
   
-  // Convert to base currency (TRY) first, then to target
-  // exchangeRate represents: 1 unit of this currency = X TRY
+  // Convert to the base currency first, then to target
+  // exchangeRate represents: 1 unit of this currency = X base-currency units
   const baseAmount = amount * fromCurrency.exchangeRate;
   const result = baseAmount / toCurrency.exchangeRate;
   
@@ -247,9 +247,10 @@ export async function seedDefaultCurrencies() {
   
   const currencies = CURRENCY_DEFINITIONS.map(def => ({
     ...def,
-    exchangeRate: def.code === DEFAULT_CURRENCY_CODE ? 1 : 
-                  def.code === 'USD' ? 32.5 : // Approximate USD/TRY
-                  35.0, // Approximate EUR/TRY and others
+    // Approximate starting rates against the USD base; operators update them.
+    exchangeRate: def.code === DEFAULT_CURRENCY_CODE ? 1 :
+                  def.code === 'EUR' ? 1.08 :
+                  1,
     isDefault: def.code === DEFAULT_CURRENCY_CODE,
     isActive: true,
   }));

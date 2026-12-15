@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const schema = new mongoose.Schema({
   code: { type: String, required: true, unique: true, uppercase: true, trim: true },
@@ -34,7 +35,7 @@ const schema = new mongoose.Schema({
     
     // Currency restrictions
     allowedCurrencies: [{ type: String }],
-    defaultCurrency: { type: String, default: 'TRY' },
+    defaultCurrency: { type: String, default: DEFAULT_CURRENCY_CODE },
   },
   
   // Compliance rules

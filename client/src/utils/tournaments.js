@@ -66,7 +66,7 @@ export function medal(rank) {
 }
 
 /**
- * Tournaments carry a currency code ('TRY'); formatMoney takes a currency object.
+ * Tournaments carry a currency code (e.g. 'USD'); formatMoney takes a currency object.
  * The active currency is reused when the code matches, otherwise a minimal object
  * is built (Intl falls back to the code itself).
  */

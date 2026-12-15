@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { optionalTenantId, liveRoom } from '../tenancy/tenantKeys.js';
 import { publishToRoom, publishToTenant } from '../socket/publish.js';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 /**
  * Live Game Stream Service
@@ -89,7 +90,7 @@ export function addRecentWinner(winner) {
     gameId: winner.gameId,
     gameTitle: winner.gameTitle,
     amount: winner.amount,
-    currency: winner.currency || 'TRY',
+    currency: winner.currency || DEFAULT_CURRENCY_CODE,
     // Gerçek in-house kazananlarda yok (client winnerImage(gameId) ile
     // türetir); yalnızca Igames/casino fake-winners simülasyonu Igames'ın
     // gerçek CDN görselini buraya geçiyor (bkz. services/fakeWinners.js).

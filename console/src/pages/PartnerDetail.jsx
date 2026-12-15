@@ -240,7 +240,7 @@ export default function PartnerDetail({ partnerId: propPartnerId }) {
   const [commercialModel, setCommercialModel] = useState('revshare_ggr');
   const [commercialBase, setCommercialBase] = useState('ggr');
   const [rate, setRate] = useState('');
-  const [currency, setCurrency] = useState('TRY');
+  const [currency, setCurrency] = useState('USD');
   const [minimumFee, setMinimumFee] = useState(0);
   const [ngrDefinitionId, setNgrDefinitionId] = useState('');
   const [ngrDefinitionVersion, setNgrDefinitionVersion] = useState(1);
@@ -286,7 +286,7 @@ export default function PartnerDetail({ partnerId: propPartnerId }) {
         setCommercialModel(m);
         setCommercialBase(terms.base || (m === 'revshare_ngr' ? 'ngr' : m === 'turnover' ? 'turnover' : m === 'fixed' ? 'fixed' : 'ggr'));
         setRate(terms.rate !== undefined && terms.rate !== null ? String(terms.rate) : '');
-        setCurrency(terms.currency || 'TRY');
+        setCurrency(terms.currency || 'USD');
         setMinimumFee(terms.minimumFee ?? 0);
         setNgrDefinitionId(terms.ngrDefinitionId ? String(terms.ngrDefinitionId) : '');
         setNgrDefinitionVersion(terms.ngrDefinitionVersion ?? 1);

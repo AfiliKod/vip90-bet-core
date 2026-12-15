@@ -62,8 +62,8 @@ describe('createFormatters — sayı (para birimi DIŞI)', () => {
 });
 
 describe('DEFAULT_TIMEZONE', () => {
-  test('Europe/Istanbul varsayılanı geçerli bir IANA bölgesidir', () => {
-    assert.strictEqual(DEFAULT_TIMEZONE, 'Europe/Istanbul');
+  test('UTC varsayılanı geçerli bir IANA bölgesidir', () => {
+    assert.strictEqual(DEFAULT_TIMEZONE, 'UTC');
     // Geçerlilik: bu bölgeyle formatter kurulabilmeli
     assert.doesNotThrow(() => createFormatters({ locale: 'tr', timezone: DEFAULT_TIMEZONE }));
   });

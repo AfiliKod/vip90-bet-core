@@ -49,7 +49,7 @@ export default function Promotions() {
         addToast(t('promotions.depositRequired'), 'error');
         setActivePromo(null);
         setAcceptedTC(false);
-        navigate('/profile?mode=deposit&method=bank');
+        navigate('/profile?mode=deposit');
         return;
       }
       addToast(e.response?.data?.error?.message || t('promotions.claimFailed'), 'error');
@@ -171,7 +171,7 @@ export default function Promotions() {
   );
 }
 
-// A deposit match shows its share and cap ("%100 · up to ₺1,000.00"); other
+// A deposit match shows its share and cap ("100% · up to $1,000.00"); other
 // promotions show their fixed amount.
 function promoAmountLabel(promo, t) {
   if (!isDepositMatch(promo)) return formatMoney(promo.amount);

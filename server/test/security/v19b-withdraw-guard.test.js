@@ -21,16 +21,14 @@ try {
 } catch { /* skip */ }
 const opts = { skip: !connected && 'MongoDB replica set not available' };
 
-let User, CasinoSession, BankDepositRequest, txCtrl, bankCtrl, server, base;
+let User, CasinoSession, txCtrl, server, base;
 let seq = 0;
 
 before(async () => {
   if (opts.skip) return;
   ({ default: User } = await import('../../src/models/User.js'));
   ({ default: CasinoSession } = await import('../../src/models/CasinoSession.js'));
-  ({ default: BankDepositRequest } = await import('../../src/models/BankDepositRequest.js'));
   txCtrl = await import('../../src/controllers/transactions.js');
-  bankCtrl = await import('../../src/controllers/bank.js');
   const { default: cryptoRoutes } = await import('../../src/routes/crypto.js');
   const { errorHandler } = await import('../../src/middleware/error.js');
   const app = express();
@@ -90,20 +88,6 @@ describe('V19b withdrawals refused while an igames session is open', () => {
       const allowed = await run(txCtrl.withdraw, user, { amount: 30 });
       assert.equal(allowed.error, undefined, allowed.error?.message);
       assert.equal((await User.findById(user._id)).balance, 70);
-    });
-
-    it(`bank withdraw request: 409 while ${status}, allowed after close`, opts, async () => {
-      const user = await mkUser(100);
-      const s = await mkSession(user, status);
-      const refused = await run(bankCtrl.createWithdraw, user, { amount: 30, iban: 'TR000000000000000000000000', fullName: 'Test User' });
-      assert.equal(refused.error?.code, 'IGAMES_SESSION_OPEN');
-      assert.equal(await BankDepositRequest.countDocuments({ userId: user._id }), 0);
-
-      await CasinoSession.updateOne({ _id: s._id }, { $set: { status: 'closed' } });
-      const allowed = await run(bankCtrl.createWithdraw, user, { amount: 30, iban: 'TR000000000000000000000000', fullName: 'Test User' });
-      assert.equal(allowed.error, undefined, allowed.error?.message);
-      assert.equal(allowed.status, 201);
-      assert.equal(await BankDepositRequest.countDocuments({ userId: user._id }), 1);
     });
 
     it(`crypto withdraw request: 409 while ${status}, guard passes after close`, opts, async () => {

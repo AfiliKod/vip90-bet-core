@@ -366,7 +366,7 @@ export const updateInhouseProviderSettingsSchema = z.object({
 export const updateOddsProviderSettingsSchema = z.object({
   enabledCategories: z.array(z.string()).optional(),
   prioritySport: z.string().min(1).optional(),
-  priorityCountry: z.string().min(1).optional(),
+  priorityCountry: z.string().max(100).optional(), // '' = no priority country
 });
 
 export const updateIgamesModuleSettingsSchema = z.object({

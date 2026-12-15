@@ -85,7 +85,7 @@ describe('fireFakeWin', () => {
     assert.ok(w.username.length > 0);
     assert.ok(w.gameId.startsWith('inhouse-'));
     assert.ok(w.amount >= 100 && w.amount <= 200, `beklenen 100-200 arası, gelen: ${w.amount}`);
-    assert.equal(w.currency, 'TRY');
+    assert.equal(w.currency, 'USD');
     // V13: public yayında userId yok
     assert.equal(w.userId, undefined);
   });

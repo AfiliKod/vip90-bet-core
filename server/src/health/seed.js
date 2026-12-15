@@ -17,7 +17,7 @@ export async function seedFirstRun({ settingModel, userModel, admin }) {
   // 1. Varsayılan site ayarları — mevcutsa dokunma (idempotent)
   for (const [key, value] of [
     ['site.name', 'VIP90.bet'],
-    ['site.currency', 'TRY'],
+    ['site.currency', 'USD'],
   ]) {
     const existing = await settingModel.findOne({ key });
     if (existing) {

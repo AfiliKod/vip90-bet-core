@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { defineTenantModel } from '../tenancy/models.js';
 import { registerTenantIndexes } from '../tenancy/indexRegistry.js';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const selectionSchema = new mongoose.Schema({
   eventId: { type: mongoose.Schema.Types.ObjectId, ref: 'Event', required: true },
@@ -17,7 +18,7 @@ const schema = new mongoose.Schema({
   stake:        { type: Number, required: true, min: 1 },
   totalOdds:    { type: Number, required: true },
   potentialWin: { type: Number, required: true },
-  currency:     { type: String, default: 'TRY', uppercase: true, trim: true },
+  currency:     { type: String, default: DEFAULT_CURRENCY_CODE, uppercase: true, trim: true },
   status:       { type: String, enum: ['pending','won','lost','cancelled'], default: 'pending' },
   settledAt:    Date,
   isSeed:       { type: Boolean, default: false, index: true },
@@ -41,12 +42,13 @@ schema.post('save', async function() {
   try {
     const { logActivity } = await import('../services/activityFeed.js');
     if (this.wasNew) {
+      const { formatMoney } = await import('../currency/index.js');
       await logActivity({
         type: 'bet_placed', userId: this.userId, status: this.status,
         // summary artık salt-okunur değil — client ActivityFeed.jsx bu ham
         // Türkçe metni değil, type+data'dan i18n ile ürettiği kendi metnini
         // gösteriyor (bkz. renderSummary). data.selectionCount o yüzden burada.
-        summary: `Bahis: ${this.stake}₺, ${this.selections.length} seçim`,
+        summary: `Bahis: ${await formatMoney(this.stake)}, ${this.selections.length} seçim`,
         amount: this.stake, data: { selectionCount: this.selections.length },
         referenceId: this._id, referenceModel: 'Bet',
       });

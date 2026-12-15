@@ -7,6 +7,7 @@ import TenantDailyStat from '../models/TenantDailyStat.js';
 import ProviderFeeSchedule from '../models/ProviderFeeSchedule.js';
 import { runAsPlatform } from '../tenancy/context.js';
 import { fromMinorUnits, multiplyMinorUnitsByRate, toMinorUnits } from '../platform/services/commissionCalculator.js';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const DAY_MS = 86_400_000;
 const DEPOSIT_TYPES = ['deposit', 'crypto_deposit'];
@@ -24,7 +25,7 @@ function activeProviderFeeSchedule(schedules, tenantId, provider, dayStart) {
 }
 
 // Recompute one tenant/day/currency row; bot, seed and demo activity is excluded (spec §4.3.6).
-export async function aggregateTenantDailyStat(tenantId, dateStr, { currency = 'TRY', brandId = null } = {}) {
+export async function aggregateTenantDailyStat(tenantId, dateStr, { currency = DEFAULT_CURRENCY_CODE, brandId = null } = {}) {
   const tid = new mongoose.Types.ObjectId(tenantId);
   const start = new Date(`${dateStr}T00:00:00.000Z`);
   const end = new Date(start.getTime() + DAY_MS);

@@ -2,19 +2,14 @@ import { Router } from 'express';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { requirePermission } from '../services/permissions.js';
 import { validate } from '../middleware/validate.js';
-import { depositSchema, withdrawSchema } from '../validators/transaction.js';
 import { adminRejectSchema } from '../validators/bank.js';
-import { financialLimiter } from '../middleware/rateLimit.js';
-import { checkDepositLimits, enforceResponsibleGaming } from '../middleware/responsibleGaming.js';
-import { enforceRiskCheck } from '../middleware/risk.js';
-import { requireKycForWithdrawal } from '../middleware/kycGate.js';
 import * as ctrl from '../controllers/bank.js';
 
 const r = Router();
 
-r.get('/info', requireAuth, ctrl.getInfo);
-r.post('/deposit', requireAuth, financialLimiter, validate(depositSchema), enforceRiskCheck('deposit'), checkDepositLimits, ctrl.createDeposit);
-r.post('/withdraw', requireAuth, financialLimiter, validate(withdrawSchema), requireKycForWithdrawal(), enforceRiskCheck('withdraw'), enforceResponsibleGaming('withdraw'), ctrl.createWithdraw);
+// Bank transfer is no longer a player payment method (2026-12-15): there is no
+// /info, /deposit or /withdraw. Players can still list their past requests and
+// staff can still settle the ones left pending.
 r.get('/requests', requireAuth, ctrl.getMyRequests);
 
 /* Admin */

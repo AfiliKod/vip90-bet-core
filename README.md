@@ -98,7 +98,7 @@ the paid add-ons.
 
 - Accounts, email verification, password reset; email/password, Google and
   Telegram login, and registration/login with a **Web3 wallet signature**.
-- Wallet ledger (atomic, idempotent), bank transfers (admin approval queue),
+- Wallet ledger (atomic, idempotent), crypto (USDT-TRC20) and card payments,
   bonus/wagering engine, VIP programme, referral commissions.
 - Admin: roles/permissions (RBAC), TOTP 2FA, audit log, risk engine and
   rules, reconciliation framework, responsible gaming controls, player

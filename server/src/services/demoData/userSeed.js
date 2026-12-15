@@ -5,6 +5,7 @@ import User from '../../models/User.js';
 import Transaction from '../../models/Transaction.js';
 import ActivityEvent from '../../models/ActivityEvent.js';
 import { random, randomInt, randomFloat, pick, randomPastDate } from './randomUtils.js';
+import { DEFAULT_CURRENCY_CODE } from '../../currency/registry.js';
 
 const SEED_DOMAIN = 'seed.local';
 // Güvenlik (2026-10-03): seed kullanıcılar eskiden kaynakta açık duran tek bir
@@ -138,7 +139,7 @@ export async function load(count) {
       running = parseFloat((running + amount).toFixed(2));
       txDocs.push({
         userId: user._id, type: ev.type, amount, balanceBefore, balanceAfter: running,
-        status: 'completed', currency: 'TRY', source: 'system', note: 'Seed backfill',
+        status: 'completed', currency: DEFAULT_CURRENCY_CODE, source: 'system', note: 'Seed backfill',
         isSeed: true, createdAt: ev.createdAt, updatedAt: ev.createdAt,
       });
     }

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { defineTenantModel } from '../tenancy/models.js';
 import { registerTenantIndexes } from '../tenancy/indexRegistry.js';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const schema = new mongoose.Schema({
   tenantId:      { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: false, index: true, immutable: true },
@@ -16,7 +17,7 @@ const schema = new mongoose.Schema({
   createdBy:     { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   // ─── Financial Ledger Enhancement (Phase 2A) ──────────────────────
   idempotencyKey: { type: String, unique: true, sparse: true },
-  currency:       { type: String, required: true, default: 'TRY' },
+  currency:       { type: String, required: true, default: DEFAULT_CURRENCY_CODE },
   source:         { type: String, enum: ['system', 'admin', 'provider', 'player'], default: 'system' },
   metadata:       { type: mongoose.Schema.Types.Mixed, default: {} },
   relatedTransactionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Transaction', default: null },
