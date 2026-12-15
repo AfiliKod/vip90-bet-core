@@ -18,6 +18,15 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Casino oturumu incelemesi: oyuncu ve yönetici metinleri
+
+**Eklendi**
+- Casino sağlayıcı oturumu için yeni metinler (8 dil): önceki oturum incelemedeyken oyuncuya gösterilen açıklama (`igamesGame.sessionReviewTitle`/`sessionReviewDesc`, `sessionStillClosing`, `balanceInReview`) ve yönetici panelindeki oturum incelemesi ekranı (`admin.igames.tabReviews`, `admin.igamesReviews.*`). Bu metinleri casino eklentisinin sayfaları kullanır.
+- `client/src/casino/igamesSessionBlock.js`: açık oturumun oyuncuyu neden beklettiğini (`review` ya da `busy`) ve bir kapatma denemesinin sonucunu yorumlayan yardımcılar, testleriyle.
+
+**Değişti**
+- `igamesGame.sessionActiveDesc` artık oturumun kapanmakta olduğunu ve bakiyenin korunduğunu söylüyor; "düzgün kapatılamamış" ifadesi kalktı.
+
 ## [1.11.1] — 2026-12-05
 
 ### Ana sayfa "Öne Çıkan Maçlar" yalnız 1-2 maç gösteriyordu
