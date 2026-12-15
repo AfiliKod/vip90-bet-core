@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [2.0.0] — 2026-12-15
+
 ### Banka havalesi ve TR/TRY varsayılanları kaldırıldı
 
 **Kırılan Değişiklikler**
