@@ -18,6 +18,15 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Oyun ayarlarında RTP tavanı (%99)
+
+**Kırılan Değişiklikler**
+- RTP'yi %99'a ya da üstüne çıkaran oyun ayarı artık reddedilir (`400 RTP_EXCEEDS_CAP`), platform genelinde ve her operatör için: yönetici yolu (`updateGameSettings`, `PATCH /api/admin/game-settings/:gameId`) ve operatör yolu (`updateOperatorGameSettings`, in-house provider'ın `PUT /api/provider/v1/settings/:gameId` ucu). `GameSettings` şema aralıkları daraldı (ör. Dice `dicePayoutFactor` 50–98.9, Mines/HiLo 0.5–0.989, Crash/Limbo house edge 2–50, rulet house edge 1.1–10 ve `rouletteMaxPayout` 1–36, Plinko/Keno ölçeği 0.5–1.02, Dragon Tiger beraberlik iadesi 0–0.82, Baccarat banker 1.5–1.95 ve beraberlik 4–10.4, Video Poker tablosu en çok 9/6 JoB). Önceden bu aralıkların dışında kaydedilmiş bir ayar, belge bir sonraki kayda kadar çalışmaya devam eder; o belgeye yapılan her kayıt (yalnız bahis limiti değişse de) değeri aralığa çekmeyi gerektirir. Göç yok: değerleri kendiliğinden değiştirmek bir RTP değişikliği olurdu.
+
+**Değişti**
+- Alan aralıkları tek yerde, şemada (`server/src/models/GameSettings.js`) durur; `services/gameSettings.js` her sayısal alanı şema sınırlarıyla doğrular (RTP tarafı `RTP_EXCEEDS_CAP`, diğer taraf `INVALID_RANGE`) ve önceki elle yazılmış aralık denetimleri (Crash/rulet house edge, Coin Flip çarpanı, `GAME_FIELD_META` `percentField`/`multField`) kaldırıldı. In-house provider kuruluysa kaydedilmiş değerlerle birleşen ayarın analitik RTP'si de provider'ın `math/rtpCaps.js` hesabıyla %99'un altında kalmalıdır; böylece CORE ile provider aynı sayıyı hesaplar. Provider yoksa şema sınırları uygulanır.
+- Admin oyun ayarları sayfası tavanı gösterir: sayfa başında tavan notu, her sınırlı alanın altında izin verilen aralık, aralık dışı alan ve %99'a ulaşan RTP önizlemesi kırmızı, kayıt düğmesi kapalı; sunucunun `RTP_EXCEEDS_CAP` yanıtı kendi mesajıyla gösterilir. Plinko ve Keno RTP önizleme tabloları provider'ın güncel ödeme tablolarına eşitlendi.
+
 ### Turnuvalar çok modda kiracı içinde kalır
 
 **Düzeltildi**

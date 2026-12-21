@@ -68,17 +68,21 @@ function dragonTigerRtp(form) {
  * provider'da mühürlü — burada kopyası tutulmaz, RTP önizlemesi de yok.)
  */
 const PLINKO_MULT = {
-  // low.16: routes/inhouse.js'teki NaN-bakiye hatası düzeltmesiyle senkron
-  // (eksik uç değerler tablonun kendi geometrik oranıyla tamamlandı).
-  low: { 16: [22.4, 12.6, 7.1, 1.6, 1.1, 0.9, 0.8, 0.4, 0.2, 0.4, 0.8, 0.9, 1.1, 1.6, 7.1, 12.6, 22.4] },
-  medium: { 16: [87, 32, 7.9, 4, 2.4, 1.2, 0.8, 0.4, 0.2, 0.4, 0.8, 1.2, 2.4, 4, 7.9, 32, 87] },
-  high: { 16: [789, 102, 20.5, 7.1, 3.2, 1.6, 0.6, 0.2, 0.1, 0.2, 0.6, 1.6, 3.2, 7.1, 20.5, 102, 789] },
+  // 16-row tables of the provider's math/instantGamesMath.js (default RTP 96.4-96.7 %, 2026-12).
+  low: { 16: [22.4, 19.7, 11.1, 2.5, 1.8, 1.4, 1.3, 0.6, 0.3, 0.6, 1.3, 1.4, 1.8, 2.5, 11.1, 19.7, 22.4] },
+  medium: { 16: [87, 39.4, 9.7, 4.9, 3, 1.5, 1, 0.5, 0.2, 0.5, 1, 1.5, 3, 4.9, 9.7, 39.4, 87] },
+  high: { 16: [789, 109.7, 22, 7.6, 3.4, 1.7, 0.7, 0.2, 0.1, 0.2, 0.7, 1.7, 3.4, 7.6, 22, 109.7, 789] },
 };
 
+// Rows of the provider's engine/games/gameRules.js KENO_PAYOUTS used for the preview range.
 const KENO_PAYOUTS = {
-  1: [0, 3.0], 2: [0, 0, 5.5], 3: [0, 0, 2.0, 11.8], 4: [0, 0, 1.2, 4.0, 23.7],
-  5: [0, 0, 0.9, 1.6, 7.9, 63], 10: [0, 0, 0, 0.8, 0.9, 1.6, 4.0, 15.8, 79, 790, 7900],
+  1: [0, 3.86], 2: [0, 0, 16.7], 3: [0, 0, 4.63, 27.3], 4: [0, 0, 2.47, 8.23, 48.8],
+  5: [0, 0, 1.82, 3.24, 16, 128], 10: [0, 0, 0, 1.65, 1.85, 3.29, 8.23, 32.5, 163, 1625, 7900],
 };
+
+// Platform-wide RTP cap (services/gameSettings.js, RTP_EXCEEDS_CAP): a setting whose RTP reaches
+// this percentage is refused. The form ranges below follow models/GameSettings.js.
+const RTP_CAP_PERCENT = 99;
 
 function binomCoeff(n, k) {
   let res = 1;
@@ -120,7 +124,7 @@ function baccaratRtp(form) {
 }
 
 const CRASH_FIELDS = [
-  { key: 'crashHouseEdgePercent', type: 'number', step: '0.1', transform: 'houseEdgeToRtp', min: 50, max: 100 },
+  { key: 'crashHouseEdgePercent', type: 'number', step: '0.1', transform: 'houseEdgeToRtp', min: 50, max: 98 },
   { key: 'crashMinBet', type: 'number', step: '0.01' },
   { key: 'crashMaxBet', type: 'number', step: '1' },
   { key: 'crashTickMs', type: 'number', step: '1' },
@@ -131,32 +135,32 @@ const CRASH_FIELDS = [
 const ROULETTE_FIELDS = [
   { key: 'rouletteMinBet', type: 'number', step: '0.01' },
   { key: 'rouletteMaxBet', type: 'number', step: '1' },
-  { key: 'rouletteMaxPayout', type: 'number', step: '1' },
+  { key: 'rouletteMaxPayout', type: 'number', step: '1', min: 1, max: 36 },
   { key: 'rouletteWaitMs', type: 'number', step: '1' },
   { key: 'rouletteSpinMs', type: 'number', step: '1' },
   { key: 'rouletteResultMs', type: 'number', step: '1' },
 ];
 
 const MINES_FIELDS = [
-  { key: 'minesPayoutFactor', type: 'number', step: '0.1', transform: 'fractionToPercent', min: 50, max: 99 },
+  { key: 'minesPayoutFactor', type: 'number', step: '0.1', transform: 'fractionToPercent', min: 50, max: 98.9 },
   { key: 'minesMinBet', type: 'number', step: '0.01' },
   { key: 'minesMaxBet', type: 'number', step: '1' },
 ];
 
 const DICE_FIELDS = [
-  { key: 'dicePayoutFactor', type: 'number', step: '0.1', min: 50, max: 99 },
+  { key: 'dicePayoutFactor', type: 'number', step: '0.1', min: 50, max: 98.9 },
   { key: 'diceMinBet', type: 'number', step: '0.01' },
   { key: 'diceMaxBet', type: 'number', step: '1' },
 ];
 
 const LIMBO_FIELDS = [
-  { key: 'limboHouseEdgePercent', type: 'number', step: '0.1', transform: 'houseEdgeToRtp', min: 50, max: 100 },
+  { key: 'limboHouseEdgePercent', type: 'number', step: '0.1', transform: 'houseEdgeToRtp', min: 50, max: 98 },
   { key: 'limboMinBet', type: 'number', step: '0.01' },
   { key: 'limboMaxBet', type: 'number', step: '1' },
 ];
 
 const HILO_FIELDS = [
-  { key: 'hiloPayoutFactor', type: 'number', step: '0.1', transform: 'fractionToPercent', min: 50, max: 99 },
+  { key: 'hiloPayoutFactor', type: 'number', step: '0.1', transform: 'fractionToPercent', min: 50, max: 98.9 },
   { key: 'hiloMinBet', type: 'number', step: '0.01' },
   { key: 'hiloMaxBet', type: 'number', step: '1' },
 ];
@@ -164,27 +168,27 @@ const HILO_FIELDS = [
 const DRAGONTIGER_FIELDS = [
   { key: 'dragonTigerWinMultiplier', type: 'number', step: '0.01', min: 1.0, max: 2.0 },
   { key: 'dragonTigerTieMultiplier', type: 'number', step: '0.1', min: 5, max: 15 },
-  { key: 'dragonTigerTiePushMultiplier', type: 'number', step: '0.05', min: 0, max: 1 },
+  { key: 'dragonTigerTiePushMultiplier', type: 'number', step: '0.01', min: 0, max: 0.82 },
   { key: 'dragonTigerMinBet', type: 'number', step: '0.01' },
   { key: 'dragonTigerMaxBet', type: 'number', step: '1' },
 ];
 
 const PLINKO_FIELDS = [
-  { key: 'plinkoPayoutScale', type: 'number', step: '0.01', min: 0.5, max: 1.3 },
+  { key: 'plinkoPayoutScale', type: 'number', step: '0.01', min: 0.5, max: 1.02 },
   { key: 'plinkoMinBet', type: 'number', step: '0.01' },
   { key: 'plinkoMaxBet', type: 'number', step: '1' },
 ];
 
 const KENO_FIELDS = [
-  { key: 'kenoPayoutScale', type: 'number', step: '0.01', min: 0.5, max: 1.3 },
+  { key: 'kenoPayoutScale', type: 'number', step: '0.01', min: 0.5, max: 1.02 },
   { key: 'kenoMinBet', type: 'number', step: '0.01' },
   { key: 'kenoMaxBet', type: 'number', step: '1' },
 ];
 
 const BACCARAT_FIELDS = [
-  { key: 'baccaratBankerMultiplier', type: 'number', step: '0.01', min: 1.5, max: 2.0 },
+  { key: 'baccaratBankerMultiplier', type: 'number', step: '0.01', min: 1.5, max: 1.95 },
   { key: 'baccaratPlayerMultiplier', type: 'number', step: '0.01', min: 1.5, max: 2.0 },
-  { key: 'baccaratTieMultiplier', type: 'number', step: '0.5', min: 4, max: 15 },
+  { key: 'baccaratTieMultiplier', type: 'number', step: '0.1', min: 4, max: 10.4 },
   { key: 'baccaratMinBet', type: 'number', step: '0.01' },
   { key: 'baccaratMaxBet', type: 'number', step: '1' },
 ];
@@ -198,15 +202,15 @@ const BLACKJACK_FIELDS = [
 const BLACKJACK_BOOL_FIELDS = [{ key: 'dealerHitsSoft17' }];
 
 const VIDEOPOKER_FIELDS = [
-  { key: 'vpRoyalFlushMult', type: 'number', step: '1', min: 100, max: 1000 },
-  { key: 'vpStraightFlushMult', type: 'number', step: '1', min: 10, max: 100 },
-  { key: 'vpFourKindMult', type: 'number', step: '1', min: 5, max: 50 },
-  { key: 'vpFullHouseMult', type: 'number', step: '0.5', min: 1, max: 15 },
-  { key: 'vpFlushMult', type: 'number', step: '0.5', min: 1, max: 15 },
-  { key: 'vpStraightMult', type: 'number', step: '0.5', min: 1, max: 10 },
-  { key: 'vpThreeKindMult', type: 'number', step: '0.5', min: 0.5, max: 5 },
-  { key: 'vpTwoPairMult', type: 'number', step: '0.5', min: 0.5, max: 5 },
-  { key: 'vpJacksOrBetterMult', type: 'number', step: '0.1', min: 0.5, max: 3 },
+  { key: 'vpRoyalFlushMult', type: 'number', step: '1', min: 100, max: 800 },
+  { key: 'vpStraightFlushMult', type: 'number', step: '1', min: 10, max: 50 },
+  { key: 'vpFourKindMult', type: 'number', step: '1', min: 5, max: 25 },
+  { key: 'vpFullHouseMult', type: 'number', step: '0.5', min: 1, max: 9 },
+  { key: 'vpFlushMult', type: 'number', step: '0.5', min: 1, max: 6 },
+  { key: 'vpStraightMult', type: 'number', step: '0.5', min: 1, max: 4 },
+  { key: 'vpThreeKindMult', type: 'number', step: '0.5', min: 0.5, max: 3 },
+  { key: 'vpTwoPairMult', type: 'number', step: '0.5', min: 0.5, max: 2 },
+  { key: 'vpJacksOrBetterMult', type: 'number', step: '0.1', min: 0.5, max: 1 },
   { key: 'vpMinBet', type: 'number', step: '0.01' },
   { key: 'vpMaxBet', type: 'number', step: '1' },
 ];
@@ -214,8 +218,9 @@ const VIDEOPOKER_FIELDS = [
 // Coin Flip — RTP kapalı formda: kazanma olasılığı sabit %50 (tek adil para),
 // RTP = 0.5 × coinflipPayoutMult. Bu yüzden RTP_CALC_BY_GAME canlı hesaplar
 // ve alanın kendisi çarpan olarak düzenlenir (houseEdgeToRtp transformu yok).
+// Tavan 1.96 (RTP %98.00, şema tavanı; RTP tavanı %99 = 1.98).
 const COINFLIP_FIELDS = [
-  { key: 'coinflipPayoutMult', type: 'number', step: '0.01', min: 1.8, max: 2.0 },
+  { key: 'coinflipPayoutMult', type: 'number', step: '0.01', min: 1.8, max: 1.96 },
   { key: 'coinflipMinBet', type: 'number', step: '0.01' },
   { key: 'coinflipMaxBet', type: 'number', step: '1' },
 ];
@@ -363,6 +368,20 @@ function fromDisplay(f, display) {
   return Number(display);
 }
 
+/** Whether a field's form value lies outside its allowed range (min/max are in display units). */
+function outOfRange(f, raw) {
+  if (f.min === undefined && f.max === undefined) return false;
+  const display = toDisplay(f, raw);
+  if (display === '' || display == null) return false;
+  const v = Number(display);
+  return !Number.isFinite(v) || (f.min !== undefined && v < f.min) || (f.max !== undefined && v > f.max);
+}
+
+function rangeHint(t, f) {
+  if (f.min === undefined || f.max === undefined) return '';
+  return t('admin.gameSettings.allowedRange', { min: f.min, max: f.max });
+}
+
 /** Blackjack/Video Poker: RTP oyuncu kararına bağlı, kapalı formda hesaplanamaz.
  * Sunucuda gerçek oyun mantığıyla (kaydedilmemiş form değerleriyle) Monte
  * Carlo simülasyonu çalıştırır — tam kombinatorik/kesin RTP DEĞİL, ±güven
@@ -473,15 +492,21 @@ function GameRow({
     || boolFields.some(f => form[f.key] !== settings[f.key])
     || form.isActive !== settings.isActive;
 
+  // The server refuses a setting whose RTP reaches the cap (RTP_EXCEEDS_CAP); the form shows it first.
+  const overCap = rtpCalc ? rtpCalc(t, form).some(({ value }) => value >= RTP_CAP_PERCENT) : false;
+  const invalid = overCap || fields.some(f => outOfRange(f, form[f.key]));
+
   const cellInput = (f) => (
     <input
       type={f.type}
       step={f.step}
       min={f.min}
       max={f.max}
+      title={rangeHint(t, f) || undefined}
+      aria-invalid={outOfRange(f, form[f.key]) || undefined}
       value={toDisplay(f, form[f.key]) ?? ''}
       onChange={e => setField(f.key, e.target.value === '' ? '' : fromDisplay(f, e.target.value))}
-      className="h-8 w-24 rounded-lg border border-white/10 bg-bg-deep px-2 text-sm tabular-nums text-text-1 focus:border-white/25 focus:outline-none"
+      className={`h-8 w-24 rounded-lg border bg-bg-deep px-2 text-sm tabular-nums text-text-1 focus:outline-none ${outOfRange(f, form[f.key]) ? 'border-danger' : 'border-white/10 focus:border-white/25'}`}
     />
   );
 
@@ -509,7 +534,7 @@ function GameRow({
           <RowActions
             label={t('admin.gameSettings.columnDetails')}
             items={[
-              { key: 'save', label: busy ? t('admin.gameSettings.saving') : t('admin.gameSettings.save'), icon: 'save', tone: 'success', disabled: !changed || busy, onClick: () => onSave(form) },
+              { key: 'save', label: busy ? t('admin.gameSettings.saving') : t('admin.gameSettings.save'), icon: 'save', tone: 'success', disabled: !changed || busy || invalid, onClick: () => onSave(form) },
               { key: 'details', label: expanded ? t('admin.gameSettings.collapseDetails') : t('admin.gameSettings.expandDetails'), icon: expanded ? 'expand_less' : 'expand_more', onClick: onToggle },
             ]}
           />
@@ -537,11 +562,17 @@ function GameRow({
             {rtpCalc(t, form).map(({ label, value }) => (
               <div key={label} className="rounded-lg border border-white/10 bg-bg-deep px-3 py-2 text-xs">
                 <span className="text-text-3">{label}: </span>
-                <span className={`font-mono font-bold tabular-nums ${value < 90 ? 'text-warning' : 'text-text-1'}`}>
+                <span className={`font-mono font-bold tabular-nums ${value >= RTP_CAP_PERCENT ? 'text-danger' : value < 90 ? 'text-warning' : 'text-text-1'}`}>
                   {fmt.formatPercent(value / 100)}
                 </span>
               </div>
             ))}
+          </div>
+        )}
+
+        {overCap && (
+          <div role="alert" className="mb-4 rounded-xl border border-danger/30 bg-danger/15 px-3 py-2.5 text-xs text-danger">
+            {t('admin.gameSettings.rtpCapError', { cap: RTP_CAP_PERCENT })}
           </div>
         )}
 
@@ -567,6 +598,8 @@ function GameRow({
         <div className="grid grid-cols-2 gap-3 mb-4">
           {rest.map(f => {
             const help = fieldHelp(t, f.key);
+            const range = rangeHint(t, f);
+            const bad = outOfRange(f, form[f.key]);
             return (
               <label key={f.key} className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-text-3">
                 {fieldLabel(t, f.key)}
@@ -575,10 +608,12 @@ function GameRow({
                   step={f.step}
                   min={f.min}
                   max={f.max}
+                  aria-invalid={bad || undefined}
                   value={toDisplay(f, form[f.key]) ?? ''}
                   onChange={e => setField(f.key, e.target.value === '' ? '' : fromDisplay(f, e.target.value))}
-                  className="mt-1.5 h-9 w-full rounded-lg border border-white/10 bg-bg-deep px-3 text-sm tabular-nums text-text-1 focus:border-white/25 focus:outline-none"
+                  className={`mt-1.5 h-9 w-full rounded-lg border bg-bg-deep px-3 text-sm tabular-nums text-text-1 focus:outline-none ${bad ? 'border-danger' : 'border-white/10 focus:border-white/25'}`}
                 />
+                {range && <div className={`mt-1 text-[11px] font-normal normal-case tracking-normal leading-snug ${bad ? 'text-danger' : 'text-text-3/70'}`}>{range}</div>}
                 {help && <div className="mt-1 text-[11px] text-text-3/70 leading-snug">{help}</div>}
               </label>
             );
@@ -587,7 +622,7 @@ function GameRow({
 
         <button
           onClick={() => onSave(form)}
-          disabled={!changed || busy}
+          disabled={!changed || busy || invalid}
           className={`${ADMIN_BTN_PRIMARY} disabled:opacity-40`}
         >
           <span className="material-symbols-outlined !text-[16px]" aria-hidden="true">save</span>
@@ -630,8 +665,11 @@ export default function AdminGameSettings() {
       );
       const r = await api.patch(`/admin/game-settings/${gameId}`, updates);
       setSettings(prev => prev.map(s => (s.gameId === gameId ? r.data.settings : s)));
-    } catch {
-      setError(t('admin.gameSettings.saveError'));
+    } catch (err) {
+      const body = err?.response?.data?.error;
+      if (body?.code === 'RTP_EXCEEDS_CAP') setError(t('admin.gameSettings.rtpCapError', { cap: RTP_CAP_PERCENT }));
+      else if (err?.response?.status === 400 && body?.message) setError(`${t('admin.gameSettings.saveError')} ${body.message}`);
+      else setError(t('admin.gameSettings.saveError'));
     } finally {
       setBusyId(null);
     }
@@ -647,6 +685,11 @@ export default function AdminGameSettings() {
       />
 
       <InhouseAllowedGames />
+
+      <div className="mb-4 flex items-start gap-2 rounded-xl border border-white/10 bg-bg-card px-4 py-3 text-xs text-text-3">
+        <span className="material-symbols-outlined !text-[16px] text-primary" aria-hidden="true">verified_user</span>
+        <span>{t('admin.gameSettings.rtpCapNote', { cap: RTP_CAP_PERCENT })}</span>
+      </div>
 
       {error && (
         <div className="mb-4 rounded-xl border border-danger/30 bg-danger/15 px-4 py-3 text-sm text-danger">
