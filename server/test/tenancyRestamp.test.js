@@ -4,7 +4,7 @@
  */
 import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import Tenant from '../src/models/Tenant.js';
@@ -125,23 +125,33 @@ test('CLI: --dry-run reports, a run stamps, multi mode exits 2', async () => {
   // The child inherits the test preload (NODE_OPTIONS), which redirects this local URI to the
   // test MongoDB; the database name already carries the checkout suffix.
   const target = `mongodb://127.0.0.1:27017/${mongoose.connection.db.databaseName}`;
-  const run = (args, mode = 'single') => spawnSync(process.execPath, [SCRIPT, ...args], {
-    env: { ...process.env, MONGODB_URI: target, TENANCY_MODE: mode, TENANCY_ENFORCEMENT: 'off' },
-    encoding: 'utf8',
+  // Asynchronous on purpose: spawnSync blocks this process's event loop for the whole child run
+  // (tens of seconds under the full suite's load), long enough for the driver to lose its
+  // connection, after which the after() hook's dropDatabase times out and the file never exits.
+  const run = (args, mode = 'single') => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [SCRIPT, ...args], {
+      env: { ...process.env, MONGODB_URI: target, TENANCY_MODE: mode, TENANCY_ENFORCEMENT: 'off' },
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
+    child.on('error', reject);
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
   });
-  const dry = run(['--dry-run']);
+  const dry = await run(['--dry-run']);
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, /users\s+unstamped=2 stamped=0/);
   assert.match(dry.stdout, /dry run: 3 unstamped/);
   assert.equal(await User.collection.countDocuments({ tenantId: { $exists: false } }), 1);
 
-  const multi = run([], 'multi');
+  const multi = await run([], 'multi');
   assert.equal(multi.status, 2, multi.stdout + multi.stderr);
   assert.match(multi.stderr, /single mode only/);
 
-  const real = run([]);
+  const real = await run([]);
   assert.equal(real.status, 0, real.stderr);
   assert.match(real.stdout, /3 document\(s\) stamped/);
-  const again = run([]);
+  const again = await run([]);
   assert.match(again.stdout, /0 document\(s\) stamped/);
 });
