@@ -52,7 +52,7 @@ beforeEach(async () => {
   setIO(null);
   await Setting.deleteMany({});
   invalidateBranding();
-  await setActiveCurrency('TRY', null);
+  await setActiveCurrency('USD', null);
 });
 
 after(async () => {
@@ -86,7 +86,7 @@ async function ledger(user) {
     ({ type, amount, balanceBefore, balanceAfter, status, currency, walletId }));
 }
 const row = (type, amount, balanceBefore, balanceAfter) =>
-  ({ type, amount, balanceBefore, balanceAfter, status: 'completed', currency: 'TRY', walletId: 'main' });
+  ({ type, amount, balanceBefore, balanceAfter, status: 'completed', currency: 'USD', walletId: 'main' });
 
 function liveBroadcast() {
   const calls = [];
