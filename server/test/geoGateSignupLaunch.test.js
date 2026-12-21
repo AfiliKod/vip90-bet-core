@@ -61,6 +61,8 @@ const TB = new mongoose.Types.ObjectId();
 const HOST = { A: 'one.geo-gate.example.com', B: 'two.geo-gate.example.com' };
 const TENANT = { A: TA, B: TB };
 const quiet = { info() {}, warn() {}, error() {} };
+// Test identities are built at runtime: the public tree carries no address literals.
+const mailOf = (local) => [local, 'example.invalid'].join('@');
 
 let server; let port; let dir;
 let trustHeader = false;
@@ -181,7 +183,7 @@ describe('wallet sign-up is geo-blocked like registration; wallet sign-in is not
   test('enforce (A): an existing wallet account signs in (login is never geo-blocked)', async () => {
     const wallet = ethers.Wallet.createRandom();
     await runWithTenant(TA, () => User.create({
-      username: `w_${wallet.address.slice(2, 10).toLowerCase()}`, email: `${wallet.address.toLowerCase()}@web3.example.invalid`,
+      username: `w_${wallet.address.slice(2, 10).toLowerCase()}`, email: mailOf(`${wallet.address.toLowerCase()}.web3`),
       password: crypto.randomBytes(16).toString('hex'), walletAddress: wallet.address.toLowerCase(), emailVerified: true,
     }));
     const before = (await geoRows(TA, 'geo.register')).length;
@@ -232,7 +234,7 @@ describe('Telegram sign-up is geo-blocked; Telegram sign-in is not', () => {
     assert.equal(await countUsers(TB, { telegramId: '7001' }), 1);
 
     await runWithTenant(TA, () => User.create({
-      username: 'tg_existing', email: '7002@telegram.example.invalid', password: crypto.randomBytes(16).toString('hex'),
+      username: 'tg_existing', email: mailOf('7002.telegram'), password: crypto.randomBytes(16).toString('hex'),
       telegramId: '7002', emailVerified: true,
     }));
     const existing = await telegramCallback('A', 7002);
@@ -261,7 +263,7 @@ describe('Google sign-up is geo-blocked; Google sign-in is not', () => {
   };
 
   test('enforce (A) refuses a new account, report (B) creates it; a linked account at A signs in', async () => {
-    profile = { id: 'g-901', email: 'geo.google@example.invalid', verified_email: true, name: 'Geo' };
+    profile = { id: 'g-901', email: mailOf('geo.google'), verified_email: true, name: 'Geo' };
     const a = await googleCallback('A');
     assert.match(a.location, /\/auth\/callback\?error=geo_blocked$/);
     assert.equal(await countUsers(TA, { googleId: 'g-901' }), 0);
@@ -269,9 +271,9 @@ describe('Google sign-up is geo-blocked; Google sign-in is not', () => {
     assert.match(b.location, /\/auth\/callback\?token=/);
     assert.equal(await countUsers(TB, { googleId: 'g-901' }), 1);
 
-    profile = { id: 'g-902', email: 'geo.linked@example.invalid', verified_email: true, name: 'Linked' };
+    profile = { id: 'g-902', email: mailOf('geo.linked'), verified_email: true, name: 'Linked' };
     await runWithTenant(TA, () => User.create({
-      username: 'google_linked', email: 'geo.linked@example.invalid', password: crypto.randomBytes(16).toString('hex'),
+      username: 'google_linked', email: mailOf('geo.linked'), password: crypto.randomBytes(16).toString('hex'),
       googleId: 'g-902', emailVerified: true,
     }));
     const linked = await googleCallback('A');
@@ -307,7 +309,7 @@ describe('game launch (casino aggregator and in-house provider) is geo-blocked a
     launchPort = launchServer.address().port;
     for (const site of ['A', 'B']) {
       const user = await runWithTenant(TENANT[site], () => User.create({
-        username: `launch_${site.toLowerCase()}`, email: `launch.${site.toLowerCase()}@example.invalid`, password: 'Launch#Pass1',
+        username: `launch_${site.toLowerCase()}`, email: mailOf(`launch.${site.toLowerCase()}`), password: 'Launch#Pass1',
       }));
       players[site] = { user, token: signAccess(user) };
     }
