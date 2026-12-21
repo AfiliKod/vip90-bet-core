@@ -36,6 +36,7 @@ export default {
   'auth.walletNotFound': 'ブラウザにWeb3ウォレット（MetaMaskなど）が見つかりません',
   'auth.walletLoginFailed': 'ウォレットでのログインに失敗しました',
   'auth.googleLinkRequired': 'このメールには既にパスワード付きアカウントがあります。パスワードでログインし、プロフィールからGoogleを連携してください。',
+  'auth.geoBlocked': 'お住まいの国または地域では新規登録できません。',
   'auth.googleEmailUnverified': 'Googleのメールアドレスが確認されていません。Googleで確認してから再試行してください。',
   'auth.resetPassword': 'パスワードリセット',
   'auth.verifyEmail': 'メール認証',

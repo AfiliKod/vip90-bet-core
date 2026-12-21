@@ -186,11 +186,14 @@ async function consumeIssued(address, message) {
  * @param {string} params.address - Wallet address (lowercase)
  * @param {string} params.signature - Signed message signature
  * @param {string} params.message - Original message that was signed
- * @param {Object} params.options - { session, walletType, chainId }
+ * @param {Object} params.options - { session, walletType, chainId, canCreate }
+ *   canCreate: async () => boolean, asked only when no account has this wallet (the route passes the
+ *   geo-block decision for `register`); false refuses with 403 GEO_BLOCKED. Signing in to an existing
+ *   account is a login and is never geo-blocked.
  * @returns {Object} { user, accessToken, isNewUser }
  */
 export async function authenticateWithWallet({ address, signature, message, options = {} }) {
-  const { session = null, walletType = 'unknown' } = options;
+  const { session = null, walletType = 'unknown', canCreate = null } = options;
   
   const normalizedAddress = address.toLowerCase();
   
@@ -210,6 +213,9 @@ export async function authenticateWithWallet({ address, signature, message, opti
   let isNewUser = false;
   
   if (!user) {
+    if (typeof canCreate === 'function' && !(await canCreate())) {
+      throw createError(403, 'GEO_BLOCKED', 'this service is not available in your jurisdiction');
+    }
     // Create new user with wallet. F1: web3_ is a reserved prefix, but the
     // base (first 8 hex digits) can still be taken by another wallet sharing
     // them: bounded candidates like the Telegram/Google logins.

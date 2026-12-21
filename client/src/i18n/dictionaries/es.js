@@ -36,6 +36,7 @@ export default {
   'auth.walletNotFound': 'No se encontró una billetera Web3 (MetaMask, etc.) en tu navegador',
   'auth.walletLoginFailed': 'Error al iniciar sesión con la billetera',
   'auth.googleLinkRequired': 'Este correo ya tiene una cuenta con contraseña. Inicia sesión con ella y vincula Google desde tu perfil.',
+  'auth.geoBlocked': 'El registro no está disponible en tu país o región.',
   'auth.googleEmailUnverified': 'Tu correo de Google no está verificado. Verifícalo en Google e inténtalo de nuevo.',
   'auth.resetPassword': 'Restablecer contraseña',
   'auth.verifyEmail': 'Verificar correo electrónico',

@@ -31,6 +31,7 @@ export default {
   'auth.walletNotFound': 'Tarayıcınızda bir Web3 cüzdanı (MetaMask vb.) bulunamadı',
   'auth.walletLoginFailed': 'Cüzdanla giriş başarısız',
   'auth.googleLinkRequired': 'Bu e-posta için şifreli bir hesap var. Şifrenle giriş yap, ardından profilinden Google\'ı bağla.',
+  'auth.geoBlocked': 'Bulunduğun ülke ya da bölgede yeni hesap açılamıyor.',
   'auth.googleEmailUnverified': 'Google e-posta adresin doğrulanmamış. Google üzerinden doğrulayıp tekrar dene.',
   'auth.resetPassword': 'Şifre Sıfırla',
   'auth.verifyEmail': 'E-posta Doğrula',

@@ -36,6 +36,7 @@ export default {
   'auth.walletNotFound': '브라우저에서 Web3 지갑(MetaMask 등)을 찾을 수 없습니다',
   'auth.walletLoginFailed': '지갑 로그인 실패',
   'auth.googleLinkRequired': '이 이메일에는 이미 비밀번호 계정이 있습니다. 비밀번호로 로그인한 뒤 프로필에서 Google을 연결하세요.',
+  'auth.geoBlocked': '현재 국가 또는 지역에서는 가입할 수 없습니다.',
   'auth.googleEmailUnverified': 'Google 이메일 주소가 인증되지 않았습니다. Google에서 인증한 뒤 다시 시도하세요.',
   'auth.resetPassword': '비밀번호 재설정',
   'auth.verifyEmail': '이메일 인증',

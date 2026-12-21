@@ -10,10 +10,15 @@ import {
 } from '../services/socialAuth.js';
 import { setRefreshCookie } from '../services/session.js';
 import { getTenantBaseUrl } from '../tenancy/tenantBaseUrl.js';
+import { geoRegistrationAllowed } from '../middleware/geoBlock.js';
 
 const r = Router();
 const testMode = process.env.NODE_ENV === 'test' || process.env.E2E_TEST === 'true';
 const conditionalAuthLimiter = testMode ? (req, res, next) => next() : authLimiter;
+// Geo-block (compliance policy `geoBlock`, action `register`): asked only when the callback would
+// create a new account; signing in to an existing one is a login and is never geo-blocked.
+const signUpGate = (req) => ({ canCreate: () => geoRegistrationAllowed(req) });
+const callbackError = (e) => (e.code === 'GEO_BLOCKED' ? 'geo_blocked' : null);
 // OAuth redirect akışında sunucu accessToken'ı callback URL'sine ekleyip
 // tarayıcıyı client'a yönlendirir; client (/auth/callback) token'ı alıp
 // authStore'a yazar, ardından zenginleştirilmiş kullanıcı nesnesi normal
@@ -48,7 +53,7 @@ r.get('/google/callback', async (req, res, next) => {
     const parsed = linkGoogleSchema.safeParse(req.query);
     if (!parsed.success) return res.redirect(`${await getTenantBaseUrl()}/auth/callback?error=invalid_request`);
     const { code, state } = parsed.data;
-    const session = await handleGoogleCallback(code, state);
+    const session = await handleGoogleCallback(code, state, signUpGate(req));
     if (session.requires2fa) return await redirectToTwoFactor(res, session.challengeToken);
     const { accessToken, refreshToken } = session;
     setRefreshCookie(res, refreshToken);
@@ -56,7 +61,7 @@ r.get('/google/callback', async (req, res, next) => {
   } catch (e) {
     const error = e.code === 'GOOGLE_LINK_REQUIRED' ? 'google_link_required'
       : e.code === 'GOOGLE_EMAIL_UNVERIFIED' ? 'google_email_unverified'
-      : (e.code || 'oauth_failed');
+      : (callbackError(e) || e.code || 'oauth_failed');
     res.redirect(`${await getTenantBaseUrl()}/auth/callback?error=${error}`);
   }
 });
@@ -108,13 +113,13 @@ r.get('/telegram/callback', async (req, res, next) => {
     const parsed = linkTelegramSchema.safeParse(req.query);
     if (!parsed.success) return res.redirect(`${await getTenantBaseUrl()}/auth/callback?error=invalid_request`);
     const { state, ...telegramParams } = parsed.data;
-    const session = await handleTelegramCallback(telegramParams, state);
+    const session = await handleTelegramCallback(telegramParams, state, signUpGate(req));
     if (session.requires2fa) return await redirectToTwoFactor(res, session.challengeToken);
     const { accessToken, refreshToken } = session;
     setRefreshCookie(res, refreshToken);
     res.redirect(`${await getTenantBaseUrl()}/auth/callback?token=${accessToken}`);
   } catch (e) {
-    res.redirect(`${await getTenantBaseUrl()}/auth/callback?error=${e.code || 'oauth_failed'}`);
+    res.redirect(`${await getTenantBaseUrl()}/auth/callback?error=${callbackError(e) || e.code || 'oauth_failed'}`);
   }
 });
 
