@@ -32,6 +32,16 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 **Eklendi**
 - Ürün modülü manifestinde `cspDirectives(tenant)`: modül, yetkili olduğu kiracının sayfa yanıtlarında Content-Security-Policy'ye kaynak ekler (`connectSrc`, `imgSrc`, `scriptSrc`, `styleSrc`, `fontSrc`, `frameSrc`, `mediaSrc`, `workerSrc`). Kaynak yalnız şema (`blob:`) ya da origin olabilir; yol, sorgu, kimlik bilgisi, tırnaklı anahtar sözcük ve yalın `*` reddedilir, kural dışı yanıt politikayı genişletmek yerine isteği düşürür. Kısıtlayıcı yönergeler (`default-src`, `frame-ancestors`, `object-src`, `base-uri`, `form-action`) CORE'da kalır. Kiracı çözümlendikten sonra `createModuleCsp` uygular; katkı yoksa politika CORE'un politikasıdır. CORE hiçbir modüle özel alan adı taşımaz. (`docs/product/13-product-module-api.md`)
 
+### Uyum politikasından yapılandırılan coğrafi engel (geo-block)
+
+**Eklendi**
+- Uyum politikasına `geoBlock` kuralı (`mode`: `off` | `report` | `enforce`, `blockedRegions` ISO 3166-2, `unknownCountry` / `unknownRegion`: `allow` | `deny`). Engellenen ülkeler mevcut `blockedCountries` listesidir. Platform → yargı bölgesi → operatör birleşiminde en katı değer kazanır (`enforce` > `report` > `off`, bölgeler birleşim, `deny` kazanır); operatör üst seviyenin açtığı engeli kapatamaz. Hiçbir seviye bir şey söylemezse mod `off`'tur, yani mevcut kurulumların davranışı değişmez.
+- `server/src/compliance/geo/` ve `geoBlock(action)` ara katmanı: istek ülkesini Cloudflare `CF-IPCountry` / `cf-region-code` başlığından yalnız platform bu başlığa güveniyorsa okur; aksi halde yerel GeoIP aramasına sorar (veritabanı gelmez, saplama "bilinmiyor" döner). `enforce` modunda reddedilen istek `403 GEO_BLOCKED` alır; `report` modunda yalnız loglanır. Ret ve "reddedilirdi" kararları kiracının uyum karar kaydına politika sürümleriyle yazılır (`source: geo.<action>`); IP adresi loglanmaz. Politika ya da platform ayarı okunamazsa kapılı istek `503` ile reddedilir.
+- Kapılı uçlar: `POST /api/auth/register` ve `POST /api/transactions/deposit`. Giriş, çekim, kapanış ve itiraz hiçbir zaman kapılanmaz. Ürün modülleri `geoBlock`'u CORE köprüsünden kullanır.
+- Platform ayarı "ülke başlığına güven": `GET` / `PUT /api/platform/compliance/geo-settings` (`platform:tenants:manage`, `{ trustCountryHeader, trustedProxyCidrs? }`, denetim kaydı `GEO_TRUST_SETTINGS_UPDATED`). Platform kapsamlı `Setting` satırlarında (`geo.*`) tutulur; yedeği sunucu ortamındaki `GEO_TRUST_CF_HEADER` ve `GEO_TRUSTED_PROXY_CIDRS`'dir. Kiracı satırları okunmaz.
+
+**Operatör için:** göç gerekmez. Geo-block'u açmak için platform, yargı bölgesi ya da operatör politikasına yeni bir sürüm yazın (`geoBlock.mode` ve `blockedCountries`). Başlığa güveni yalnız origin'e Cloudflare dışından ulaşılamıyorsa açın; aksi halde `geoBlock.unknownCountry: allow` ya da `mode: report` kullanın, yoksa açık geo-block her kapılı isteği "ülke bilinmiyor" diye reddeder.
+
 ### Turnuvalar çok modda kiracı içinde kalır
 
 **Düzeltildi**

@@ -6,10 +6,11 @@ import { checkDepositLimits, enforceResponsibleGaming } from '../middleware/resp
 import { enforceRiskCheck } from '../middleware/risk.js';
 import { requireKycForWithdrawal } from '../middleware/kycGate.js';
 import { enforceCompliance } from '../middleware/complianceGate.js';
+import { geoBlock } from '../middleware/geoBlock.js';
 import { requireDemoInstantDeposit } from '../config/demoFlags.js';
 import * as ctrl from '../controllers/transactions.js';
 const r = Router();
 r.use(requireAuth);
-r.post('/deposit', requireDemoInstantDeposit, validate(depositSchema), enforceRiskCheck('deposit'), checkDepositLimits, enforceCompliance('deposit', { source: 'transactions.deposit', getSubject: (req) => ({ amount: req.validated?.amount ?? 0 }) }), ctrl.deposit);
+r.post('/deposit', requireDemoInstantDeposit, validate(depositSchema), geoBlock('deposit'), enforceRiskCheck('deposit'), checkDepositLimits, enforceCompliance('deposit', { source: 'transactions.deposit', getSubject: (req) => ({ amount: req.validated?.amount ?? 0 }) }), ctrl.deposit);
 r.post('/withdraw', validate(withdrawSchema), requireKycForWithdrawal(), enforceRiskCheck('withdraw'), enforceResponsibleGaming('withdraw'), ctrl.withdraw);
 export default r;

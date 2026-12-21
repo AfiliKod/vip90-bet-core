@@ -56,9 +56,11 @@ import {
   putJurisdictionPolicy,
   getTenantEffectivePolicy,
   putTenantJurisdictions,
+  getGeoTrustSettings,
+  putGeoTrustSettings,
 } from '../controllers/platformComplianceController.js';
 import { validate } from '../../middleware/validate.js';
-import { writePolicySchema, tenantJurisdictionsSchema } from '../../validators/compliance.js';
+import { writePolicySchema, tenantJurisdictionsSchema, geoTrustSettingsSchema } from '../../validators/compliance.js';
 
 const TENANTS_MANAGE = 'platform:tenants:manage';
 const ROLES_MANAGE = 'platform:roles:manage';
@@ -120,6 +122,9 @@ export function createPlatformRouter(extensionRegistry) {
   router.put('/compliance/jurisdictions/:jurisdictionId/policy', requireStaffPermission(TENANTS_MANAGE), validate(writePolicySchema), putJurisdictionPolicy);
   router.get('/compliance/tenants/:id/policy', requireStaffPermission(TENANTS_MANAGE), getTenantEffectivePolicy);
   router.put('/compliance/tenants/:id/jurisdictions', requireStaffPermission(TENANTS_MANAGE), validate(tenantJurisdictionsSchema), putTenantJurisdictions);
+  // Geo-block platform setting: is the country header trusted (the mode and the lists are policy rules).
+  router.get('/compliance/geo-settings', requireStaffPermission(TENANTS_MANAGE), getGeoTrustSettings);
+  router.put('/compliance/geo-settings', requireStaffPermission(TENANTS_MANAGE), validate(geoTrustSettingsSchema), putGeoTrustSettings);
 
   router.get('/reports/cross-tenant', requireStaffPermission(REPORTS_READ), getCrossTenantReportHandler);
   router.get('/reports/sportsbook-odds', requireStaffPermission(REPORTS_READ), getSportsbookReportHandler);

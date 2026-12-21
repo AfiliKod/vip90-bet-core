@@ -27,13 +27,67 @@ export const REASONS = Object.freeze({
   CURRENCY_NOT_ALLOWED: 'CURRENCY_NOT_ALLOWED',
   PRODUCT_BLOCKED: 'PRODUCT_BLOCKED',
   DEPOSIT_LIMIT_EXCEEDED: 'DEPOSIT_LIMIT_EXCEEDED',
+  // Geo-block (compliance/geo/): the request's country or region, not a declared one.
+  REGION_BLOCKED: 'REGION_BLOCKED',
+  REGION_UNKNOWN: 'REGION_UNKNOWN',
+  COUNTRY_UNKNOWN: 'COUNTRY_UNKNOWN',
 });
+
+/**
+ * Geo-block modes, least to most strict. `off`: nothing is checked; `report`: a request that would
+ * be refused is logged and let through; `enforce`: it is refused.
+ */
+export const GEO_BLOCK_MODES = Object.freeze(['off', 'report', 'enforce']);
+/** What to do when the request's country (or, for a country with blocked regions, its region) is unknown. */
+export const GEO_UNKNOWN_ACTIONS = Object.freeze(['allow', 'deny']);
+const REGION_CODE = /^[A-Z]{2}-[A-Z0-9]{1,3}$/;
 
 const upperList = (list) => [...new Set((Array.isArray(list) ? list : [])
   .map((v) => String(v).trim().toUpperCase()).filter(Boolean))].sort();
 const lowerList = (list) => [...new Set((Array.isArray(list) ? list : [])
   .map((v) => String(v).trim().toLowerCase()).filter(Boolean))].sort();
 const positiveOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+const oneOfOrNull = (v, allowed) => {
+  const s = typeof v === 'string' ? v.trim().toLowerCase() : null;
+  return allowed.includes(s) ? s : null;
+};
+
+/**
+ * Canonical geo-block settings of one level. `null` = no opinion at this level.
+ *   mode            off | report | enforce
+ *   blockedRegions  ISO 3166-2 codes (e.g. UA-43); the countries are the policy's `blockedCountries`
+ *   unknownCountry  allow | deny — no trusted country for the request
+ *   unknownRegion   allow | deny — a country with blocked regions, but the region is unknown
+ */
+export function normalizeGeoBlock(geo = {}) {
+  const g = geo || {};
+  return {
+    mode: oneOfOrNull(g.mode, GEO_BLOCK_MODES),
+    blockedRegions: upperList(g.blockedRegions).filter((r) => REGION_CODE.test(r)),
+    unknownCountry: oneOfOrNull(g.unknownCountry, GEO_UNKNOWN_ACTIONS),
+    unknownRegion: oneOfOrNull(g.unknownRegion, GEO_UNKNOWN_ACTIONS),
+  };
+}
+
+/**
+ * Strictest geo-block of several levels: the strictest mode, the union of the regions, and `deny`
+ * for an unknown country/region as soon as one level says so (`allow` only when a level says so
+ * and none says `deny`; no level: null, which the geo-block reads as `deny`).
+ */
+function mergeGeoBlock(list) {
+  const modes = list.map((g) => g.mode).filter(Boolean);
+  const strictest = (key) => {
+    const values = list.map((g) => g[key]).filter(Boolean);
+    if (values.includes('deny')) return 'deny';
+    return values.length ? 'allow' : null;
+  };
+  return {
+    mode: modes.length ? GEO_BLOCK_MODES[Math.max(...modes.map((m) => GEO_BLOCK_MODES.indexOf(m)))] : null,
+    blockedRegions: [...new Set(list.flatMap((g) => g.blockedRegions))].sort(),
+    unknownCountry: strictest('unknownCountry'),
+    unknownRegion: strictest('unknownRegion'),
+  };
+}
 
 /**
  * Canonical form of one level's rules. Missing values mean "no opinion" at this
@@ -52,6 +106,7 @@ export function normalizeRules(rules = {}) {
     blockedProducts: lowerList(r.blockedProducts),
     depositLimits: Object.fromEntries(DEPOSIT_LIMIT_PERIODS.map((p) => [p, positiveOrNull(limits[p])])),
     selfExclusionRequired: r.selfExclusionRequired === true,
+    geoBlock: normalizeGeoBlock(r.geoBlock),
   };
 }
 
@@ -67,6 +122,7 @@ export function emptyRules() {
  *   allowedCurrencies                                 → intersection (null = unrestricted)
  *   depositLimits.*                                   → minimum (null = no limit)
  *   selfExclusionRequired                             → OR
+ *   geoBlock                                          → strictest mode, region union, deny wins
  * Order does not matter (commutative and associative), so "operator only
  * tightens" holds by construction.
  * @param {object[]} levels
@@ -94,6 +150,7 @@ export function mergeRules(levels) {
     blockedProducts: union('blockedProducts'),
     depositLimits,
     selfExclusionRequired: all.some((r) => r.selfExclusionRequired),
+    geoBlock: mergeGeoBlock(all.map((r) => r.geoBlock)),
   };
 }
 
