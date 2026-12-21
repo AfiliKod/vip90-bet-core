@@ -92,19 +92,32 @@ export async function joinTournament({ tournamentFilter, userId, now = new Date(
   return syncPool(t);
 }
 
+const ENTRY_UPDATE_CHUNK = 50;
+
+/**
+ * Entry updates as tenant-scoped `updateOne` calls, a chunk at a time. Not
+ * `bulkWrite`: the tenancy plugin cannot inspect bulk operations and refuses
+ * them outside a platform run, and this runs in the tenant's context (the
+ * per-tenant job and the tenant admin API).
+ * @param {{ filter: object, update: object }[]} updates
+ */
+async function updateEntries(updates) {
+  for (let i = 0; i < updates.length; i += ENTRY_UPDATE_CHUNK) {
+    await Promise.all(updates.slice(i, i + ENTRY_UPDATE_CHUNK)
+      .map(({ filter, update }) => TournamentEntry.updateOne(filter, update)));
+  }
+}
+
 /** Writes rank, score and (preview or final) prize of every entry. */
 async function writeStandings(t, entries, prizeStatus) {
   const ranked = distributePrizes(t.prizePool, t.prizePercents, rankEntries(entries));
-  const ops = ranked.map((e) => ({
-    updateOne: {
-      filter: { _id: e._id },
-      update: { $set: {
-        score: e.score, rank: e.rank, prize: e.prize,
-        ...(prizeStatus ? { prizeStatus: e.prize > 0 ? prizeStatus : 'none' } : {}),
-      } },
-    },
-  }));
-  if (ops.length) await TournamentEntry.bulkWrite(ops, { ordered: false });
+  await updateEntries(ranked.map((e) => ({
+    filter: { _id: e._id },
+    update: { $set: {
+      score: e.score, rank: e.rank, prize: e.prize,
+      ...(prizeStatus ? { prizeStatus: e.prize > 0 ? prizeStatus : 'none' } : {}),
+    } },
+  })));
   return ranked;
 }
 
@@ -281,9 +294,9 @@ export async function simulateDemoTick(t, { now = new Date(), rnd = Math.random,
   for (const e of demo) {
     if (rnd() > 0.45) continue;
     const inc = demoIncrement(t.scoring, e.userId, rnd);
-    if (inc > 0) ops.push({ updateOne: { filter: { _id: e._id }, update: { $inc: { score: inc } } } });
+    if (inc > 0) ops.push({ filter: { _id: e._id }, update: { $inc: { score: inc } } });
   }
-  if (ops.length) await TournamentEntry.bulkWrite(ops, { ordered: false });
+  await updateEntries(ops);
   return { moved: ops.length };
 }
 

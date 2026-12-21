@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAdminAuth, requireAdmin } from '../middleware/auth.js';
 import { requirePermission } from '../services/permissions.js';
 import { validate } from '../middleware/validate.js';
 import { auditLog } from '../middleware/audit.js';
@@ -13,8 +13,9 @@ import {
 const blockDemoAdmin = createDemoAdminBlock({
   getUserById: (id) => (id ? User.findById(id).select('isDemoAdmin').lean() : null),
 });
-const read = [requireAuth, requireAdmin, requirePermission('admin:settings:read')];
-const write = [requireAuth, requireAdmin, requirePermission('admin:settings:write'), blockDemoAdmin];
+// requireAdminAuth: tenant staff tokens (multi mode) as well as player-admin tokens (single mode).
+const read = [requireAdminAuth, requireAdmin, requirePermission('admin:settings:read')];
+const write = [requireAdminAuth, requireAdmin, requirePermission('admin:settings:write'), blockDemoAdmin];
 const audited = (action) => auditLog(action, { resource: 'tournament', captureAfter: true });
 
 // Admin — tournaments. Money moves only through settle (prizes) and cancel (refunds).

@@ -18,6 +18,17 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Turnuvalar çok modda kiracı içinde kalır
+
+**Düzeltildi**
+- Çok modda (`TENANCY_ENFORCEMENT=enforce`) turnuva skorları hiç güncellenmiyordu: dakikalık iş ve yöneticinin "Şimdi bitir"/"Yenile" işlemi sıralamayı `TournamentEntry.bulkWrite` ile yazıyordu; tenancy koruması kiracı bağlamında `bulkWrite`'ı denetleyemediği için reddediyordu (`[tenancy] unscoped bulkWrite on TournamentEntry`, yönetici çağrısında 500). Sıralama ve demo skor güncellemeleri artık kiracıya kapsamlı `updateOne` çağrılarıyla yazılır. Tek modda davranış değişmedi.
+- Turnuva yönetim uçları (`/api/admin/tournaments`) yalnız oyuncu hesabı tabanlı `requireAuth` kullanıyordu; çok modda kiracı personelinin token'ı reddediliyordu. Diğer admin route'ları gibi artık `requireAdminAuth` kullanır.
+
+**Eklendi**
+- Göç `0016_tenancy_compound_indexes_tournaments.js` (`tenancy-010-compound-indexes-tournaments`, iki modda): `Tournament` ve `TournamentEntry` kiracı bileşik indekslerini, `0013`'ü daha önce kaydetmiş kurulumlarda da oluşturur. Çevrimiçi, hiçbir indeksi silmez, tekrar çalıştırılabilir.
+
+**Operatör için:** güncellemeden sonra `node server/scripts/migrate.js` çalıştırın.
+
 ### Platform konsolu çoklu modda açılır
 
 **Düzeltildi**
