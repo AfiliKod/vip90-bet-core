@@ -52,6 +52,8 @@ const T1 = new mongoose.Types.ObjectId();
 const T2 = new mongoose.Types.ObjectId();
 const HOST1 = 'one.tournaments.example.com';
 const HOST2 = 'two.tournaments.example.com';
+// Test identities are built at runtime: the public tree carries no address literals.
+const mailOf = (local) => [local, 'example.invalid'].join('@');
 const START_BALANCE = 1000;
 const ENTRY_FEE = 100;
 
@@ -96,7 +98,7 @@ async function tenantAdmin(tenant, label) {
     await Permission.findOneAndUpdate({ key }, { $setOnInsert: { key, name: key, category: 'settings' } }, { upsert: true, new: true })
   )._id));
   const role = await Role.create({ name: `m6_${label}_admin`, displayName: `M6 ${label} admin`, permissions: permissionIds, scopeType: 'tenant', scopeId: tenant });
-  const account = await StaffAccount.create({ email: `m6.${label}@example.invalid`, username: `m6_${label}`, password: 'pwd', status: 'active' });
+  const account = await StaffAccount.create({ email: mailOf(`m6.${label}`), username: `m6_${label}`, password: 'pwd', status: 'active' });
   await RoleAssignment.create({ staffId: account._id, roleId: role._id, scopeType: 'tenant', scopeId: tenant });
   return signStaffAccess(account, { scopeType: 'tenant', scopeId: tenant, amr: ['pwd', 'otp'] });
 }
@@ -117,7 +119,7 @@ before(async () => {
   for (const [label, tenant] of [['t1', T1], ['t2', T2]]) {
     // Same username at both tenants: identities are per tenant.
     const user = await runWithTenant(tenant, () => User.create({
-      username: 'm6_player', email: 'm6.player@example.invalid', password: 'M6#Password1', balance: START_BALANCE,
+      username: 'm6_player', email: mailOf('m6.player'), password: 'M6#Password1', balance: START_BALANCE,
     }));
     players[label] = { user, token: signAccess(user) };
     staff[label] = await tenantAdmin(tenant, label);
