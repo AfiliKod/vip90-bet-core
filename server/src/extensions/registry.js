@@ -118,6 +118,42 @@ export function assertGoLiveGates(value, key = '?') {
   }
 }
 
+/**
+ * CSP directives a module may extend (helmet's camelCase names). Directives that only restrict
+ * (`default-src`, `frame-ancestors`, `object-src`, `base-uri`, `form-action`) stay CORE's.
+ */
+export const MODULE_CSP_DIRECTIVES = Object.freeze([
+  'connectSrc', 'imgSrc', 'scriptSrc', 'styleSrc', 'fontSrc', 'frameSrc', 'mediaSrc', 'workerSrc',
+]);
+
+// A scheme source (`blob:`, `wss:`) or an origin: optional scheme, `*.` wildcard, host and port. No path
+// or query, so a credentialed URL (an RPC endpoint with its key in the path) can never reach the
+// public header; quoted keywords ('unsafe-eval', nonces, hashes), a bare `*` and separators are refused.
+const CSP_SOURCE = /^(?:[a-z][a-z0-9+.-]*:|(?:[a-z][a-z0-9+.-]*:\/\/)?(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::(?:\d{1,5}|\*))?)$/i;
+
+/**
+ * Validate what a module's `cspDirectives(tenant)` answered: `{ <directive>: [source, …] }` with
+ * directives from {@link MODULE_CSP_DIRECTIVES} and plain scheme or host sources.
+ * @param {unknown} value
+ * @param {string} [key] module key, for the error message
+ * @returns {Record<string, string[]>} a copy without duplicate sources
+ * @throws {TypeError} when the value breaks the contract
+ */
+export function assertCspDirectives(value, key = '?') {
+  const fail = (why) => { throw new TypeError(`Invalid cspDirectives for extension ${key}: ${why}`); };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail('expected an object');
+  const out = {};
+  for (const [directive, sources] of Object.entries(value)) {
+    if (!MODULE_CSP_DIRECTIVES.includes(directive)) fail(`directive ${directive} cannot be extended`);
+    if (!Array.isArray(sources)) fail(`${directive} must be an array`);
+    for (const source of sources) {
+      if (typeof source !== 'string' || !CSP_SOURCE.test(source)) fail(`${directive} has an invalid source ${String(source)}`);
+    }
+    out[directive] = [...new Set(sources)];
+  }
+  return out;
+}
+
 export function underPrefix(path, prefix) {
   // Express routes are case-insensitive by default.
   const normalized = path.toLowerCase();
@@ -154,6 +190,9 @@ export function createExtensionRegistry({ findTenant = async () => null, current
     if (manifest.financeSources !== undefined) assertFinanceSources(manifest.financeSources, manifest.key);
     if (manifest.windDownRoutes !== undefined) assertWindDownRoutes(manifest.windDownRoutes, manifest.key);
     if (manifest.goLiveGates !== undefined) assertGoLiveGates(manifest.goLiveGates, manifest.key);
+    if (manifest.cspDirectives !== undefined && typeof manifest.cspDirectives !== 'function') {
+      throw new TypeError(`Invalid cspDirectives for extension ${manifest.key}: expected a function`);
+    }
     modules.set(manifest.key, manifest);
   }
 
@@ -325,6 +364,30 @@ export function createExtensionRegistry({ findTenant = async () => null, current
       })));
   }
 
+  /**
+   * Content-Security-Policy sources the installed modules the request's tenant is entitled to add,
+   * merged in registration order without duplicates. Without an installed module that declares
+   * `cspDirectives` no tenant lookup happens and the answer is empty.
+   * @param {import('express').Request} req a request after tenant host resolution
+   * @returns {Promise<Record<string, string[]>>}
+   */
+  async function cspDirectives(req) {
+    const contributors = [...modules.entries()].filter(([, manifest]) => manifest.cspDirectives);
+    if (!contributors.length) return {};
+    const tenant = await requestTenant(req);
+    const merged = {};
+    for (const [key, manifest] of contributors) {
+      if (!entitled(tenant, key)) continue;
+      const result = await manifest.cspDirectives(tenant);
+      if (result == null) continue;
+      for (const [directive, sources] of Object.entries(assertCspDirectives(result, key))) {
+        const list = (merged[directive] ??= []);
+        for (const source of sources) if (!list.includes(source)) list.push(source);
+      }
+    }
+    return merged;
+  }
+
   async function stopJobs() {
     const errors = [];
     for (const [key, { jobs, handle, context }] of [...started].reverse()) {
@@ -349,5 +412,5 @@ export function createExtensionRegistry({ findTenant = async () => null, current
 
   return { register, discover, productMode, productModeInfo, custodialGate, assertCustodialMoney,
     mount, startJobs, stopJobs, keys: () => [...modules.keys()], migrationDirs, financeSources, platformBodyLimits,
-    windDownRoute, goLiveGates };
+    windDownRoute, goLiveGates, cspDirectives };
 }

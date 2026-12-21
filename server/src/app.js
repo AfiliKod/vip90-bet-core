@@ -60,7 +60,7 @@ import adminModuleSettingsRoutes from './routes/adminModuleSettings.js';
 import responsibleGamingRoutes, { adminRouter as responsibleGamingAdminRoutes } from './routes/responsibleGaming.js';
 import riskRoutes from './routes/risk.js';
 import healthRoutes from './routes/health.js';
-import { createSeoPublicRouter, createSpaFallback, createSecurityHeaders } from './seo/http.js';
+import { createSeoPublicRouter, createSpaFallback, createSecurityHeaders, createModuleCsp } from './seo/http.js';
 import { getSiteName } from './branding/index.js';
 import { resolveTenantHost, isPlatformRequest } from './middleware/tenantHost.js';
 import { resolveInternalTenant } from './middleware/internalTenant.js';
@@ -217,6 +217,8 @@ export function createApp({ extensionRegistry = extensions } = {}) {
   app.use(resolveInternalTenant());
   // A suspended or closed tenant keeps the modules' wind-down routes (exits owed to players).
   app.use(resolveTenantHost({ windDownRoute: (req, tenant) => extensionRegistry.windDownRoute(req.path, tenant) }));
+  // Product modules add CSP sources for the tenants entitled to them (cspDirectives hook); the tenant is known here.
+  app.use(createModuleCsp({ isProd, moduleDirectives: (req) => extensionRegistry.cspDirectives(req) }));
   app.use('/api', globalLimiter);
   // Preserve the admin IP boundary even for raw-body extension endpoints.
   app.use('/api/admin', createAdminIpAllowlist());

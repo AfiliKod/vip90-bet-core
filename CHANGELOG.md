@@ -27,6 +27,11 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 - Alan aralıkları tek yerde, şemada (`server/src/models/GameSettings.js`) durur; `services/gameSettings.js` her sayısal alanı şema sınırlarıyla doğrular (RTP tarafı `RTP_EXCEEDS_CAP`, diğer taraf `INVALID_RANGE`) ve önceki elle yazılmış aralık denetimleri (Crash/rulet house edge, Coin Flip çarpanı, `GAME_FIELD_META` `percentField`/`multField`) kaldırıldı. In-house provider kuruluysa kaydedilmiş değerlerle birleşen ayarın analitik RTP'si de provider'ın `math/rtpCaps.js` hesabıyla %99'un altında kalmalıdır; böylece CORE ile provider aynı sayıyı hesaplar. Provider yoksa şema sınırları uygulanır.
 - Admin oyun ayarları sayfası tavanı gösterir: sayfa başında tavan notu, her sınırlı alanın altında izin verilen aralık, aralık dışı alan ve %99'a ulaşan RTP önizlemesi kırmızı, kayıt düğmesi kapalı; sunucunun `RTP_EXCEEDS_CAP` yanıtı kendi mesajıyla gösterilir. Plinko ve Keno RTP önizleme tabloları provider'ın güncel ödeme tablolarına eşitlendi.
 
+### Ürün modülleri Content-Security-Policy'ye kaynak ekleyebilir
+
+**Eklendi**
+- Ürün modülü manifestinde `cspDirectives(tenant)`: modül, yetkili olduğu kiracının sayfa yanıtlarında Content-Security-Policy'ye kaynak ekler (`connectSrc`, `imgSrc`, `scriptSrc`, `styleSrc`, `fontSrc`, `frameSrc`, `mediaSrc`, `workerSrc`). Kaynak yalnız şema (`blob:`) ya da origin olabilir; yol, sorgu, kimlik bilgisi, tırnaklı anahtar sözcük ve yalın `*` reddedilir, kural dışı yanıt politikayı genişletmek yerine isteği düşürür. Kısıtlayıcı yönergeler (`default-src`, `frame-ancestors`, `object-src`, `base-uri`, `form-action`) CORE'da kalır. Kiracı çözümlendikten sonra `createModuleCsp` uygular; katkı yoksa politika CORE'un politikasıdır. CORE hiçbir modüle özel alan adı taşımaz. (`docs/product/13-product-module-api.md`)
+
 ### Turnuvalar çok modda kiracı içinde kalır
 
 **Düzeltildi**

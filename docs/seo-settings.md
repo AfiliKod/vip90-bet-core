@@ -30,7 +30,10 @@ single record (`seo.config`, JSON) in the `Setting` collection.
   enter the snippets (`G-XXXX`, `GTM-XXXX`, numeric Pixel); the render layer
   validates the identifier a second time.
 - CSP (production only): the base list plus the domains of the entered
-  identifiers only (`createSecurityHeaders`). CSP stays off in development.
+  identifiers only (`createSecurityHeaders`), plus the sources of the product
+  modules the tenant is entitled to (`cspDirectives` hook, `createModuleCsp`;
+  see [Product module extension API](product/13-product-module-api.md#module-csp-sources)).
+  CSP stays off in development.
 - `robots.txt`: `Disallow: /` when `noindex`; otherwise admin/api paths are
   blocked plus a `Sitemap:` line. `sitemap.xml`: `/`, the `/sports-betting`, `/live-betting`,
   `/casino` routes of enabled modules and active static pages; `404` while
