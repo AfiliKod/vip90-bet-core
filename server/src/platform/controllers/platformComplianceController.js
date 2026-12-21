@@ -6,6 +6,7 @@ import {
   setTenantJurisdictions, writePolicy,
 } from '../../compliance/service.js';
 import { createError } from '../../middleware/error.js';
+import { geoTrustView, writeGeoTrust } from '../../compliance/geo/trust.js';
 
 /**
  * Platform-only compliance API (T2.3, ADR D6): platform and jurisdiction
@@ -99,5 +100,28 @@ export async function putTenantJurisdictions(req, res, next) {
     res.json({ tenant });
   } catch (err) {
     next(err);
+  }
+}
+
+/** Platform setting of the geo-block: whether the country header is trusted (compliance/geo/trust.js). */
+export async function getGeoTrustSettings(req, res, next) {
+  try {
+    res.json({ settings: await geoTrustView() });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function putGeoTrustSettings(req, res, next) {
+  try {
+    const settings = await writeGeoTrust(req.validated, { adminId: req.staff.id });
+    await writePlatformLevelAudit(req, 'GEO_TRUST_SETTINGS_UPDATED', {
+      targetType: 'setting',
+      targetId: 'geo',
+      metadata: { trustCountryHeader: settings.trustCountryHeader, trustedProxyCidrs: settings.trustedProxyCidrs },
+    });
+    res.json({ settings });
+  } catch (err) {
+    next(err?.code === 'GEO_CONFIG_INVALID' ? createError(400, 'VALIDATION_ERROR', err.message) : err);
   }
 }

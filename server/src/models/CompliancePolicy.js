@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { POLICY_LEVELS, KYC_ACTIONS } from '../compliance/rules.js';
+import { POLICY_LEVELS, KYC_ACTIONS, GEO_BLOCK_MODES, GEO_UNKNOWN_ACTIONS } from '../compliance/rules.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -24,6 +24,16 @@ const rulesSchema = new mongoose.Schema({
     monthly: { type: Number, default: null, min: 0 },
   },
   selfExclusionRequired: { type: Boolean, default: null },
+  // Geo-block (compliance/geo/): the countries are `blockedCountries` above. Missing = no opinion.
+  geoBlock: {
+    type: new mongoose.Schema({
+      mode: { type: String, enum: [...GEO_BLOCK_MODES, null], default: null },
+      blockedRegions: { type: [String], default: undefined },
+      unknownCountry: { type: String, enum: [...GEO_UNKNOWN_ACTIONS, null], default: null },
+      unknownRegion: { type: String, enum: [...GEO_UNKNOWN_ACTIONS, null], default: null },
+    }, { _id: false }),
+    default: undefined,
+  },
 }, { _id: false });
 
 const schema = new mongoose.Schema({

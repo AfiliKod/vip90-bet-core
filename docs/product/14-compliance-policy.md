@@ -21,6 +21,10 @@ Every evaluation is written to an append-only, tenant-scoped **decision log** to
 | `blockedProducts` | Product slugs refused (for example `sports`, `casino`) | union |
 | `depositLimits.daily/weekly/monthly` | Mandatory caps on deposits per period, on top of the player's own responsible-gaming limits | minimum |
 | `selfExclusionRequired` | Self-exclusion must be offered (go-live requirement) | OR |
+| `geoBlock.mode` | Geo-block of the request's location ([below](#geo-block)): `off`, `report` or `enforce` | strictest (`enforce` > `report` > `off`) |
+| `geoBlock.blockedRegions` | ISO 3166-2 codes (for example `UA-43`) refused by the geo-block; the countries are `blockedCountries` | union |
+| `geoBlock.unknownCountry` | `allow` or `deny` when the request's country is unknown | `deny` wins; no level: `deny` |
+| `geoBlock.unknownRegion` | `allow` or `deny` when the country has blocked regions but the request's region is unknown | `deny` wins; no level: `deny` |
 
 A missing value means "no opinion at this level". Because every merge is monotonic (union, maximum, minimum, intersection, OR), the order of levels does not matter and an operator value that is looser than the platform or a jurisdiction simply has no effect.
 
@@ -65,7 +69,18 @@ No personal data beyond ids is stored: no date of birth, country, amount or docu
 
 Evaluation fails closed: if the policy cannot be read or the decision cannot be logged, the action is refused (`503 COMPLIANCE_POLICY_UNAVAILABLE` or the database error). Before the default tenant exists (a fresh single install during setup) there is nowhere to log, and the decision is returned unlogged with one warning line.
 
-Reason codes: `COUNTRY_BLOCKED`, `AGE_BELOW_MINIMUM`, `KYC_REQUIRED`, `CURRENCY_NOT_ALLOWED`, `PRODUCT_BLOCKED`, `DEPOSIT_LIMIT_EXCEEDED`. Gate errors returned to players: `403 AGE_NOT_ELIGIBLE` (`422` at registration and age confirmation, as before), `403 KYC_REQUIRED`, `403 LIMIT_EXCEEDED`, otherwise `403 COMPLIANCE_BLOCKED`; `details.reasons` and `details.decisionId` identify the logged decision.
+Reason codes: `COUNTRY_BLOCKED`, `REGION_BLOCKED`, `REGION_UNKNOWN`, `COUNTRY_UNKNOWN` (geo-block), `AGE_BELOW_MINIMUM`, `KYC_REQUIRED`, `CURRENCY_NOT_ALLOWED`, `PRODUCT_BLOCKED`, `DEPOSIT_LIMIT_EXCEEDED`. Gate errors returned to players: `403 AGE_NOT_ELIGIBLE` (`422` at registration and age confirmation, as before), `403 KYC_REQUIRED`, `403 LIMIT_EXCEEDED`, otherwise `403 COMPLIANCE_BLOCKED`; `details.reasons` and `details.decisionId` identify the logged decision.
+
+## Geo-block
+
+`server/src/compliance/geo/` with the middleware `server/src/middleware/geoBlock.js` (`geoBlock(action)`; product modules use it through their CORE bridge). Per request, the request tenant's effective policy says whether and what is blocked; where the request comes from is read as follows.
+
+- **Mode** (`geoBlock.mode`): `off` checks nothing (the default: no level says otherwise, which keeps the platform default's behaviour); `report` logs what would be refused and lets it through; `enforce` refuses with `403 GEO_BLOCKED` in the platform error envelope. A jurisdiction or operator can switch it on or tighten it; an operator cannot switch off what a higher level enforces.
+- **Lists**: the policy's `blockedCountries` and `geoBlock.blockedRegions`. With `geoBlock.unknownRegion: deny` (the default once the geo-block is on) a visitor from a country that has blocked regions is refused when the region is unknown. Cloudflare's `XX` (no data) and `T1` (Tor) count as unknown. No list ships enforced: which jurisdictions to exclude is for the operator's licensing counsel, recorded as a policy version.
+- **Country source**: Cloudflare's `CF-IPCountry` (and `cf-region-code`, which needs Cloudflare's "Add visitor location headers" managed transform) is used only when the **platform** trusts it, a platform-level setting because it is a fact about the infrastructure: `trustCountryHeader` and an optional `trustedProxyCidrs` list (the header counts only when the direct TCP peer of the Node process is on it). Stored as platform `Setting` rows `geo.*` and written through `PUT /api/platform/compliance/geo-settings`; the server environment (`GEO_TRUST_CF_HEADER`, `GEO_TRUSTED_PROXY_CIDRS`) is the fallback; tenant rows with the same key are never read. Trust the header only when the origin can be reached through Cloudflare alone (firewall to Cloudflare's ranges, authenticated origin pulls or a tunnel): anyone who reaches the origin directly can send any header. Without a trusted header a local GeoIP lookup is asked (`geoipLookup.js`, a stub that answers "unknown": no database ships), so `geoBlock.unknownCountry` decides.
+- **Actions**: gated `register`, `deposit`, `play`, `bet`; exempt `login`, `withdraw`, `close`, `dispute`, `exit` (never checked, so a player in or travelling to a blocked jurisdiction can always take their money out; signing in stays open because withdrawals need a signed-in player).
+- **Log**: a refusal (enforce) or would-be refusal (report) is a decision-log row (`source: geo.<action>`, `allowed: false` in enforce, `allowed: true` with the rule suffixed ` (report)` in report mode) with the policy versions, and one server log line `[geo-block] blocked tenant=<id> action=<action> reason=<code> country=<cc> region=<code> source=<cf-header|…|none> user=<id>`. The IP address is not logged. An allowed request writes nothing.
+- **Fail closed**: an unreadable policy or a malformed platform setting refuses the gated request (`503`; `GEO_CONFIG_INVALID` for the setting).
 
 ## Shipped policy data
 
@@ -90,6 +105,8 @@ Platform-only (`/api/platform`, platform staff, permission `platform:tenants:man
 | PUT | `/compliance/jurisdictions/:jurisdictionId/policy` | `{ rules, note?, expectedVersion? }` | New jurisdiction version |
 | GET | `/compliance/tenants/:id/policy` | | A tenant's effective policy, levels and versions |
 | PUT | `/compliance/tenants/:id/jurisdictions` | `{ jurisdictionIds }` | Link a tenant to catalogue jurisdictions |
+| GET | `/compliance/geo-settings` | | Geo-block platform setting: is the country header trusted, the trusted proxy list, and where each value comes from (`db`, `env`, `unset`) |
+| PUT | `/compliance/geo-settings` | `{ trustCountryHeader, trustedProxyCidrs? }` | Write it (a malformed CIDR is `400`); audited `GEO_TRUST_SETTINGS_UPDATED` |
 
 Tenant admin (`/api/admin/compliance`, staff token; partner staff refused; platform staff read-only unless they hold a platform write grant):
 
@@ -107,15 +124,16 @@ Wired:
 
 | Point | Action | Rules evaluated |
 |---|---|---|
-| `POST /api/auth/register` | `register` | minimum age (from the date of birth, when given) |
+| `POST /api/auth/register` | `register` | geo-block; minimum age (from the date of birth, when given) |
 | `POST /api/auth/age-confirm` | `register` | minimum age (from the date of birth, when given) |
-| `POST /api/bank/deposit`, `POST /api/transactions/deposit` | `deposit` | minimum age, KYC, deposit caps (facts are loaded only when the policy needs them) |
+| `POST /api/bank/deposit`, `POST /api/transactions/deposit` | `deposit` | minimum age, KYC, deposit caps (facts are loaded only when the policy needs them); geo-block on `/api/transactions/deposit` |
+| Product module routes (the NC module: attestations, deposits, session open/top-up, game launch, a wallet's first sign-in) | `register`, `deposit`, `play` | geo-block, through the module's CORE bridge |
 | Withdrawal KYC gate (`/api/bank/withdraw`, `/api/transactions/withdraw`, `/api/crypto/withdraw-request`, chat tip cash-out) | `withdraw` | KYC |
 
 Follow-up (not wired yet):
 
 - Game launch (`/api/igames`, `/api/inhouse`, in-house provider) and bet placement: `play`/`bet` with `blockedProducts` and KYC. The 18+ consent gate (`ageGate.js`) still checks only that a consent record exists; a minimum age above 18 is enforced only where a date of birth is known.
-- Country source: no trusted geolocation exists in CORE yet, so `blockedCountries` is evaluated only when a caller supplies a country.
+- Geo-block on CORE's other money-in and play routes (`/api/bank/deposit`, Slikair and crypto deposits, game launch, bet placement) and on Google/Telegram sign-up: only email registration and `/api/transactions/deposit` are gated in CORE so far. A local GeoIP database adapter. A declared country on the account (CORE's `User` has none).
 - `allowedCurrencies` at wallet, deposit-currency and crypto-network selection.
 - Slikair and crypto deposit routes, and payment-method restrictions from the `Jurisdiction` catalogue (`allowedPaymentMethods`).
 - Cross-operator hard stops (shared sanctions screening, self-exclusion across operators): T2.4.

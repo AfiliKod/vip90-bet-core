@@ -190,8 +190,12 @@ function toStoredRules(rules) {
     blockedProducts: n.blockedProducts,
     depositLimits: n.depositLimits,
     selfExclusionRequired: rules?.selfExclusionRequired === true ? true : null,
+    // Stored only when the level states something about the geo-block.
+    geoBlock: hasGeoOpinion(n.geoBlock) ? n.geoBlock : undefined,
   };
 }
+
+const hasGeoOpinion = (g) => Boolean(g.mode || g.unknownCountry || g.unknownRegion || g.blockedRegions.length);
 
 /**
  * Append a new version for one scope.

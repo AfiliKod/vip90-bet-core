@@ -297,10 +297,14 @@ items remain "still open" and require an operator decision.
   decided: add `requireKycForPlay` to `kycGate.js` and mount it (the mechanism
   is not ready and was deliberately not written, to avoid leaving unused code
   that will never be run).
-- **There is no jurisdiction/geo restriction.** No country/IP restriction is
-  applied at game launch (`Jurisdiction` model exists, but no `isBlocked`-like
-  game gate). The permitted-country list is a legal decision and must not be
-  invented.
+- **The geo-block covers few CORE routes.** A configurable geo-block exists
+  (compliance policy `geoBlock` + `blockedCountries`, [14 — Compliance
+  Policy](14-compliance-policy.md#geo-block)), but in CORE it gates only email
+  registration and `/api/transactions/deposit` (product modules gate their own
+  routes); casino game launch, bets, the other deposit routes and Google/Telegram
+  sign-up are not geo-gated. Without a trusted Cloudflare header the country is
+  unknown (the GeoIP lookup is a stub). No blocked-country list ships: it is a
+  legal decision and must not be invented.
 - **Modulo bias in the RNG (submodule).** `engine/provablyFair.js` samples its
   HMAC output with `hash % n` → modulo bias. The correct method is **rejection
   sampling** (draw again if outside the remaining range). The same fix must be
