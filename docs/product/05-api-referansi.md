@@ -91,7 +91,7 @@ These two groups are available only under `TENANCY_MODE=multi`; they return 404 
 | GET, PUT | /api/platform/compliance/jurisdictions/:jurisdictionId/policy | platform:tenants:manage | Reads or appends a jurisdiction compliance policy version. |
 | GET | /api/platform/compliance/tenants/:id/policy | platform:tenants:manage | Shows an operator's effective compliance policy and the version of each level. |
 | PUT | /api/platform/compliance/tenants/:id/jurisdictions | platform:tenants:manage | Links an operator to catalogue jurisdictions. |
-| GET, PUT | /api/platform/compliance/geo-settings | platform:tenants:manage | Reads or writes the geo-block platform setting (whether the country header is trusted, trusted proxy list). |
+| GET, PUT | /api/platform/compliance/geo-settings | platform:tenants:manage | Reads or writes the geo-block platform setting (whether the country header is trusted, trusted proxy list); the answer also carries `geoip` (GeoIP database configured/loaded, type, build date). |
 
 ### /api/partner/*
 

@@ -18,6 +18,19 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Coğrafi engel: GeoIP yedeği; sosyal/cüzdan kaydı ve oyun başlatma kapılı
+
+**Kırılan Değişiklikler**
+- Kiracının uyum politikasında `geoBlock.mode` `report` ya da `enforce` ise, coğrafi engel artık e-posta kaydının yanında Google ve Telegram geri çağrısıyla (`GET /api/auth/google/callback`, `GET /api/auth/telegram/callback`) ve cüzdanla (`POST /api/auth/wallet/login`) **yeni hesap açılmasını** (`register`) ve oyuncu oyun başlatmayı (`play`: `POST /api/igames/game/launch`, `POST /api/inhouse-provider/launch`) da kapılar. `enforce` modunda reddedilen sosyal kayıt `/auth/callback?error=geo_blocked`'a, cüzdan kaydı ve oyun başlatma `403 GEO_BLOCKED`'a döner. Mevcut hesaba giriş (otomatik e-posta bağlama dahil) e-posta girişi gibi hiçbir zaman kapılanmaz. Modu `off` olan kurulumlarda davranış değişmez.
+
+**Eklendi**
+- GeoIP yedeği: güvenilen bir ülke başlığı yoksa ülke, `GEOIP_DB_PATH` ile gösterilen yerel MMDB ülke veritabanında (ör. DB-IP IP to Country Lite, CC BY 4.0, "IP Geolocation by DB-IP") `req.ip` ile aranır (`TRUST_PROXY` mantığı; ham `X-Forwarded-For` okunmaz). Güvenilen başlık her zaman önce gelir. Dosya değişince (mtime/boyut, en çok dakikada bir) yeniden başlatmadan okunur; açılmayan ya da eksik dosya yüklü veritabanını korur. `GEOIP_DB_PATH` tanımsızsa davranış öncekiyle aynıdır (ülke bilinmiyor). Okuyucu: `mmdb-lib` (MIT, bağımlılıksız; yeni sunucu bağımlılığı).
+- `scripts/geoip-update.mjs --out <dosya> [--month YYYY-MM]`: o ayın DB-IP Lite ülke veritabanını indirir (henüz yayımlanmadıysa önceki ayınkini), açılıp açılmadığını denetler, hedefe geçici dosya + yeniden adlandırma ile atomik yazar ve derleme tarihini basar. Aylık cron örneği `docs/product/14-compliance-policy.md`'de. Depoda veritabanı yoktur (`*.mmdb` yok sayılır).
+- `GET /api/platform/compliance/geo-settings` yanıtına `geoip` (yapılandırıldı mı, yüklendi mi, tür, derleme tarihi; dosya yolu hiç gösterilmez).
+- `geoBlockRoutes(action, { paths, authenticate })` ve `GAME_LAUNCH_ROUTES` (`server/src/middleware/geoBlock.js`): CORE'un bağladığı sağlayıcı yönlendiricilerinin seçili uçlarını kimlik doğrulamadan sonra kapılar.
+- Oyuncu arayüzü: `auth.geoBlocked` iletisi (8 dil), sosyal ve cüzdan kaydı reddinde gösterilir.
+- README "Third-party data" / "Üçüncü taraf verisi": DB-IP atfı.
+
 ### Oyun ayarlarında RTP tavanı (%99)
 
 **Kırılan Değişiklikler**
