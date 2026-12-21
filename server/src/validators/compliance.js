@@ -1,7 +1,15 @@
 import { z } from 'zod';
-import { KYC_ACTIONS } from '../compliance/rules.js';
+import { KYC_ACTIONS, GEO_BLOCK_MODES, GEO_UNKNOWN_ACTIONS } from '../compliance/rules.js';
 
 const limit = z.number().positive().max(1e12).nullable().optional();
+
+/** Geo-block settings of one level (compliance/geo/); the countries are the policy's `blockedCountries`. */
+export const geoBlockSchema = z.object({
+  mode: z.enum(GEO_BLOCK_MODES).nullable().optional(),
+  blockedRegions: z.array(z.string().trim().regex(/^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$/, 'ISO 3166-2 code expected, e.g. UA-43')).max(500).optional(),
+  unknownCountry: z.enum(GEO_UNKNOWN_ACTIONS).nullable().optional(),
+  unknownRegion: z.enum(GEO_UNKNOWN_ACTIONS).nullable().optional(),
+}).strict();
 
 /** Typed policy rules (T2.3). Every field is optional: missing = no opinion at this level. */
 export const policyRulesSchema = z.object({
@@ -13,6 +21,7 @@ export const policyRulesSchema = z.object({
   blockedProducts: z.array(z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,39}$/)).max(50).optional(),
   depositLimits: z.object({ daily: limit, weekly: limit, monthly: limit }).strict().optional(),
   selfExclusionRequired: z.boolean().nullable().optional(),
+  geoBlock: geoBlockSchema.nullable().optional(),
 }).strict();
 
 export const writePolicySchema = z.object({
@@ -24,4 +33,11 @@ export const writePolicySchema = z.object({
 
 export const tenantJurisdictionsSchema = z.object({
   jurisdictionIds: z.array(z.string().regex(/^[0-9a-f]{24}$/i)).max(20),
+}).strict();
+
+/** Platform setting of the geo-block (compliance/geo/trust.js). */
+export const geoTrustSettingsSchema = z.object({
+  trustCountryHeader: z.boolean(),
+  // Comma-separated IP / CIDR list; empty: no peer restriction (or the server environment's list).
+  trustedProxyCidrs: z.string().trim().max(2000).optional(),
 }).strict();
