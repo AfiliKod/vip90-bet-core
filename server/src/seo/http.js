@@ -196,13 +196,23 @@ const BASE_DIRECTIVES = {
   formAction: ["'self'"],
 };
 
-/** Temel CSP + ayarlı kimliklerin gerektirdiği alan adları. */
-export function buildCspDirectives(seo) {
-  const extras = seoCspExtras(seo);
+// A directive the base policy leaves out starts from the one the browser would otherwise fall back to,
+// so adding a source to it never narrows what was already allowed.
+const CSP_FALLBACK = { workerSrc: 'scriptSrc', mediaSrc: 'defaultSrc' };
+
+/**
+ * Temel CSP + ayarlı kimliklerin gerektirdiği alan adları + ürün modüllerinin kaynakları.
+ * @param {object|null} seo SEO ayarı (analytics kimlikleri)
+ * @param {Record<string, string[]>} [moduleExtras] `extensions.cspDirectives(req)` çıktısı (doğrulanmış)
+ */
+export function buildCspDirectives(seo, moduleExtras = {}) {
   const d = {};
   for (const [k, v] of Object.entries(BASE_DIRECTIVES)) d[k] = [...v];
-  for (const [k, list] of Object.entries(extras)) {
-    for (const x of list) if (!d[k].includes(x)) d[k].push(x);
+  for (const extras of [seoCspExtras(seo), moduleExtras || {}]) {
+    for (const [k, list] of Object.entries(extras)) {
+      d[k] ??= [...(BASE_DIRECTIVES[CSP_FALLBACK[k]] ?? BASE_DIRECTIVES.defaultSrc)];
+      for (const x of list) if (!d[k].includes(x)) d[k].push(x);
+    }
   }
   return d;
 }
@@ -235,5 +245,40 @@ export function createSecurityHeaders({ isProd, store = seoStore } = {}) {
       try { seo = await store.get(); } catch { /* ek alan adı yok */ }
     }
     forSeo(seo)(req, res, next);
+  };
+}
+
+/** Most distinct module policies kept compiled (one per tenant RPC origin, for example). */
+const MODULE_CSP_CACHE_LIMIT = 256;
+
+/**
+ * Product-module CSP sources (`cspDirectives` manifest hook, docs/product/13-product-module-api.md).
+ * Mounted after tenant host resolution, because the sources depend on the tenant's entitlements:
+ * when an entitled module contributes sources to a non-API response, the policy set by
+ * {@link createSecurityHeaders} is replaced by the same policy plus those sources. Without
+ * contributions (CORE alone, an unentitled tenant, /api) the response keeps the earlier policy.
+ * Dev has no CSP, so nothing is added there.
+ * @param {{ isProd: boolean, store?: object, moduleDirectives?: (req) => Promise<Record<string, string[]>> }} options
+ */
+export function createModuleCsp({ isProd, store = seoStore, moduleDirectives } = {}) {
+  if (!isProd || typeof moduleDirectives !== 'function') return (req, res, next) => next();
+  const cache = new Map();
+  return async (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    try {
+      const extras = await moduleDirectives(req);
+      if (!extras || !Object.keys(extras).length) return next();
+      let seo = null;
+      try { seo = await store.get(); } catch { /* ek alan adı yok */ }
+      const d = buildCspDirectives(seo, extras);
+      const key = JSON.stringify(d);
+      let middleware = cache.get(key);
+      if (!middleware) {
+        if (cache.size >= MODULE_CSP_CACHE_LIMIT) cache.clear();
+        middleware = helmet.contentSecurityPolicy({ directives: d });
+        cache.set(key, middleware);
+      }
+      return middleware(req, res, next);
+    } catch (error) { return next(error); }
   };
 }

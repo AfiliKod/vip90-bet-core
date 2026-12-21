@@ -590,7 +590,7 @@ Destructive/financial endpoints additionally apply `blockDemoAdmin` (marked belo
 
 **Game settings (RTP/limit/house edge — the 15 in-house games; the King of Money slot accepts only `*MinBet`/`*MaxBet` and `isActive`)**
 - `GET /game-settings`
-- `PATCH /game-settings/:gameId` **[demo blocked]** (`updateGameSettingsSchema` — game-dependent `*MinBet`/`*MaxBet`/`*HouseEdgePercent`/`*PayoutFactor`/`*Mult` fields, `isActive?`, `reason?`)
+- `PATCH /game-settings/:gameId` **[demo blocked]** (`updateGameSettingsSchema` — game-dependent `*MinBet`/`*MaxBet`/`*HouseEdgePercent`/`*PayoutFactor`/`*Mult` fields, `isActive?`, `reason?`). **RTP cap (platform-wide):** a value that lets a game's RTP reach 99 % is refused with `400 RTP_EXCEEDS_CAP`; a value outside its range on the other side with `400 INVALID_RANGE`. The ranges are the `GameSettings` schema bounds (for example Dice `dicePayoutFactor` 50–98.9, Crash/Limbo house edge 2–50 %, Plinko/Keno scale 0.5–1.02); with the in-house provider installed the merged settings must also stay below 99 % by its analytic RTP (`math/rtpCaps.js`). The same rule applies to the operator settings API (`PUT /api/provider/v1/settings/:gameId`).
 - `POST /game-settings/:gameId/simulate-rtp` (`simulateRtpSchema` — only blackjack/video poker fields + `hands?` 20000-500000)
 
 **Settings** (`admin:settings:read` / `write`)

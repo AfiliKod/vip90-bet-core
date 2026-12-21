@@ -104,6 +104,7 @@ are optional:
 | `financeSources` | `[{ key, dailyStats(tenantId, range), lookbackDays? }]` | Daily finance figures the module contributes to tenant daily statistics, stored apart from CORE's custodial totals. Called only for tenants entitled to the module. See [Module finance sources](#module-finance-sources). |
 | `windDownRoutes` | `['/api/…', …]` path prefixes | Kept served for a `suspended` or `closed` tenant entitled to the module (obligations owed to players, e.g. withdrawals and exits); everything else of that tenant stays `503 TENANT_SUSPENDED` / `404 TENANT_CLOSED`. CORE binds such a request with `req.tenant.status`; the module decides what it still serves. See [Tenant lifecycle hooks](#tenant-lifecycle-hooks). |
 | `goLiveGates` | `[{ key, evaluate(tenant) }]` | Gates the module adds to the tenant go-live checklist (provisioning → active and suspended → active), reported as `<module>.<key>`. Called only for tenants entitled to the module. See [Tenant lifecycle hooks](#tenant-lifecycle-hooks). |
+| `cspDirectives` | `(tenant) => { <directive>: [source, …] } \| null`, optionally async | Content-Security-Policy sources the module's browser code needs (sign-in, wallet, RPC origins). Called only for tenants entitled to the module, per page request. See [Module CSP sources](#module-csp-sources). |
 
 Product providers receive a lean Tenant projection (`_id`, `key`, `entitlements`), not a process-wide
 product setting. No provider, absent module, absent tenant, or no matching entitlement yields
@@ -140,6 +141,7 @@ CORE owns the following runtime methods on `extensions` from `server/src/extensi
 - `extensions.financeSources(tenantOrId): Promise<{ module, key, source, lookbackDays, dailyStats }[]>` — finance sources of the installed modules the tenant is entitled to; no tenant lookup when none is installed.
 - `extensions.windDownRoute(path, tenant): boolean` — whether a path stays served for a suspended or closed tenant (a `windDownRoutes` prefix of a module the tenant is entitled to).
 - `extensions.goLiveGates(tenant): { module, key, gate, evaluate }[]` — go-live gates of the modules the tenant is entitled to.
+- `extensions.cspDirectives(req): Promise<{ <directive>: string[] }>` — CSP sources of the modules the request's tenant is entitled to, merged without duplicates; empty (and no tenant lookup) when no installed module declares the hook.
 
 `GET /api/modules` retains its `modules` list and additionally publishes `productMode` and
 `disabledApiPrefixes`. Mode is still returned if the legacy module listing fails. Responses use `no-store`.
@@ -248,6 +250,35 @@ yesterday and today, so each source is asked for `[yesterday − lookbackDays, t
 
 The module guarantees that what it reports is not also in CORE's custodial ledger; CORE keeps the two
 apart by storage.
+
+## Module CSP sources
+
+In production CORE sends a Content-Security-Policy built from its base list and the analytics hosts of the
+SEO settings (`server/src/seo/http.js`, [SEO settings](../seo-settings.md)). A module whose browser code calls
+other origins (an identity provider, a wallet relay, a bundler, the chain RPC) declares them with
+`cspDirectives(tenant)`:
+
+```js
+cspDirectives: async (tenant) => ({
+  connectSrc: ['https://auth.example.com', await rpcOriginOf(tenant)],
+  imgSrc: ['blob:'],
+}),
+```
+
+- **Directives.** `connectSrc`, `imgSrc`, `scriptSrc`, `styleSrc`, `fontSrc`, `frameSrc`, `mediaSrc`,
+  `workerSrc` (helmet's names). Sources are added to CORE's list for that directive; a directive the base
+  policy does not set (`workerSrc`, `mediaSrc`) starts from the directive the browser would otherwise fall
+  back to. The restricting directives (`default-src`, `frame-ancestors`, `object-src`, `base-uri`,
+  `form-action`) cannot be changed.
+- **Sources.** A scheme (`blob:`, `wss:`) or an origin (`https://host`, `https://*.host`, an optional port).
+  Paths, queries, credentials, quoted keywords (`'unsafe-eval'`, nonces, hashes) and a bare `*` are refused,
+  so a credentialed URL (an RPC endpoint with its key in the path) never reaches the public header: pass
+  `new URL(url).origin`. A module answer that breaks these rules fails the request (`500`) instead of
+  widening the policy.
+- **Tenant.** CORE asks the hook after tenant host resolution, only for a tenant entitled to the module,
+  with the lean tenant. The answer may differ per tenant (each tenant's own RPC origin). `null` adds nothing.
+- **Scope.** Page (non-`/api`) responses in production. Without a contribution the policy is exactly CORE's;
+  development sends no CSP. Responses CORE refuses before the tenant is known keep the base policy.
 
 ## Tenant lifecycle hooks
 

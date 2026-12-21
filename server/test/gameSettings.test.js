@@ -327,12 +327,12 @@ describe('Game Settings', () => {
       const result = await updateGameSettings('inhouse-baccarat', {
         baccaratBankerMultiplier: 1.8,
         baccaratPlayerMultiplier: 1.85,
-        baccaratTieMultiplier: 12,
+        baccaratTieMultiplier: 10,
       }, admin._id, { reason: 'Yüksek bahis segmenti için özel oran' });
 
       assert.equal(result.settings.baccaratBankerMultiplier, 1.8);
       assert.equal(result.settings.baccaratPlayerMultiplier, 1.85);
-      assert.equal(result.settings.baccaratTieMultiplier, 12);
+      assert.equal(result.settings.baccaratTieMultiplier, 10);
       assert.equal(result.changes.length, 3);
     });
 
@@ -418,7 +418,8 @@ describe('Game Settings', () => {
         await updateGameSettings('inhouse-crash', { crashHouseEdgePercent: 60 }, admin._id);
         assert.fail('Should have thrown error');
       } catch (err) {
-        assert.ok(err.message.includes('0-50'));
+        assert.equal(err.code, 'INVALID_RANGE');
+        assert.ok(err.message.includes('2-50'));
       }
     });
 
@@ -436,7 +437,8 @@ describe('Game Settings', () => {
         await updateGameSettings('inhouse-roulette', { rouletteHouseEdgePercent: 15 }, admin._id);
         assert.fail('Should have thrown error');
       } catch (err) {
-        assert.ok(err.message.includes('0-10'));
+        assert.equal(err.code, 'INVALID_RANGE');
+        assert.ok(err.message.includes('1.1-10'));
       }
     });
 
@@ -554,8 +556,8 @@ describe('Game Settings', () => {
       assert.equal(result.changes[0].field, 'coinflipPayoutMult');
     });
 
-    // mult > 2.0 = RTP %100+ (negatif house edge) — sert tavan, spec dışı hiçbir
-    // değer kabul edilmemeli. (multField guard, GAME_FIELD_META'da 1.8-2.0.)
+    // mult > 1.96 = şema tavanı (RTP %98.00; RTP tavanı %99 = 1.98'in altında). Tavanın
+    // üstü RTP_EXCEEDS_CAP, tabanın altı INVALID_RANGE.
     it('should validate coinflip payout multiplier range', async () => {
       await initDefaultGameSettings();
 
@@ -570,6 +572,7 @@ describe('Game Settings', () => {
         await updateGameSettings('inhouse-coinflip', { coinflipPayoutMult: 2.01 }, admin._id);
         assert.fail('Should have thrown error');
       } catch (err) {
+        assert.equal(err.code, 'RTP_EXCEEDS_CAP');
         assert.ok(err.message.includes('1.8-1.96'));
       }
 
@@ -580,6 +583,7 @@ describe('Game Settings', () => {
         await updateGameSettings('inhouse-coinflip', { coinflipPayoutMult: 1.98 }, admin._id);
         assert.fail('Should have thrown error');
       } catch (err) {
+        assert.equal(err.code, 'RTP_EXCEEDS_CAP');
         assert.ok(err.message.includes('1.8-1.96'));
       }
 
@@ -587,6 +591,7 @@ describe('Game Settings', () => {
         await updateGameSettings('inhouse-coinflip', { coinflipPayoutMult: 1.79 }, admin._id);
         assert.fail('Should have thrown error');
       } catch (err) {
+        assert.equal(err.code, 'INVALID_RANGE');
         assert.ok(err.message.includes('1.8-1.96'));
       }
     });
@@ -652,7 +657,8 @@ describe('Game Settings', () => {
         await updateOperatorGameSettings(operatorId, 'inhouse-coinflip', { coinflipPayoutMult: 1.98 });
         assert.fail('Should have thrown error');
       } catch (err) {
-        assert.ok(err.message.includes('coinflipPayoutMult 1.8-1.96'));
+        assert.equal(err.code, 'RTP_EXCEEDS_CAP');
+        assert.ok(err.message.includes('1.8-1.96'));
       }
     });
 
