@@ -7,6 +7,7 @@ import {
 } from '../../compliance/service.js';
 import { createError } from '../../middleware/error.js';
 import { geoTrustView, writeGeoTrust } from '../../compliance/geo/trust.js';
+import { getGeoGuard } from '../../middleware/geoBlock.js';
 
 /**
  * Platform-only compliance API (T2.3, ADR D6): platform and jurisdiction
@@ -106,7 +107,7 @@ export async function putTenantJurisdictions(req, res, next) {
 /** Platform setting of the geo-block: whether the country header is trusted (compliance/geo/trust.js). */
 export async function getGeoTrustSettings(req, res, next) {
   try {
-    res.json({ settings: await geoTrustView() });
+    res.json({ settings: await geoTrustView(), geoip: await getGeoGuard().geoIpStatus() });
   } catch (err) {
     next(err);
   }
@@ -120,7 +121,7 @@ export async function putGeoTrustSettings(req, res, next) {
       targetId: 'geo',
       metadata: { trustCountryHeader: settings.trustCountryHeader, trustedProxyCidrs: settings.trustedProxyCidrs },
     });
-    res.json({ settings });
+    res.json({ settings, geoip: await getGeoGuard().geoIpStatus() });
   } catch (err) {
     next(err?.code === 'GEO_CONFIG_INVALID' ? createError(400, 'VALIDATION_ERROR', err.message) : err);
   }
