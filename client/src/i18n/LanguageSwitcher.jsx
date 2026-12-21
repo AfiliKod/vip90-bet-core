@@ -12,18 +12,24 @@ import { useTranslation } from './I18nProvider.jsx';
  */
 export default function LanguageSwitcher() {
   const { t, locale, setLocale, locales } = useTranslation();
+  // Globe ikonu + kod: mobil üst menüde de (sm altı) görünür; ikon dil
+  // seçiminin yerini dil bilmeyen kullanıcıya da tanıtır. Seçim `<select>`
+  // üstünde kalır ki mobilde işletim sisteminin yerel seçicisi açılsın.
   return (
-    <select
-      aria-label={t('common.languageSwitcher.label')}
-      value={locale}
-      onChange={(e) => setLocale(e.target.value)}
-      className="bg-transparent text-xs font-bold text-text-2 hover:text-text-1 border border-white/10 rounded-md px-1.5 py-1 cursor-pointer focus:outline-none focus:border-primary/40"
-    >
-      {locales.map((code) => (
-        <option key={code} value={code} className="bg-bg-card text-text-1">
-          {code.toUpperCase()}
-        </option>
-      ))}
-    </select>
+    <label className="relative flex items-center gap-0.5 h-8 rounded-full border border-white/10 pl-1.5 pr-1 text-text-2 hover:text-text-1 hover:border-primary/40 focus-within:border-primary/40 transition cursor-pointer">
+      <span aria-hidden="true" className="material-symbols-outlined !text-[17px] pointer-events-none">language</span>
+      <select
+        aria-label={t('common.languageSwitcher.label')}
+        value={locale}
+        onChange={(e) => setLocale(e.target.value)}
+        className="appearance-none bg-transparent text-xs font-bold text-inherit pr-0.5 cursor-pointer focus:outline-none"
+      >
+        {locales.map((code) => (
+          <option key={code} value={code} className="bg-bg-card text-text-1">
+            {code.toUpperCase()}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

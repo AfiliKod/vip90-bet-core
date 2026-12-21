@@ -44,7 +44,7 @@ export default function PromoHeroSlider() {
   // artık TEK bir override listesinden geçiyor (bkz. promoSlides.js,
   // resolveBanners()) ki admin panelinden ikisi de (görsel dahil) düzenlenebilsin.
   const ALL_SLIDES = resolveBanners([...getPromoSlides(t), ...getHeroNavSlides(t, siteName)], pageContent?.banners);
-  const sectionOrder = resolveSectionOrder(pageContent?.sectionOrder);
+  const sectionOrder = resolveSectionOrder(pageContent?.sectionOrder, pageContent?.hiddenSections);
 
   const TRUST_BADGES = [
     { icon: 'shield', label: t('home.trust.licensed') },

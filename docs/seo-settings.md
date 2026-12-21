@@ -32,7 +32,7 @@ single record (`seo.config`, JSON) in the `Setting` collection.
 - CSP (production only): the base list plus the domains of the entered
   identifiers only (`createSecurityHeaders`). CSP stays off in development.
 - `robots.txt`: `Disallow: /` when `noindex`; otherwise admin/api paths are
-  blocked plus a `Sitemap:` line. `sitemap.xml`: `/`, the `/bahis`, `/canli`,
+  blocked plus a `Sitemap:` line. `sitemap.xml`: `/`, the `/sports-betting`, `/live-betting`,
   `/casino` routes of enabled modules and active static pages; `404` while
   `noindex` is set. Base URL: the canonical setting, otherwise the (format
   validated) host of the request.
@@ -102,6 +102,6 @@ produces an incomplete table or if the server breaks the matching.
 Manual: in production mode (`NODE_ENV=production`, `client/dist` ready),
 `curl -s http://localhost:PORT/casino | head -40`, `curl /robots.txt`,
 `curl /sitemap.xml`; after saving a setting the tags appear within at most 30 s
-(immediately, on save). For the 404 side: `curl -i localhost:PORT/bahis` → `200`,
+(immediately, on save). For the 404 side: `curl -i localhost:PORT/sports-betting` → `200`,
 `curl -i localhost:PORT/olmayansayfa` → `404` + `X-Robots-Tag: noindex`,
 `curl -i localhost:PORT/admin/yok-boyle` → `404`.

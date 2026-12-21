@@ -212,7 +212,7 @@ r.post('/withdraw-request', requireKycForWithdrawal(), enforceRiskCheck('withdra
           locked: breakdown.locked,
           withdrawable: breakdown.withdrawable,
           predictedWithdrawable,
-          message: `${breakdown.locked}₺ bonus kilitli. Forfeit ederseniz ${predictedWithdrawable}₺ çekebilirsiniz. Devam etmek için confirmForfeit: true gönderin.`,
+          message: `${await formatMoney(breakdown.locked)} bonus kilitli. Forfeit ederseniz ${await formatMoney(predictedWithdrawable)} çekebilirsiniz. Devam etmek için confirmForfeit: true gönderin.`,
         });
       }
       return res.status(400).json({

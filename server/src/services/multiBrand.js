@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import escapeStringRegexp from 'escape-string-regexp';
 import Brand from '../models/Brand.js';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 /**
  * Multi-Brand Service
@@ -31,7 +32,7 @@ async function loadActiveBrands() {
       name: 'Default Brand',
       isActive: true,
       isDefault: true,
-      currencies: ['TRY'],
+      currencies: [DEFAULT_CURRENCY_CODE],
       modules: [],
     }];
   }
@@ -355,7 +356,7 @@ export async function getBrandCurrencies(brandSlug) {
   const brands = await loadActiveBrands();
   const brand = brands.find(b => b.slug === brandSlug);
   
-  if (!brand) return ['TRY']; // Default to TRY
+  if (!brand) return [DEFAULT_CURRENCY_CODE];
   
-  return brand.currencies?.length > 0 ? brand.currencies : ['TRY'];
+  return brand.currencies?.length > 0 ? brand.currencies : [DEFAULT_CURRENCY_CODE];
 }

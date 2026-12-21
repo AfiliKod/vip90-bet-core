@@ -93,11 +93,12 @@ export default function OddsCategoriesSettings() {
           <div>
             <label className="text-[10px] uppercase tracking-wide text-text-3 mb-1 block">{t('admin.moduleCards.priorityCountry')}</label>
             <select
-              value={settings.priorityCountry || 'Turkey'}
+              value={settings.priorityCountry || ''}
               disabled={saving}
               onChange={e => save({ priorityCountry: e.target.value })}
               className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-sm text-text-1 disabled:opacity-50"
             >
+              <option value="">{t('admin.moduleCards.priorityCountryNone')}</option>
               {!countryOptions.includes(settings.priorityCountry) && settings.priorityCountry && (
                 <option value={settings.priorityCountry}>{settings.priorityCountry}</option>
               )}

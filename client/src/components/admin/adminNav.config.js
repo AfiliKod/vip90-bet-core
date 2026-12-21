@@ -97,6 +97,7 @@ export const ADMIN_NAV_GROUPS = [
     labelKey: 'admin.nav.groupEngagement',
     items: [
       { id: 'promotions', labelKey: 'admin.nav.promotions', to: '/admin/promotions', icon: 'redeem' },
+      { id: 'tournaments', labelKey: 'admin.nav.tournaments', to: '/admin/tournaments', icon: 'emoji_events' },
       { id: 'vip', labelKey: 'admin.nav.vip', to: '/admin/vip', icon: 'workspace_premium' },
       // Tek iletişim yüzeyi: e-posta + SMS + kampanya/otomasyon/segment.
       // Eski `sms-templates` + `mail-templates` öğeleri buraya taşındı.

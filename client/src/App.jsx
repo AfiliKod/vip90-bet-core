@@ -34,6 +34,8 @@ const MyBets = lazy(() => import('./pages/MyBets'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Kyc = lazy(() => import('./pages/Kyc'));
 const Promotions = lazy(() => import('./pages/Promotions'));
+const Tournaments = lazy(() => import('./pages/Tournaments'));
+const TournamentDetail = lazy(() => import('./pages/TournamentDetail'));
 const Settings = lazy(() => import('./pages/Settings'));
 const ResponsibleGamingLimits = lazy(() => import('./pages/ResponsibleGaming'));
 const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'));
@@ -45,6 +47,7 @@ const AdminGameSettings = lazy(() => import('./pages/admin/GameSettings'));
 const AdminRoles = lazy(() => import('./pages/admin/Roles'));
 const AdminVip = lazy(() => import('./pages/admin/Vip'));
 const AdminPromotions = lazy(() => import('./pages/admin/Promotions'));
+const AdminTournaments = lazy(() => import('./pages/admin/Tournaments'));
 const AdminCommunications = lazy(() => import('./pages/admin/Communications'));
 const AdminBots = lazy(() => import('./pages/admin/Bots'));
 const AdminTickets = lazy(() => import('./pages/admin/Tickets'));
@@ -108,6 +111,12 @@ function SiteChrome() {
   );
 }
 
+/** Eski yolu yeni yola taşır; query string ve hash korunur. */
+function LegacyRedirect({ to }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={`${to}${search}${hash}`} replace />;
+}
+
 export default function App() {
   const { t } = useTranslation();
   const { init } = useAuthStore();
@@ -167,8 +176,12 @@ export default function App() {
         <Route path="/login" element={<GuestRoute><Suspense fallback={<PageLoader />}><Login /></Suspense></GuestRoute>} />
         <Route path="/auth/callback" element={<Suspense fallback={<PageLoader />}><AuthCallback /></Suspense>} />
         <Route path="/" element={<Layout><Suspense fallback={<PageLoader />}><LandingPage /></Suspense></Layout>} />
-        <Route path="/bahis" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><Bahis /></Suspense></ModuleGate></Layout>} />
-        <Route path="/canli" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><Live /></Suspense></ModuleGate></Layout>} />
+        <Route path="/sports-betting" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><Bahis /></Suspense></ModuleGate></Layout>} />
+        <Route path="/live-betting" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><Live /></Suspense></ModuleGate></Layout>} />
+        {/* Eski Türkçe yollar (1.5.4 öncesi): yer imleri ve kayıtlı slider/kampanya linkleri ölü kalmasın.
+            Sunucu aynı yollara 301 döner (server/src/seo/http.js LEGACY_REDIRECTS); bu, uygulama içi geçişler içindir. */}
+        <Route path="/bahis" element={<LegacyRedirect to="/sports-betting" />} />
+        <Route path="/canli" element={<LegacyRedirect to="/live-betting" />} />
         <Route path="/events/:id" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><EventDetail /></Suspense></ModuleGate></Layout>} />
         <Route path="/casino" element={<Layout><ModuleGate module="casino-content"><Suspense fallback={<PageLoader />}><HomePage /></Suspense></ModuleGate></Layout>} />
         <Route path="/igames/:gameId" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><IgamesGame /></Suspense></ProtectedRoute>} />
@@ -197,6 +210,8 @@ export default function App() {
         <Route path="/kyc" element={<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><Kyc /></Suspense></Layout></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><Settings /></Suspense></Layout></ProtectedRoute>} />
         <Route path="/promotions" element={<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><Promotions /></Suspense></Layout></ProtectedRoute>} />
+        <Route path="/tournaments" element={<Layout><Suspense fallback={<PageLoader />}><Tournaments /></Suspense></Layout>} />
+        <Route path="/tournaments/:id" element={<Layout><Suspense fallback={<PageLoader />}><TournamentDetail /></Suspense></Layout>} />
         <Route
           path="/admin"
           element={
@@ -228,6 +243,7 @@ export default function App() {
           <Route path="roles" element={<Suspense fallback={<PageLoader />}><AdminRoles /></Suspense>} />
           <Route path="vip" element={<Suspense fallback={<PageLoader />}><AdminVip /></Suspense>} />
           <Route path="promotions" element={<Suspense fallback={<PageLoader />}><AdminPromotions /></Suspense>} />
+          <Route path="tournaments" element={<Suspense fallback={<PageLoader />}><AdminTournaments /></Suspense>} />
           <Route path="communications" element={<Suspense fallback={<PageLoader />}><AdminCommunications /></Suspense>} />
           {/* Eski yer imleri — tek iletişim sayfasına taşındı (2026-10-03). */}
           <Route path="sms-templates" element={<Navigate to="/admin/communications?channel=sms" replace />} />

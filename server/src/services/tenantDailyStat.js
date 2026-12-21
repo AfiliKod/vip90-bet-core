@@ -10,6 +10,7 @@ import { runAsPlatform, runWithTenant } from '../tenancy/context.js';
 import { extensions } from '../extensions/index.js';
 import { loadFinanceDailyRows } from './financeDailyRows.js';
 import { fromMinorUnits, multiplyMinorUnitsByRate, toMinorUnits } from '../platform/services/commissionCalculator.js';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const DAY_MS = 86_400_000;
 const DEPOSIT_TYPES = ['deposit', 'crypto_deposit'];
@@ -33,7 +34,7 @@ function activeProviderFeeSchedule(schedules, tenantId, provider, dayStart) {
  * `TenantModuleDailyStat` and never change the custodial row returned here.
  */
 export async function aggregateTenantDailyStat(tenantId, dateStr, {
-  currency = 'TRY', brandId = null, moduleSources = true, registry = extensions,
+  currency = DEFAULT_CURRENCY_CODE, brandId = null, moduleSources = true, registry = extensions,
 } = {}) {
   const tid = new mongoose.Types.ObjectId(tenantId);
   const start = new Date(`${dateStr}T00:00:00.000Z`);

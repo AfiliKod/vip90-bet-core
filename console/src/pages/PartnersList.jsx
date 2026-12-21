@@ -47,7 +47,7 @@ export default function PartnersList() {
     allowedModules: ['sports', 'casino'],
     commercialModel: 'revshare_ggr',
     rate: 0.15,
-    currency: 'TRY',
+    currency: 'USD',
     minimumFee: 0,
     contactName: '',
     contactEmail: '',
@@ -99,7 +99,7 @@ export default function PartnersList() {
         defaultCommercialTerms: {
           model: formData.commercialModel,
           rate: Number(formData.rate) || 0,
-          currency: formData.currency || 'TRY',
+          currency: formData.currency || 'USD',
           minimumFee: Number(formData.minimumFee) || 0,
         },
         contact: {
@@ -125,7 +125,7 @@ export default function PartnersList() {
         allowedModules: ['sports', 'casino'],
         commercialModel: 'revshare_ggr',
         rate: 0.15,
-        currency: 'TRY',
+        currency: 'USD',
         minimumFee: 0,
         contactName: '',
         contactEmail: '',

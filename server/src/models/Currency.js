@@ -6,7 +6,7 @@ const schema = new mongoose.Schema({
   symbol: { type: String, required: true },
   locale: { type: String, default: 'en-US' },
   
-  // Exchange rate relative to base currency (TRY)
+  // Exchange rate relative to the base currency (USD by default)
   exchangeRate: { type: Number, required: true, min: 0 },
   
   // Configuration

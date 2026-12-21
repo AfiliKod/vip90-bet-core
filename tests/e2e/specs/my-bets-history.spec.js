@@ -35,7 +35,7 @@ test.describe('My Bets History (/bahislerim)', () => {
 
   test('should filter pending bets', async ({ page }) => {
     // Place a new bet to ensure pending exists
-    await page.goto('/bahis');
+    await page.goto('/sports-betting');
     await page.waitForLoadState('networkidle');
     await page.locator(SELECTORS.eventCardOddButton).first().click();
     await placeSingleBet(page, 100);

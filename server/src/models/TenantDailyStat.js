@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -7,7 +8,7 @@ const tenantDailyStatSchema = new mongoose.Schema({
   tenantId: { type: ObjectId, ref: 'Tenant', required: true, index: true },
   brandId: { type: ObjectId, ref: 'Brand', default: null },
   date: { type: String, required: true }, // YYYY-MM-DD
-  currency: { type: String, required: true, default: 'TRY' },
+  currency: { type: String, required: true, default: DEFAULT_CURRENCY_CODE },
   casinoTurnover: { type: Number, default: 0 },
   casinoGgr: { type: Number, default: 0 },
   sportsTurnover: { type: Number, default: 0 },

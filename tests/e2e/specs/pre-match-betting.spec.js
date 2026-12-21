@@ -3,19 +3,19 @@ import { login, getBalance } from '../utils/auth-helpers.js';
 import { placeSingleBet, verifyBetSlip, calculatePotentialWin, clearBetSlip } from '../utils/bet-helpers.js';
 import { SELECTORS } from '../fixtures/test-data.js';
 
-test.describe('Pre-Match Betting (/bahis)', () => {
+test.describe('Pre-Match Betting (/sports-betting)', () => {
   let initialBalance;
 
   test.beforeEach(async ({ page }) => {
     await login(page);
     initialBalance = await getBalance(page);
-    await page.goto('/bahis');
+    await page.goto('/sports-betting');
     await page.waitForLoadState('networkidle');
     await expect(page.locator(SELECTORS.eventCard)).toBeVisible({ timeout: 15000 });
   });
 
   test('should load pre-match page with events', async ({ page }) => {
-    await expect(page).toHaveURL(/\/bahis/);
+    await expect(page).toHaveURL(/\/sports-betting/);
     const events = page.locator(SELECTORS.eventCard);
     const count = await events.count();
     expect(count).toBeGreaterThan(0);

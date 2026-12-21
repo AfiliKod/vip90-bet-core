@@ -75,10 +75,17 @@ describe('Admin — createUser', () => {
 
     const dup = await callCreateUser({
       username: 'phone2', email: 'phone2@test.com', password: 'password1', role: 'user',
-      phone: '0555 123 45 67',
+      phone: '0090 555 123 45 67',
     }, caller._id.toString());
     assert.equal(dup.nextErr?.status ?? dup.nextErr?.statusCode, 409);
     assert.equal(dup.nextErr?.code, 'PHONE_EXISTS');
+
+    // No default country: a national number without "+"/"00" is rejected, not guessed
+    const national = await callCreateUser({
+      username: 'phone3', email: 'phone3@test.com', password: 'password1', role: 'user',
+      phone: '0555 123 45 67',
+    }, caller._id.toString());
+    assert.equal(national.nextErr?.code, 'INVALID_PHONE');
 
     // Telefonsuz hesaplar (null) benzersizlik kuralına takılmaz
     for (const n of ['nophone1', 'nophone2']) {

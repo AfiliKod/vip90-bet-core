@@ -146,7 +146,7 @@ test.describe('End-to-End Bet Settlement', () => {
       .nth(1) // 2 - away
       .click();
 
-    await page.goto('/bahis');
+    await page.goto('/sports-betting');
     await page.waitForLoadState('networkidle');
 
     // Switch to combo
@@ -201,7 +201,7 @@ test.describe('End-to-End Bet Settlement', () => {
       .first()
       .click();
 
-    await page.goto('/bahis');
+    await page.goto('/sports-betting');
     await page.waitForLoadState('networkidle');
 
     // Force combo mode even with 1 selection

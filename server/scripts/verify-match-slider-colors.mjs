@@ -50,8 +50,8 @@ async function main() {
   await page.waitForSelector('input[name="username"]', { state: 'detached', timeout: 15000 });
 
   console.log('🔥 Slider Takım-Renkli Görsel Doğrulaması\n');
-  await checkSlider(page, '/bahis', 'Bahis sayfası (HeroSlider)', 'server/scripts/verify-bahis-slider-colors.png');
-  await checkSlider(page, '/canli', 'Canlı sayfası (LiveHeroSlider)', 'server/scripts/verify-canli-slider-colors.png');
+  await checkSlider(page, '/sports-betting', 'Bahis sayfası (HeroSlider)', 'server/scripts/verify-bahis-slider-colors.png');
+  await checkSlider(page, '/live-betting', 'Canlı sayfası (LiveHeroSlider)', 'server/scripts/verify-canli-slider-colors.png');
 
   await browser.close();
   console.log('\nDoğrulama tamamlandı.');

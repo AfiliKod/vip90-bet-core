@@ -29,7 +29,7 @@ const HTTP_URL_RE = /^https?:\/\/\S+$/;
 export const DOCKER_MONGODB_URI = 'mongodb://mongo:27017/betzone?replicaSet=rs0';
 
 /** Desteklenen para birimleri: server/src/currency/registry.js CURRENCY_DEFINITIONS ile aynı olmalı (testle doğrulanır). */
-export const DEFAULT_CURRENCY_CODES = ['TRY', 'USD', 'EUR'];
+export const DEFAULT_CURRENCY_CODES = ['USD', 'EUR'];
 
 /**
  * Kurulumda "başlangıçta açık olsun" seçilebilen modüller (input alanı → modül

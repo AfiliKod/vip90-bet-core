@@ -98,7 +98,7 @@ test('Money models are registered as tenant collections', () => {
   }
 });
 
-test('Bet, CasinoRound, and CryptoDeposit have currency field defaulting to TRY (K14)', async () => {
+test('Bet, CasinoRound, and CryptoDeposit have currency field defaulting to USD (K14)', async () => {
   const bet = await runWithTenant(T1, () =>
     Bet.create({
       userId: new mongoose.Types.ObjectId(),
@@ -109,7 +109,7 @@ test('Bet, CasinoRound, and CryptoDeposit have currency field defaulting to TRY 
       potentialWin: 92.5,
     })
   );
-  assert.equal(bet.currency, 'TRY');
+  assert.equal(bet.currency, 'USD');
   assert.equal(String(bet.tenantId), String(T1));
 
   const round = await runWithTenant(T1, () =>
@@ -123,7 +123,7 @@ test('Bet, CasinoRound, and CryptoDeposit have currency field defaulting to TRY 
       balanceAfter: 110,
     })
   );
-  assert.equal(round.currency, 'TRY');
+  assert.equal(round.currency, 'USD');
   assert.equal(String(round.tenantId), String(T1));
 
   const crypto = await runWithTenant(T1, () =>
@@ -135,6 +135,6 @@ test('Bet, CasinoRound, and CryptoDeposit have currency field defaulting to TRY 
       creditedTRY: 3400,
     })
   );
-  assert.equal(crypto.currency, 'TRY');
+  assert.equal(crypto.currency, 'USD');
   assert.equal(String(crypto.tenantId), String(T1));
 });

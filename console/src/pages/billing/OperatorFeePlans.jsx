@@ -35,12 +35,12 @@ export default function OperatorFeePlans() {
   const [sportsModel, setSportsModel] = useState('none');
   const [sportsFixed, setSportsFixed] = useState('0');
   const [sportsRate, setSportsRate] = useState('0.015'); // 1.5%
-  const [sportsCurrency, setSportsCurrency] = useState('TRY');
+  const [sportsCurrency, setSportsCurrency] = useState('USD');
 
   const [platModel, setPlatModel] = useState('none');
   const [platFixed, setPlatFixed] = useState('0');
   const [platRate, setPlatRate] = useState('0.02'); // 2%
-  const [platCurrency, setPlatCurrency] = useState('TRY');
+  const [platCurrency, setPlatCurrency] = useState('USD');
 
   const [notes, setNotes] = useState('');
 
@@ -84,12 +84,12 @@ export default function OperatorFeePlans() {
       setSportsModel(existingPlan.sportsbookFee?.model || 'none');
       setSportsFixed(String(existingPlan.sportsbookFee?.fixedMonthlyFee || 0));
       setSportsRate(String(existingPlan.sportsbookFee?.turnoverRate || 0));
-      setSportsCurrency(existingPlan.sportsbookFee?.currency || 'TRY');
+      setSportsCurrency(existingPlan.sportsbookFee?.currency || 'USD');
 
       setPlatModel(existingPlan.platformFee?.model || 'none');
       setPlatFixed(String(existingPlan.platformFee?.fixedMonthlyFee || 0));
       setPlatRate(String(existingPlan.platformFee?.ggrRate || 0));
-      setPlatCurrency(existingPlan.platformFee?.currency || 'TRY');
+      setPlatCurrency(existingPlan.platformFee?.currency || 'USD');
 
       setNotes(existingPlan.notes || '');
     } else {
@@ -97,12 +97,12 @@ export default function OperatorFeePlans() {
       setSportsModel('none');
       setSportsFixed('0');
       setSportsRate('0.015');
-      setSportsCurrency('TRY');
+      setSportsCurrency('USD');
 
       setPlatModel('none');
       setPlatFixed('0');
       setPlatRate('0.02');
-      setPlatCurrency('TRY');
+      setPlatCurrency('USD');
 
       setNotes('');
     }
@@ -270,7 +270,7 @@ export default function OperatorFeePlans() {
                   h(
                     'td',
                     { className: 'py-3 px-4 text-right font-medium text-slate-200' },
-                    sFee.fixedMonthlyFee ? formatMoney(sFee.fixedMonthlyFee, sFee.currency || 'TRY') : '-'
+                    sFee.fixedMonthlyFee ? formatMoney(sFee.fixedMonthlyFee, sFee.currency || 'USD') : '-'
                   ),
                   h(
                     'td',
@@ -289,7 +289,7 @@ export default function OperatorFeePlans() {
                   h(
                     'td',
                     { className: 'py-3 px-4 text-right font-medium text-slate-200' },
-                    pFee.fixedMonthlyFee ? formatMoney(pFee.fixedMonthlyFee, pFee.currency || 'TRY') : '-'
+                    pFee.fixedMonthlyFee ? formatMoney(pFee.fixedMonthlyFee, pFee.currency || 'USD') : '-'
                   ),
                   h(
                     'td',
@@ -404,8 +404,7 @@ export default function OperatorFeePlans() {
                       onChange: (e) => setSportsCurrency(e.target.value),
                       className: 'w-full px-3 py-1.5 bg-slate-800 text-white rounded-md border border-slate-700',
                     },
-                    h('option', { value: 'TRY' }, 'TRY'),
-                    h('option', { value: 'EUR' }, 'EUR'),
+                                        h('option', { value: 'EUR' }, 'EUR'),
                     h('option', { value: 'USD' }, 'USD')
                   )
                 )
@@ -473,8 +472,7 @@ export default function OperatorFeePlans() {
                       onChange: (e) => setPlatCurrency(e.target.value),
                       className: 'w-full px-3 py-1.5 bg-slate-800 text-white rounded-md border border-slate-700',
                     },
-                    h('option', { value: 'TRY' }, 'TRY'),
-                    h('option', { value: 'EUR' }, 'EUR'),
+                                        h('option', { value: 'EUR' }, 'EUR'),
                     h('option', { value: 'USD' }, 'USD')
                   )
                 )

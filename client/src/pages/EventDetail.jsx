@@ -293,7 +293,7 @@ export default function EventDetail() {
         key: lg.key,
         label: lg.key.includes(' > ') ? lg.key.split(' > ').at(-1) : lg.key,
         badge: lg.count,
-        to: '/canli',
+        to: '/live-betting',
         onClick: () => setLeagueFilter(lg.sport, lg.key),
       }));
     }
@@ -314,7 +314,7 @@ export default function EventDetail() {
   }, [event, isLive, liveEvents, summary, setLeagueFilter]);
 
   const topExtraLink = !isLive && event
-    ? { to: '/bahis', icon: 'event', label: t('bahis.upcomingEvents') }
+    ? { to: '/sports-betting', icon: 'event', label: t('bahis.upcomingEvents') }
     : undefined;
 
   if (loading) return <div className="text-center text-text-3 py-16">{t('common.loading')}</div>;
@@ -328,7 +328,7 @@ export default function EventDetail() {
       <div className="flex-1 min-w-0 flex flex-col">
         <div className="lg:grid lg:grid-cols-[1fr_260px] lg:gap-4 lg:items-start">
           <div className="min-w-0">
-            <Link to={isLive ? '/canli' : '/bahis'} className="text-text-3 hover:text-text-1 text-sm mb-4 inline-flex items-center gap-1 transition">
+            <Link to={isLive ? '/live-betting' : '/sports-betting'} className="text-text-3 hover:text-text-1 text-sm mb-4 inline-flex items-center gap-1 transition">
               ← {t('common.back')}
             </Link>
 

@@ -212,6 +212,138 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 **Eklendi**
 - İsteğe bağlı ürün eklentileri için sunucu ve istemci manifest API'si eklendi: kiracı yetkisine göre ürün modu, ham gövdeli geri çağrı ve profil rotaları, iş başlatma/durdurma, sağlayıcı/rota grupları ve sözlük kaydı desteklenir. Emanetçi işlemleri HTTP ile sohbet bahşiş/yağmur yollarında aynı kiracı moduna göre engellenir; yönetim ekranları yalnız sunucudan gelen kapalı API öneklerine göre gizlenir. Eklentisiz ve yetkisiz tekli kurulumlar emanetçi varsayılanını korur. (T1.2)
 
+## [2.0.0] — 2026-12-15
+
+### Banka havalesi ve TR/TRY varsayılanları kaldırıldı
+
+**Kırılan Değişiklikler**
+- Banka havalesi artık oyuncu ödeme yöntemi değil. `GET /api/bank/info`, `POST /api/bank/deposit` ve `POST /api/bank/withdraw` kaldırıldı (404). `GET /api/bank/requests` ve yönetici onay/red uçları geçmiş ve bekleyen talepler için kalır. `BANK_NAME`, `BANK_BRANCH`, `BANK_HOLDER`, `BANK_IBAN` artık okunmaz.
+- TRY desteklenen para birimi değil; varsayılan para birimi USD. Aktif para birimi olarak `TRY` kayıtlı bir kurulum USD'ye düşer (tutarlar çevrilmez, yalnız sembol ve biçim değişir). Kurulum sihirbazı, yönetici paneli ve platform konsolu TRY sunmaz. Para birimi taşıyan modellerin (`Transaction`, `Bet`, `CasinoRound`, `CasinoSession`, `InhousePlaySession`, `BankDepositRequest`, `CryptoDeposit`, `ReferralCommission`, `TenantDailyStat`, `Jurisdiction`, `Partner`, `PartnerOperatorLink`, `PartnerStatement`, `OperatorFeePlan`) varsayılanı `USD` oldu; daha önce yazılmış kayıtlar `TRY` olarak kalır. `aggregateTenantDailyStat` para birimi verilmezse artık `USD` satırlarını toplar.
+- Varsayılan saat dilimi `Europe/Istanbul` yerine `UTC`. Saat dilimini panelden kaydetmemiş bir kurulumda saatler UTC gösterilir; eski görünüm için **Ayarlar → Genel → Bölge** altından seçin.
+- Telefon numaraları artık varsayılan ülke (Türkiye, +90) varsaymaz: `+` ya da `00` ile başlamayan ulusal biçimdeki numara reddedilir (`INVALID_PHONE`). Kayıt formundaki ülke seçici önceden seçili gelmez.
+- Bahis sayfasının öncelikli ülkesi varsayılan olarak boş (önceden `Turkey`); ülke seçilmemişse ligler etkinlik sayısına göre sıralanır. Yönetici panelinde "Yok" seçilebilir.
+
+**Değişti**
+- Oyuncu para yatırma/çekme ekranı: banka seçeneği, IBAN kutusu ve TR IBAN alanı kalktı; varsayılan yöntem kripto. Çekimde yalnız kripto, yatırmada kripto ve (açıksa) Slikair görünür. Eski `?method=bank` bağlantıları kriptoya düşer.
+- `/api/transactions/withdraw` IBAN'ı artık ülkeden bağımsız doğrular (ISO 13616, mod-97); TR + 24 hane şartı kalktı.
+- Sunucu mesajlarındaki ve etkinlik özetlerindeki sabit `₺` kalktı; tutarlar aktif para birimiyle biçimlenir.
+- Hukuki metinler: Türkiye Cumhuriyeti maddesi, YEDAM yardım hattı ve banka transferi ifadeleri kaldırıldı; örnek tutarlar USD. Çok operatörlü kurulumda yeni operatörün varsayılanları `USD` / `UTC` / `en-US`.
+
+**Eklendi**
+- `server/scripts/migrate-static-pages-neutral.mjs`: mevcut kurulumdaki tohumlanmış statik sayfaları yeni metinlere çevirir. Yalnız eski tohum metniyle birebir aynı satırlara dokunur; varsayılanı kuru çalıştırmadır, `--commit` ile yazar.
+
+**Kaldırıldı**
+- Kullanılmayan ve `₺` ya da banka metni taşıyan 48 çeviri anahtarı (8 dil). Yeni anahtar: `admin.moduleCards.priorityCountryNone`.
+
+### Casino oturumu incelemesi: oyuncu ve yönetici metinleri
+
+**Eklendi**
+- Casino sağlayıcı oturumu için yeni metinler (8 dil): önceki oturum incelemedeyken oyuncuya gösterilen açıklama (`igamesGame.sessionReviewTitle`/`sessionReviewDesc`, `sessionStillClosing`, `balanceInReview`) ve yönetici panelindeki oturum incelemesi ekranı (`admin.igames.tabReviews`, `admin.igamesReviews.*`). Bu metinleri casino eklentisinin sayfaları kullanır.
+- `client/src/casino/igamesSessionBlock.js`: açık oturumun oyuncuyu neden beklettiğini (`review` ya da `busy`) ve bir kapatma denemesinin sonucunu yorumlayan yardımcılar, testleriyle.
+
+**Değişti**
+- `igamesGame.sessionActiveDesc` artık oturumun kapanmakta olduğunu ve bakiyenin korunduğunu söylüyor; "düzgün kapatılamamış" ifadesi kalktı.
+
+## [1.11.1] — 2026-12-05
+
+### Ana sayfa "Öne Çıkan Maçlar" yalnız 1-2 maç gösteriyordu
+
+**Düzeltildi**
+- Ana sayfadaki "Öne Çıkan Maçlar" satırı başlama saatine göre ilk 60 yaklaşan maçı alıp oranı olanları gösteriyordu. Oran beslemesi yakın saatteki alt lig maçlarının çoğunu oransız listelediği için bu 60 maçın yalnız birkaçında oran vardı ve satırda 1-2 maç kalıyordu. Satır artık yalnız oranı olan maçları ister ve en fazla 8 maçla dolar.
+
+**Eklendi**
+- `GET /api/events` isteğe bağlı `hasOdds=1` parametresini kabul eder: en az bir pazarı olan etkinlikleri döner.
+
+## [1.11.0] — 2026-12-05
+
+### Ana sayfada turnuva kartları
+
+**Eklendi**
+- Ana sayfada (`/`) **Turnuvalar** satırı: "Öne Çıkan Maçlar" ile "Özel Oyunlar" arasında en fazla 3 turnuva kartı; önce devam edenler (bitişi en yakın olan önce), sonra yaklaşanlar. Hiç açık turnuva yoksa satır görünmez. "Tüm turnuvalar" bağlantısı `/tournaments`'a, sol menüdeki kısayol satıra gider.
+- Admin **Kişiselleştirme → Ana Sayfa Slideri** bölüm sırasında yeni **Turnuvalar** bölümü: gizlenebilir ve taşınabilir.
+
+**Değişti**
+- Ana sayfa içeriği (`page.home`) artık gizlenen bölümleri `hiddenSections` alanında da saklar. Bu sayede sonradan eklenen bir bölüm, daha önce kaydedilmiş bir bölüm sırasında gizli sayılmaz; varsayılan sıradaki yerine girer. Bu alanı içermeyen eski kayıtlarda yalnız Turnuvalar bölümü yeni sayılır.
+
+**Kırılan Değişiklikler**
+- API: `PATCH /api/admin/pages/home` isteğe bağlı `hiddenSections[]` alanını kabul eder; `GET /api/pages/home` ve `GET /api/admin/pages/home` kayıtlıysa onu döner. `sectionOrder` ve `hiddenSections` yeni `tournaments` değerini alabilir; bölüm kimliklerini sabit listeyle doğrulayan tüketiciler bu değeri tanımalı.
+
+## [1.10.0] — 2026-12-05
+
+### Turnuvalar: katılımla büyüyen ödül havuzu
+
+**Eklendi**
+- Oyuncu sitesinde **Turnuvalar** (`/tournaments`, `/tournaments/:id`): devam eden / yaklaşan / biten sekmeleri, canlı geri sayım, katılımcı arttıkça büyüyen ödül havuzu, sıralama tablosu (ilk 100, adlar maskeli; oyuncunun kendi satırı açık), ödül tablosu ve kurallar. Üst menüye, alt bilgiye ve mobil menüye bağlantı eklendi.
+- Havuz = garantili tutar + her katılımın payı (giriş ücretinin yüzdesi + operatörün katılım başına eklediği tutar), isteğe bağlı üst sınırla. Puanlama: çevrim, toplam kazanç veya (yalnız spor) kazanan oran × 100. Varsayılan ödül tablosu ilk 10 sıra; eşit puanlılar kapsadıkları sıraların ödülünü eşit paylaşır.
+- Admin **Etkileşim → Turnuvalar** (`/admin/tournaments`): oluştur, düzenle, yayınla, şimdi bitir, ödülleri öde, iptal et ve iade et; havuz önizlemesi ve katılımcı listesi. Yayınlanan turnuvanın kuralları kilitlenir.
+- Demo modunda (`DEMO_DATA=true`) **demo turnuvalar**: demo oyuncular atanır, süre içinde puan toplar, bitişte kazanan ve kaybedenler otomatik belirlenir; bakiyeye para yazılmaz. **Demo otomatik pilot** her zaman 1 devam eden ve 2 yaklaşan demo turnuva tutar. Gerçek oyuncular demo turnuvaya ücretsiz katılır.
+- Arka plan işi her 60 saniyede puanları ve havuzları günceller (`jobs/tournaments.js`).
+
+**Kırılan Değişiklikler**
+- Veritabanı: yeni `tournaments` ve `tournamententries` koleksiyonları; `Transaction.type` alanına `tournament_entry`, `tournament_prize`, `tournament_refund` değerleri eklendi. İşlem türlerini kendi raporlarında sabit listeyle süzen API tüketicileri bu üç değeri tanımalı.
+
+## [1.9.0] — 2026-12-04
+
+### Dil seçici mobilde de üst menüde
+
+**Değişti**
+- Oyuncu sitesinin üst menüsündeki dil seçici artık telefon genişliğinde de görünür (eskiden yalnız `sm` ve üstünde vardı). Seçici dünya ikonu + dil koduyla gösterilir; dar ekranda sığması için üst menü boşlukları ve Giriş/Kayıt düğmelerinin iç boşluğu daraltıldı.
+
+## [1.8.0] — 2026-12-03
+
+### Açılış sayfası promo kartları iki yerde gösterilebiliyor
+
+**Eklendi**
+- Promo kartı manifest'inde (`/images/promo-cards/cards.json`) kart başına `slot`: `after-popular-casino` kartı "Popüler Casino Oyunları" sırasının altına, `end` son sıranın altına koyar. `slot`'u olmayan kartlar eskisi gibi sayfa sonunda görünür.
+- Kart başına isteğe bağlı `width`/`height` (görselin piksel boyutu): kartlar ikişerli sıralarda aynı yükseklikte, her biri kendi oranı kadar geniş çizilir; farklı oranlı görseller kırpılmaz. Verilmezse kart 7:4 sayılır.
+
+## [1.7.2] — 2026-12-03
+
+### API yanıtları artık tarayıcı önbelleğinden gelmiyor
+
+**Düzeltildi**
+- Service worker her `/api/*` GET yanıtını bir gün `api-cache`'te tutuyor ve sunucu 10 saniyede yanıt vermezse eski yanıtı gösteriyordu: bonus iptalinden sonra yönetim panelinin bonus listesi iptal edilen bonusu hâlâ aktif gösterdi. API istekleri artık her zaman ağa gider; bakiye ve oyuncu verisi Cache Storage'da tutulmaz. Eski service worker'ın bıraktığı `api-cache`, yeni worker devreye girerken `sw-purge-api-cache.js` ile silinir (dosya `sw.js` gibi `no-cache` ile servis edilir).
+
+**Operatör için:** işlem gerekmez; ziyaretçiler bir sonraki açılışta yeni service worker'a geçer.
+
+## [1.7.1] — 2026-12-03
+
+### Kurulum belgesi in-house operatör migration'larının yerini doğru gösteriyor
+
+**Düzeltildi**
+- Kurulum ve yapılandırma belgeleri `create-operator-one.mjs` ile `add-operator-to-game-settings.mjs`'i core'da bulunmayan `src/scripts/migrations/` yolundan çalıştırmayı söylüyordu. Bu migration'lar in-house eklentisiyle gelir; belgeler, `server/.env.example` ve kod yorumları artık `src/premium/inhouse-provider/engine/scripts/migrations/` yolunu gösterir.
+
+## [1.7.0] — 2026-12-03
+
+### Yönetici tek bir bonusu iptal edebilir
+
+**Eklendi**
+- Yönetim panelinde **Kullanıcılar → oyuncu → Bakiye → Bonuslar**: oyuncunun aktif bonusları ve son 20 biten bonusu (kaynak, kampanya adı, tutar, çevrim ilerlemesi, durum) listelenir; her aktif bonusun yanında **Bonusu iptal et** düğmesi vardır. Onay penceresi bakiyeden düşülecek tutarı tam olarak gösterir ve isteğe bağlı gerekçe alır. Tüm yönetici dillerinde çevrildi.
+- `GET /api/admin/users/:id/bonuses` ve `POST /api/admin/users/:id/bonuses/:wageringId/forfeit` (`{ note?, requestId }`, izin `admin:users:balance`, demo yönetici engelli, `BONUS_FORFEIT` denetim kaydı). Tek işlemde (transaction) yalnız o çevrim kaydı `active → forfeited` olur, bonusun çevrilmemiş payı bakiyeden düşülür (bakiyeden fazlası asla düşülmez, bakiye 0'ın altına inmez), `bonus_forfeit` defter kaydı (`source: 'admin'`, çevrime `referenceId` ile bağlı) yazılır ve `bonusBalance` kalan aktif bonusların toplamına göre yeniden hesaplanır; diğer aktif bonuslar kilitli kalır. Aynı `requestId` ile tekrar ilk sonucu döner; aktif olmayan bonus `409 BONUS_NOT_ACTIVE`, başka oyuncunun bonusu `404` döner. `BonusWagering` kaydına `forfeitedAt`, `forfeitedBy`, `forfeitedAmount`, `forfeitNote`, `forfeitRequestId` alanları eklendi (isteğe bağlı, geçiş gerekmez).
+
+**Operatör için:** işlem gerekmez.
+
+## [1.6.0] — 2026-12-03
+
+### Açılış sayfasında operatör promo kartları
+
+**Eklendi**
+- Açılış sayfası son satırın altında operatörün promo kartlarını gösterebilir. Core kart göndermez: operatör görsellerini ve `client/public/images/promo-cards/cards.json` manifestini (`{ "cards": [{ "id", "image", "alt", "to" }] }`, en çok 4 kart, yalnız site içi yollar) kendi kurulumuna ekler. Manifest yoksa hiçbir şey görünmez.
+
+## [1.5.4] — 2026-11-29
+
+### Oyuncu yolları İngilizce: `/sports-betting`, `/live-betting`; Casino bağlantısı `/casino`'ya gider
+
+**Değişti**
+- Spor bahisleri sayfası `/bahis` → `/sports-betting`, canlı bahis sayfası `/canli` → `/live-betting`. Menüler, alt menü, alt bilgi, mobil arama, açılış sayfası, promo slider'ları, etkinlik detayındaki geri bağlantıları, sayfa başlıkları ve `sitemap.xml` yeni yolları kullanır.
+- Eski yollar çalışmaya devam eder: sunucu `/bahis` ve `/canli` isteklerine **301** ile yeni yolu döner (query string korunur; `LEGACY_REDIRECTS`, `server/src/seo/http.js`), istemci de uygulama içi geçişte aynı yönlendirmeyi yapar. Yer imleri, arama motoru indeksi ve panelde kayıtlı eski slider/kampanya bağlantıları kırılmaz.
+
+**Düzeltildi**
+- Masaüstü üst menüdeki "Casino" bağlantısı hâlâ `/`'e gidiyordu; `/` artık bağımsız açılış sayfası olduğundan casino lobisine değil açılış sayfasına düşülüyordu. Bağlantı `/casino`'ya çevrildi.
+- Alt bilgideki "Canlı Bahis" bağlantısı spor bahisleri sayfasına gidiyordu; artık canlı bahis sayfasına gider.
+
+**Operatör için:** işlem gerekmez. Panelde (slider, kampanya, statik sayfa) `/bahis` ya da `/canli` yazılı bağlantılar yönlendirmeyle çalışır; fırsat bulduğunuzda yeni yollara güncelleyebilirsiniz.
+
 ## [1.5.3] — 2026-11-28
 
 ### Hoş geldin bonusu ilk para yatırmaya bağlı

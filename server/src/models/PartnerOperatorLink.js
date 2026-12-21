@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const { ObjectId, Mixed } = mongoose.Schema.Types;
 
@@ -13,7 +14,7 @@ const partnerOperatorLinkSchema = new mongoose.Schema({
     model:                 { type: String, enum: ['revshare_ggr', 'revshare_ngr', 'turnover', 'fixed'], default: 'revshare_ggr' },
     base:                  { type: String, enum: ['ggr', 'ngr', 'turnover', 'fixed'], default: 'ggr' },
     rate:                  { type: Number, default: null },
-    currency:              { type: String, default: 'TRY' },
+    currency:              { type: String, default: DEFAULT_CURRENCY_CODE },
     minimumFee:            { type: Number, default: 0 },
     ngrDefinitionId:       { type: ObjectId, ref: 'NgrDefinition', default: null },
     ngrDefinitionVersion:  { type: Number, default: null },

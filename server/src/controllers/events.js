@@ -65,61 +65,77 @@ function trimMarketsForList(markets) {
   return kept;
 }
 
+/**
+ * Mongo filter for GET /events. `hasOdds=1` keeps only events that have at
+ * least one market: the feed lists many matches (lower leagues, the next
+ * hour) before their odds arrive, so a "first N upcoming" query without it
+ * can return almost nothing a player can bet on (landing page "Featured
+ * Matches").
+ */
+export function buildListFilter(query = {}, now = Date.now()) {
+  const { sport, status, full, country, league, search, hasOdds } = query;
+  const isFull = full === '1' || full === 'true';
+  const futureLimit = new Date(now + FUTURE_WINDOW_MS);
+
+  const filter = {};
+  if (sport && sport !== 'all') filter.sport = String(sport);
+  if (country != null) filter.country = String(country);
+  if (league) filter.league = String(league);
+  if (hasOdds === '1' || hasOdds === 'true') filter['markets.0'] = { $exists: true };
+  if (search && String(search).trim()) {
+    const rx = new RegExp(escapeStringRegexp(String(search).trim()), 'i');
+    filter.$or = [
+      { 'homeTeam.name': rx },
+      { 'awayTeam.name': rx },
+      { league: rx },
+    ];
+  }
+
+  if (status) {
+    filter.status = String(status);
+    // Arşivlenmiş etkinlikler hem live hem upcoming isteklerinden hariç — summary
+    // (baseUpcomingMatch) ve else dalıyla tutarlı olsun diye.
+    filter.archivedAt = null;
+    // "Yaklaşanlar" (status=upcoming) açık isteğinde de gelecek penceresi
+    // sınırı uygulanır — full=1 (admin) hariç. Önceden bu yolda HİÇ sınır
+    // yoktu (DB'deki tüm upcoming kayıtları dönebiliyordu).
+    if (!isFull && String(status) === 'upcoming') {
+      filter.startTime = { $lte: futureLimit };
+    }
+  } else {
+    // Canlı etkinlikler her zaman + yaklaşanlar (son 3 saat ile FUTURE_WINDOW_DAYS gün arası)
+    const cutoff = new Date(now - 3 * 60 * 60 * 1000);
+    const liveUpcoming = [
+      { status: 'live' },
+      { status: 'upcoming', startTime: { $gt: cutoff, ...(isFull ? {} : { $lte: futureLimit }) } },
+    ];
+    // search zaten filter.$or set etmiş olabilir — onu ezme, $and ile birleştir.
+    if (filter.$or) {
+      filter.$and = [{ $or: filter.$or }, { $or: liveUpcoming }];
+      delete filter.$or;
+    } else {
+      filter.$or = liveUpcoming;
+    }
+    filter.archivedAt = null;
+  }
+  return filter;
+}
+
 export async function list(req, res, next) {
   try {
-    const { sport, status, page = 1, limit = 2000, full, country, league, search } = req.query;
+    const { sport, status, page = 1, limit = 2000, full, country, league, search, hasOdds } = req.query;
     const isFull = full === '1' || full === 'true';
-    const futureLimit = new Date(Date.now() + FUTURE_WINDOW_MS);
 
     const cacheable = !isFull && +page === 1 && !search;
     const cacheKey = cacheable
-      ? `${sport || 'all'}|${status || ''}|${limit}|${country || ''}|${league || ''}|${search || ''}`
+      ? `${sport || 'all'}|${status || ''}|${limit}|${country || ''}|${league || ''}|${search || ''}|${hasOdds || ''}`
       : null;
     if (cacheable) {
       const cached = getCachedList(cacheKey);
       if (cached) return res.json(cached);
     }
 
-    const filter = {};
-    if (sport && sport !== 'all') filter.sport = String(sport);
-    if (country != null) filter.country = String(country);
-    if (league) filter.league = String(league);
-    if (search && String(search).trim()) {
-      const rx = new RegExp(escapeStringRegexp(String(search).trim()), 'i');
-      filter.$or = [
-        { 'homeTeam.name': rx },
-        { 'awayTeam.name': rx },
-        { league: rx },
-      ];
-    }
-
-    if (status) {
-      filter.status = String(status);
-      // Arşivlenmiş etkinlikler hem live hem upcoming isteklerinden hariç — summary
-      // (baseUpcomingMatch) ve else dalıyla tutarlı olsun diye.
-      filter.archivedAt = null;
-      // "Yaklaşanlar" (status=upcoming) açık isteğinde de gelecek penceresi
-      // sınırı uygulanır — full=1 (admin) hariç. Önceden bu yolda HİÇ sınır
-      // yoktu (DB'deki tüm upcoming kayıtları dönebiliyordu).
-      if (!isFull && String(status) === 'upcoming') {
-        filter.startTime = { $lte: futureLimit };
-      }
-    } else {
-      // Canlı etkinlikler her zaman + yaklaşanlar (son 3 saat ile FUTURE_WINDOW_DAYS gün arası)
-      const cutoff = new Date(Date.now() - 3 * 60 * 60 * 1000);
-      const liveUpcoming = [
-        { status: 'live' },
-        { status: 'upcoming', startTime: { $gt: cutoff, ...(isFull ? {} : { $lte: futureLimit }) } },
-      ];
-      // search zaten filter.$or set etmiş olabilir — onu ezme, $and ile birleştir.
-      if (filter.$or) {
-        filter.$and = [{ $or: filter.$or }, { $or: liveUpcoming }];
-        delete filter.$or;
-      } else {
-        filter.$or = liveUpcoming;
-      }
-      filter.archivedAt = null;
-    }
+    const filter = buildListFilter(req.query);
 
     const events = await Event.find(filter)
       .sort({ startTime: 1 })

@@ -135,8 +135,8 @@ describe('SPA fallback', () => {
 
   test('canonicalBase ayarı Host\'a baskındır', async () => {
     configured = true; values = { siteTitle: 'S', canonicalBase: 'https://vip90.bet' };
-    const body = await (await fetch(`${base}/bahis`)).text();
-    assert.match(body, /href="https:\/\/vip90\.bet\/bahis"/);
+    const body = await (await fetch(`${base}/sports-betting`)).text();
+    assert.match(body, /href="https:\/\/vip90\.bet\/sports-betting"/);
   });
 });
 
@@ -181,7 +181,7 @@ describe('SPA fallback — rota tablosu ile gerçek 404', () => {
   });
 
   test('geçerli rotalar 200 + index.html (derin link ve query string dâhil)', async () => {
-    for (const p of ['/', '/bahis', '/canli', '/casino', '/bahis/', '/bahis?x=1',
+    for (const p of ['/', '/sports-betting', '/live-betting', '/casino', '/sports-betting/', '/sports-betting?x=1',
       '/events/123', '/igames/abc', '/games/crash', '/admin', '/admin/users',
       '/admin/analytics', '/admin/casino', '/legal/terms', '/about', '/contact']) {
       const res = await fetch(`${ctx.base}${p}`);
@@ -190,8 +190,21 @@ describe('SPA fallback — rota tablosu ile gerçek 404', () => {
     }
   });
 
+  test('eski Türkçe yollar 301 ile yeni yola taşınır (query string korunur)', async () => {
+    for (const [from, to] of [
+      ['/bahis', '/sports-betting'], ['/canli', '/live-betting'],
+      ['/bahis/', '/sports-betting'], ['/canli?sport=1&x=2', '/live-betting?sport=1&x=2'],
+    ]) {
+      const res = await fetch(`${ctx.base}${from}`, { redirect: 'manual' });
+      assert.equal(res.status, 301, from);
+      assert.equal(res.headers.get('location'), to, from);
+    }
+    // Yalnız tam yol taşınır; alt yollar yeni kurallarla değerlendirilir (404).
+    assert.equal((await fetch(`${ctx.base}/bahis/ek`, { redirect: 'manual' })).status, 404);
+  });
+
   test('geçersiz rotalar 404 + X-Robots-Tag: noindex', async () => {
-    for (const p of ['/olmayansayfa', '/admin/yok-boyle', '/events/1/2', '/legal/yok', '/bahis/ek', '/admin/users/123']) {
+    for (const p of ['/olmayansayfa', '/admin/yok-boyle', '/events/1/2', '/legal/yok', '/sports-betting/ek', '/admin/users/123']) {
       const res = await fetch(`${ctx.base}${p}`);
       assert.equal(res.status, 404, p);
       assert.equal(res.headers.get('x-robots-tag'), 'noindex', p);
@@ -208,7 +221,7 @@ describe('SPA fallback — rota tablosu ile gerçek 404', () => {
   });
 
   test('200 yanıtlarında SEO enjeksiyonu eskisi gibi çalışır', async () => {
-    const body = await (await fetch(`${ctx.base}/bahis`)).text();
+    const body = await (await fetch(`${ctx.base}/sports-betting`)).text();
     assert.match(body, /<title>Canlı Site<\/title>/);
   });
 
@@ -238,7 +251,7 @@ describe('SPA fallback — rota tablosu ile gerçek 404', () => {
     });
     try {
       assert.equal((await fetch(`${c.base}/olmayansayfa`)).status, 200);
-      assert.equal((await fetch(`${c.base}/bahis`)).status, 200);
+      assert.equal((await fetch(`${c.base}/sports-betting`)).status, 200);
       assert.ok(warns.some(w => w.includes('/olmayansayfa')), `log yok: ${warns}`);
     } finally { c.server.close(); rmSync(c.dir, { recursive: true, force: true }); }
   });

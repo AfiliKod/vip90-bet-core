@@ -23,6 +23,7 @@ import eventsRoutes from './routes/events.js';
 import betsRoutes from './routes/bets.js';
 import transactionsRoutes from './routes/transactions.js';
 import promotionsRoutes from './routes/promotions.js';
+import tournamentsRoutes from './routes/tournaments.js';
 import adminRoutes from './routes/admin.js';
 import casinoRoutes from './routes/casino.js';
 import User from './models/User.js';
@@ -291,7 +292,7 @@ export function createApp({ extensionRegistry = extensions } = {}) {
         // eder (2026-09-17'de gözlemlendi: sw.js Cloudflare'de "HIT", 10+ gün
         // önceki build'e ait, sert yenileme/sekme kapatma bile çözmedi).
         setHeaders: (res, filePath) => {
-          if (/[/\\](sw\.js|registerSW\.js|workbox-[^/\\]+\.js|manifest\.webmanifest)$/.test(filePath)) {
+          if (/[/\\](sw\.js|sw-purge-api-cache\.js|registerSW\.js|workbox-[^/\\]+\.js|manifest\.webmanifest)$/.test(filePath)) {
             res.setHeader('Cache-Control', 'no-cache');
           }
         },
@@ -347,6 +348,7 @@ export function createApp({ extensionRegistry = extensions } = {}) {
   app.use('/api/users', createUsersRouter(extensionRegistry));
   app.use('/api/transactions', transactionsRoutes);
   app.use('/api/promotions', promotionsRoutes);
+  app.use('/api/tournaments', tournamentsRoutes);
   app.use('/api/admin', adminRoutes);
   if (igamesRoutes) {
     // 18+ kapısı, Igames (Slikair) launch ucunda da geçerli (2026-10-08).

@@ -53,7 +53,6 @@ const LANGUAGE_OPTIONS = [
 ];
 
 const CURRENCY_OPTIONS = [
-  { code: 'TRY', labelKey: 'admin.modules.currencyTry' },
   { code: 'USD', labelKey: 'admin.modules.currencyUsd' },
   { code: 'EUR', labelKey: 'admin.modules.currencyEur' },
 ];

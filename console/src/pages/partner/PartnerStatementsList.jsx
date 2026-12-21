@@ -88,7 +88,7 @@ export default function PartnerStatementsList() {
 
   // Group totals strictly by currency — never sum across different currencies
   const totalsByCurrency = statements.reduce((acc, stmt) => {
-    const curr = stmt.currency || 'TRY';
+    const curr = stmt.currency || 'USD';
     if (!acc[curr]) {
       acc[curr] = { gross: 0, adjustments: 0, net: 0, count: 0 };
     }

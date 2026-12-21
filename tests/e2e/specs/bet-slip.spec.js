@@ -20,7 +20,7 @@ test.describe('BetSlip Component', () => {
   test.beforeEach(async ({ page }) => {
     await login(page);
     initialBalance = await getBalance(page);
-    await page.goto('/bahis');
+    await page.goto('/sports-betting');
     await page.waitForLoadState('networkidle');
     await expect(page.locator(SELECTORS.eventCard)).toBeVisible({ timeout: 10000 });
   });
@@ -242,7 +242,7 @@ test.describe('BetSlip Component', () => {
     await expect(page.locator(SELECTORS.betSlipCount)).toContainText('1');
 
     // Navigate back
-    await page.goto('/bahis');
+    await page.goto('/sports-betting');
     await page.waitForLoadState('networkidle');
 
     // Selection should still be there

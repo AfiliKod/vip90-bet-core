@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { defineTenantModel } from '../tenancy/models.js';
 import { registerTenantIndexes } from '../tenancy/indexRegistry.js';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 /**
  * In-house oyun oturumu (2026-10-08).
@@ -30,7 +31,7 @@ const schema = new mongoose.Schema({
   closeReason:   { type: String, default: null },
   rounds:        { type: Number, default: 0, min: 0 },
   totalBet:      { type: Number, default: 0, min: 0 },
-  currency:      { type: String, default: 'TRY', uppercase: true, trim: true },
+  currency:      { type: String, default: DEFAULT_CURRENCY_CODE, uppercase: true, trim: true },
 }, { timestamps: true, versionKey: false });
 
 schema.index({ userId: 1, status: 1, startedAt: -1 });
