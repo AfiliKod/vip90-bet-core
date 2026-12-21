@@ -25,6 +25,12 @@ const BonusWageringSchema = new mongoose.Schema({
   completedAt:   { type: Date, default: null },
   convertedAt:   { type: Date, default: null },
   convertedAmount: { type: Number, default: null },    // cash'e çevrilen miktar
+  // Admin cancellation of this one bonus (POST /admin/users/:id/bonuses/:wageringId/forfeit).
+  forfeitedAt:     { type: Date, default: null },
+  forfeitedBy:     { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  forfeitedAmount: { type: Number, default: null },    // actually debited from the balance
+  forfeitNote:     { type: String, default: '' },
+  forfeitRequestId: { type: String, default: null },   // client request id; a repeat returns the first result
 }, { timestamps: { createdAt: true, updatedAt: true } });
 
 BonusWageringSchema.index({ userId: 1, status: 1 });

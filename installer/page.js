@@ -55,7 +55,6 @@ export const INSTALL_PAGE_HTML = `<!doctype html>
 
     <label for="currency" data-i18n="currency">Currency</label>
     <select id="currency" name="currency" required>
-      <option value="TRY" data-i18n="currencyTRY">TRY — Turkish lira</option>
       <option value="USD" data-i18n="currencyUSD">USD — US dollar</option>
       <option value="EUR" data-i18n="currencyEUR">EUR — Euro</option>
     </select>
@@ -104,7 +103,6 @@ export const INSTALL_PAGE_HTML = `<!doctype html>
       checking: 'Checking status…',
       siteName: 'Site name',
       currency: 'Currency',
-      currencyTRY: 'TRY — Turkish lira',
       currencyUSD: 'USD — US dollar',
       currencyEUR: 'EUR — Euro',
       adminUsername: 'Admin username',
@@ -136,7 +134,6 @@ export const INSTALL_PAGE_HTML = `<!doctype html>
       checking: 'Durum kontrol ediliyor…',
       siteName: 'Site adı',
       currency: 'Para birimi',
-      currencyTRY: 'TRY — Türk Lirası',
       currencyUSD: 'USD — ABD Doları',
       currencyEUR: 'EUR — Euro',
       adminUsername: 'Yönetici kullanıcı adı',

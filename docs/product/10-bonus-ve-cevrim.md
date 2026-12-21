@@ -1,6 +1,6 @@
 # Bonus and Wagering — Locked Balance Model
 
-_Last verified: 2026-11-28 against `server/src/services/wagering.js`, `server/src/services/promotionBonus.js`, `server/src/controllers/promotions.js`, `server/src/controllers/admin.js` (`updateBalance`), `server/src/controllers/transactions.js` and `server/src/controllers/bank.js`._
+_Last verified: 2026-12-03 against `server/src/services/wagering.js`, `server/src/services/promotionBonus.js`, `server/src/controllers/promotions.js`, `server/src/controllers/admin.js` (`updateBalance`, `listUserBonuses`, `forfeitUserBonus`), `server/src/controllers/transactions.js` and `server/src/controllers/bank.js`._
 
 This document explains how a bonus behaves once it is granted: where the money goes, when it can be withdrawn, how wagering progresses and what happens when a player withdraws before finishing. The model was introduced on 2026-07-09 (internal plan `docs/superpowers/plans/2026-07-08-bonus-playable-lockbalance.md` and design `docs/superpowers/specs/2026-07-08-bonus-playable-lockbalance-design.md` — internal planning files are not published here).
 
@@ -94,6 +94,19 @@ Both scripts default to `--dry-run` and write only with `--commit`.
 
 - `server/scripts/migrate-bonus-to-balance.mjs`: moves bonuses granted under the old model (`bonusBalance > 0`, never added to `balance`) into `balance`. Each migrated user is stamped with `User.bonusModelBMigratedAt`, so running the script again can never credit twice. Run it once, right after deploying the locked-balance model and before any new bonus is granted.
 - `server/scripts/reset-to-clean-slate.mjs`: a destructive "clean slate" for a test deployment going live. It withdraws every non-admin Igames wallet to the house, zeroes local `balance`/`bonusBalance` and deletes `CasinoRound`/`CasinoSession`, keeping `Transaction` and `BonusWagering` as the audit trail. It never runs automatically.
+
+## Cancelling one bonus from the admin panel
+
+An admin with `admin:users:balance` can cancel a single bonus: **Users → player → Balance → Bonuses** lists the active bonuses and the 20 most recent finished ones, and every active bonus has a **Cancel bonus** button. The confirmation shows the exact amount that will be debited and takes an optional reason. Demo admins are refused.
+
+`POST /api/admin/users/:id/bonuses/:wageringId/forfeit` (`forfeitUserBonus`) applies the forfeit rule above to that one record only, in one transaction:
+
+- the record is claimed `active → forfeited` with a conditional update and stamped `forfeitedAt`, `forfeitedBy`, `forfeitNote`, `forfeitRequestId` and `forfeitedAmount`;
+- the **unwagered share** is debited, never more than the balance (the balance never goes below 0);
+- one `bonus_forfeit` ledger row (`source: 'admin'`, `idempotencyKey: admin_bonus_forfeit_<wageringId>`, `referenceId` = the wagering, `metadata.reason: 'admin_forfeit'`) is written when something is debited;
+- `bonusBalance` is set to the sum of the bonuses that stay active, so other bonuses keep their lock.
+
+Example: balance 1,500 with an active 1,000 bonus and an active 500 bonus; cancelling the 1,000 one leaves balance 500, locked 500. A repeat with the same `requestId` returns the first result (`duplicate: true`); a record that is no longer active answers `409 BONUS_NOT_ACTIVE`, one that belongs to another player `404`. Every successful cancel writes a `BONUS_FORFEIT` admin audit row with the record id, the debited amount and the reason.
 
 ## When a bonus expires
 

@@ -1,8 +1,7 @@
 // Legal içerik metinleri — tek kaynak, tüm legal sayfalarda kullanılır.
 // Versiyon: v1.0 | Son güncelleme: 2026-01
 // Bu metinler lisanslı offshore jurisdiction (Curacao/Malta) çerçevesinde hazırlanmıştır.
-// Türkiye'de online bahis/sans oyunları yasal değildir; kullanıcı kendi yargı alanının
-// yasalarına uymakla sorumludur.
+// Kullanıcı kendi yargı alanının yasalarına uymakla sorumludur.
 
 import { formatMoney } from '../utils/money.js';
 import { useBrandingStore } from '../store/brandingStore.js';
@@ -64,7 +63,6 @@ export const TERMS = {
         'Bet Platform, Curacao Gaming Control Board tarafından lisanslanmış çevrimiçi bahis ve casino hizmeti sunar.',
         'Platform, 18 yaşından büyük ve yargı alanında online bahis hizmetlerinin yasal olduğu kullanıcılara hizmet verir.',
         'Hesap açmak ve platformu kullanmak için yürürlükteki yasalara uygun şekilde hareket etmek kullanıcının sorumluluğundadır.',
-        'Türkiye Cumhuriyeti sınırları içinde online bahis ve casino hizmetleri yasal düzenlemeye tabi değildir; kullanıcı kendi yargı alanının yasalarına uyacağını taahhüt eder.',
       ],
     },
     {
@@ -80,7 +78,7 @@ export const TERMS = {
       title: '3. Para Yatırma ve Çekme',
       content: [
         () => `Minimum para yatırma: ${formatMoney(50)} · Minimum çekim: ${formatMoney(100)} · Maksimum çekim: KYC seviyesine göre değişir.`,
-        'Çekim talepleri 24 saat içinde işleme alınır; banka transferi 1-3 iş günü sürebilir.',
+        'Çekim talepleri 24 saat içinde işleme alınır.',
         'Aktif bonus çevrim şartı tamamlanmadan yapılan çekimlerde bonus bakiyesi iptal edilir.',
         'Şüpheli işlem tespit edilirse ek doğrulama (kimlik, adres, kaynak) talep edilebilir.',
       ],
@@ -98,14 +96,14 @@ export const TERMS = {
       content: [
         'Platform, kumar bağımlılığını ciddiye alır ve sorumlu oyun araçları sunar.',
         'Deposit limiti, oturum süresi sınırı ve self-exclusion talepleri için Hesap > Sorumlu Oyun sayfasını kullanabilirsiniz.',
-        'Kumar bağımlılığı yardım hatları: YEDAM (Yeme Bozukluğu ve Kumar Bağımlılığı Tedavi Merkezi), GamCare, Gambling Therapy.',
+        'Kumar bağımlılığı yardım hatları: GamCare, Gambling Therapy.',
       ],
     },
     {
       title: '6. Hesap Kapatma',
       content: [
         'Kullanıcı istediği zaman hesabını kapatabilir. Kapatma talebi 24 saat içinde işleme alınır.',
-        'Kapatılmış hesap bakiyesi, doğrulama sonrası belirtilen banka hesabına iade edilir.',
+        'Kapatılmış hesap bakiyesi, doğrulama sonrası oyuncunun belirttiği ödeme yöntemine iade edilir.',
         'Kapatılmış hesap tekrar açılamaz; yeni hesap açılabilir ancak self-exclusion süresi varsa yeni hesap açılamaz.',
       ],
     },
@@ -372,7 +370,6 @@ export const RESPONSIBLE = {
     {
       title: '3. Yardım Kuruluşları',
       content: [
-        'Türkiye — YEDAM: 0 (312) 580 80 80 — yedam.saglik.gov.tr',
         'Uluslararası — GamCare: gamcare.org.uk',
         'Uluslararası — Gambling Therapy: gamblingtherapy.org',
         'Anonim Kumarbazlar (Gamblers Anonymous): gamblersanonymous.org',
@@ -507,7 +504,6 @@ export const USER_AGREEMENT = {
       title: '7. Uyuşmazlıkların Çözümü ve Uygulanacak Hukuk',
       content: [
         'Bu sözleşmeden doğan uyuşmazlıklarda, platformun lisans aldığı Curacao mevzuatı ve platform lisans koşulları esas alınır.',
-        'Türkiye Cumhuriyeti sınırları içinde online bahis ve casino hizmetleri yasal düzenlemeye tabi değildir; üye kendi yargı alanının yasalarına uyacağını taahhüt eder.',
       ],
     },
   ],

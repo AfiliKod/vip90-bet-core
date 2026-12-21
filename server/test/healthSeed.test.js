@@ -90,7 +90,7 @@ describe('seedFirstRun', () => {
     const deps = base();
     const r = await seedFirstRun(deps);
     assert.strictEqual(deps.settingModel.store.get('site.name'), 'VIP90.bet');
-    assert.strictEqual(deps.settingModel.store.get('site.currency'), 'TRY');
+    assert.strictEqual(deps.settingModel.store.get('site.currency'), 'USD');
     assert.ok(r.seeded.includes('site.name'));
   });
 

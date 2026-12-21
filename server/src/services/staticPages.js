@@ -75,7 +75,6 @@ const DEFAULT_PAGES = [
         'Bet Platform, Curacao Gaming Control Board tarafından lisanslanmış çevrimiçi bahis ve casino hizmeti sunar.',
         'Platform, 18 yaşından büyük ve yargı alanında online bahis hizmetlerinin yasal olduğu kullanıcılara hizmet verir.',
         'Hesap açmak ve platformu kullanmak için yürürlükteki yasalara uygun şekilde hareket etmek kullanıcının sorumluluğundadır.',
-        'Türkiye Cumhuriyeti sınırları içinde online bahis ve casino hizmetleri yasal düzenlemeye tabi değildir; kullanıcı kendi yargı alanının yasalarına uyacağını taahhüt eder.',
       ] },
       { title: '2. Hesap Açma ve Yönetimi', content: [
         'Hesap açmak için en az 18 yaşında olmak, doğru ve güncel bilgi vermek gerekir.',
@@ -84,8 +83,8 @@ const DEFAULT_PAGES = [
         'Şüpheli hesap aktivitesi tespit edilirse hesap geçici olarak dondurulabilir.',
       ] },
       { title: '3. Para Yatırma ve Çekme', content: [
-        'Minimum para yatırma: ₺50,00 · Minimum çekim: ₺100,00 · Maksimum çekim: KYC seviyesine göre değişir.',
-        'Çekim talepleri 24 saat içinde işleme alınır; banka transferi 1-3 iş günü sürebilir.',
+        'Minimum para yatırma: 50,00 USD · Minimum çekim: 100,00 USD · Maksimum çekim: KYC seviyesine göre değişir.',
+        'Çekim talepleri 24 saat içinde işleme alınır.',
         'Aktif bonus çevrim şartı tamamlanmadan yapılan çekimlerde bonus bakiyesi iptal edilir.',
         'Şüpheli işlem tespit edilirse ek doğrulama (kimlik, adres, kaynak) talep edilebilir.',
       ] },
@@ -97,11 +96,11 @@ const DEFAULT_PAGES = [
       { title: '5. Sorumlu Oyun', content: [
         'Platform, kumar bağımlılığını ciddiye alır ve sorumlu oyun araçları sunar.',
         'Deposit limiti, oturum süresi sınırı ve self-exclusion talepleri için Hesap > Sorumlu Oyun sayfasını kullanabilirsiniz.',
-        'Kumar bağımlılığı yardım hatları: YEDAM (Yeme Bozukluğu ve Kumar Bağımlılığı Tedavi Merkezi), GamCare, Gambling Therapy.',
+        'Kumar bağımlılığı yardım hatları: GamCare, Gambling Therapy.',
       ] },
       { title: '6. Hesap Kapatma', content: [
         'Kullanıcı istediği zaman hesabını kapatabilir. Kapatma talebi 24 saat içinde işleme alınır.',
-        'Kapatılmış hesap bakiyesi, doğrulama sonrası belirtilen banka hesabına iade edilir.',
+        'Kapatılmış hesap bakiyesi, doğrulama sonrası oyuncunun belirttiği ödeme yöntemine iade edilir.',
         'Kapatılmış hesap tekrar açılamaz; yeni hesap açılabilir ancak self-exclusion süresi varsa yeni hesap açılamaz.',
       ] },
       { title: '7. Sorumluluk Sınırı', content: [
@@ -151,7 +150,6 @@ const DEFAULT_PAGES = [
       ] },
       { title: '7. Uyuşmazlıkların Çözümü ve Uygulanacak Hukuk', content: [
         'Bu sözleşmeden doğan uyuşmazlıklarda, platformun lisans aldığı Curacao mevzuatı ve platform lisans koşulları esas alınır.',
-        'Türkiye Cumhuriyeti sınırları içinde online bahis ve casino hizmetleri yasal düzenlemeye tabi değildir; üye kendi yargı alanının yasalarına uyacağını taahhüt eder.',
       ] },
     ],
   },
@@ -315,13 +313,13 @@ const DEFAULT_PAGES = [
       ] },
       { title: '2. Oyun Ağırlıkları', content: [
         'Spor bahisleri: 1.0 (100%)',
-        'Casino slot: 0.5 (50%) — örn. ₺100,00 bahis = ₺50,00 çevrim',
+        'Casino slot: 0.5 (50%) — örn. 100,00 USD bahis = 50,00 USD çevrim',
         'Casino canlı: 0.7 (70%)',
         'In-house oyunlar (Crash, Mines vb.): 0.5 (50%)',
         'Bonus kötüye kullanımına izin veren oyunlar (düşük RTP slot): 0.0',
       ] },
       { title: '3. Maksimum Bahis', content: [
-        'Bonus aktifken maksimum bahis: ₺50,00 (slot) / ₺100,00 (spor)',
+        'Bonus aktifken maksimum bahis: 50,00 USD (slot) / 100,00 USD (spor)',
         'Maksimum bahis aşılırsa bonus ve kazançlar iptal edilir.',
       ] },
       { title: '4. Süre', content: [
@@ -369,7 +367,6 @@ const DEFAULT_PAGES = [
         'Hesap kapatma: kalıcı hesap kapatma talebi',
       ] },
       { title: '3. Yardım Kuruluşları', content: [
-        'Türkiye — YEDAM: 0 (312) 580 80 80 — yedam.saglik.gov.tr',
         'Uluslararası — GamCare: gamcare.org.uk',
         'Uluslararası — Gambling Therapy: gamblingtherapy.org',
         'Anonim Kumarbazlar (Gamblers Anonymous): gamblersanonymous.org',

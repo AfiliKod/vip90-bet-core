@@ -92,21 +92,21 @@ export default function PartnerDashboard() {
       [
         {
           title: 'Casino GGR',
-          value: `₺${casinoGgr.toLocaleString('tr-TR')}`,
+          value: `${casinoGgr.toLocaleString('tr-TR')}`,
           color: 'text-emerald-400',
           border: 'border-emerald-500/30',
           desc: 'Brüt Casino Oyun Geliri',
         },
         {
           title: 'Spor GGR',
-          value: `₺${sportsGgr.toLocaleString('tr-TR')}`,
+          value: `${sportsGgr.toLocaleString('tr-TR')}`,
           color: 'text-emerald-400',
           border: 'border-emerald-500/30',
           desc: 'Gerçekleşen Spor Bahis Geliri',
         },
         {
           title: 'Toplam Ciro (Turnover)',
-          value: `₺${totalTurnover.toLocaleString('tr-TR')}`,
+          value: `${totalTurnover.toLocaleString('tr-TR')}`,
           color: 'text-white',
           border: 'border-slate-700',
           desc: 'Casino + Spor Toplam Bahis Hacmi',
@@ -140,14 +140,14 @@ export default function PartnerDashboard() {
         'div',
         { className: 'bg-slate-800 border border-slate-700 rounded-xl p-5 space-y-2' },
         h('h3', { className: 'text-sm font-semibold text-slate-300' }, 'Toplam Yatırımlar (Deposits)'),
-        h('p', { className: 'text-2xl font-bold text-white' }, loading ? '...' : `₺${deposits.toLocaleString('tr-TR')}`),
+        h('p', { className: 'text-2xl font-bold text-white' }, loading ? '...' : `${deposits.toLocaleString('tr-TR')}`),
         h('p', { className: 'text-xs text-slate-400' }, 'Oyuncuların portföy genelinde yaptığı toplam başarılı para yatırma tutarı.')
       ),
       h(
         'div',
         { className: 'bg-slate-800 border border-slate-700 rounded-xl p-5 space-y-2' },
         h('h3', { className: 'text-sm font-semibold text-slate-300' }, 'Toplam Çekimler (Withdrawals)'),
-        h('p', { className: 'text-2xl font-bold text-white' }, loading ? '...' : `₺${withdrawals.toLocaleString('tr-TR')}`),
+        h('p', { className: 'text-2xl font-bold text-white' }, loading ? '...' : `${withdrawals.toLocaleString('tr-TR')}`),
         h('p', { className: 'text-xs text-slate-400' }, 'Oyunculara portföy genelinde ödenen toplam başarılı para çekme tutarı.')
       )
     ),

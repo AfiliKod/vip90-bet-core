@@ -286,9 +286,9 @@ export default function PartnerTenantDetail({ tenantId: propTenantId }) {
       'div',
       { className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4' },
       [
-        { title: 'Casino GGR', value: `₺${(metrics?.casinoGgr ?? 0).toLocaleString('tr-TR')}`, color: 'text-emerald-400', border: 'border-emerald-500/30' },
-        { title: 'Spor GGR', value: `₺${(metrics?.sportsGgrRealized ?? 0).toLocaleString('tr-TR')}`, color: 'text-emerald-400', border: 'border-emerald-500/30' },
-        { title: 'Ciro (Turnover)', value: `₺${((metrics?.casinoTurnover ?? 0) + (metrics?.sportsTurnover ?? 0)).toLocaleString('tr-TR')}`, color: 'text-white', border: 'border-slate-700' },
+        { title: 'Casino GGR', value: `${(metrics?.casinoGgr ?? 0).toLocaleString('tr-TR')}`, color: 'text-emerald-400', border: 'border-emerald-500/30' },
+        { title: 'Spor GGR', value: `${(metrics?.sportsGgrRealized ?? 0).toLocaleString('tr-TR')}`, color: 'text-emerald-400', border: 'border-emerald-500/30' },
+        { title: 'Ciro (Turnover)', value: `${((metrics?.casinoTurnover ?? 0) + (metrics?.sportsTurnover ?? 0)).toLocaleString('tr-TR')}`, color: 'text-white', border: 'border-slate-700' },
         { title: 'Aktif Oyuncu', value: String(activePlayers), color: 'text-indigo-400', border: 'border-indigo-500/30' },
       ].map((card) =>
         h(

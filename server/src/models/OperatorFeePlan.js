@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -16,7 +17,7 @@ const operatorFeePlanSchema = new mongoose.Schema({
     },
     fixedMonthlyFee: { type: Number, default: 0, min: 0 },
     turnoverRate: { type: Number, default: 0, min: 0, max: 1 },
-    currency: { type: String, default: 'TRY' },
+    currency: { type: String, default: DEFAULT_CURRENCY_CODE },
   },
   platformFee: {
     model: {
@@ -26,7 +27,7 @@ const operatorFeePlanSchema = new mongoose.Schema({
     },
     fixedMonthlyFee: { type: Number, default: 0, min: 0 },
     ggrRate: { type: Number, default: 0, min: 0, max: 1 },
-    currency: { type: String, default: 'TRY' },
+    currency: { type: String, default: DEFAULT_CURRENCY_CODE },
   },
   notes: { type: String, default: null },
   createdBy: { type: ObjectId, ref: 'StaffAccount', required: true },

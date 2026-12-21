@@ -288,7 +288,7 @@ export default function PartnerStatementDetail({ statementId: propStatementId })
     );
   }
 
-  const currency = statement.currency || 'TRY';
+  const currency = statement.currency || 'USD';
   const statusInfo = STATEMENT_STATUS_LABELS[statement.status] || {
     text: statement.status,
     className: 'bg-slate-700 text-slate-300 border-slate-600',

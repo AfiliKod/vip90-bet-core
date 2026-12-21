@@ -8,7 +8,7 @@ const initialForm = {
   provider: 'igames',
   rateOfGgr: '',
   minimumMonthlyFee: '0',
-  currency: 'TRY',
+  currency: 'USD',
   validFrom: new Date().toISOString().slice(0, 10),
   note: '',
 };
@@ -78,7 +78,7 @@ export default function ProviderFeeSchedules() {
       h('div', null, h('label', { className: 'block text-xs text-slate-400 mb-1' }, 'Sağlayıcı anahtarı *'), h('input', { required: true, value: form.provider, onChange: (e) => update('provider', e.target.value), className: 'w-full px-3 py-2 bg-slate-800 text-white rounded border border-slate-700' })),
       h('div', null, h('label', { className: 'block text-xs text-slate-400 mb-1' }, 'GGR oranı *'), h('input', { type: 'number', required: true, min: 0, max: 1, step: '0.0001', value: form.rateOfGgr, onChange: (e) => update('rateOfGgr', e.target.value), placeholder: '0.12', className: 'w-full px-3 py-2 bg-slate-800 text-white rounded border border-slate-700' })),
       h('div', null, h('label', { className: 'block text-xs text-slate-400 mb-1' }, 'Geçerlilik başlangıcı *'), h('input', { type: 'date', required: true, value: form.validFrom, onChange: (e) => update('validFrom', e.target.value), className: 'w-full px-3 py-2 bg-slate-800 text-white rounded border border-slate-700' })),
-      h('div', null, h('label', { className: 'block text-xs text-slate-400 mb-1' }, 'Para birimi *'), h('select', { value: form.currency, onChange: (e) => update('currency', e.target.value), className: 'w-full px-3 py-2 bg-slate-800 text-white rounded border border-slate-700' }, ['TRY', 'EUR', 'USD'].map((currency) => h('option', { key: currency, value: currency }, currency)))),
+      h('div', null, h('label', { className: 'block text-xs text-slate-400 mb-1' }, 'Para birimi *'), h('select', { value: form.currency, onChange: (e) => update('currency', e.target.value), className: 'w-full px-3 py-2 bg-slate-800 text-white rounded border border-slate-700' }, ['USD', 'EUR'].map((currency) => h('option', { key: currency, value: currency }, currency)))),
       h('div', null, h('label', { className: 'block text-xs text-slate-400 mb-1' }, 'Bilgi amaçlı aylık asgari ücret'), h('input', { type: 'number', min: 0, step: '0.01', value: form.minimumMonthlyFee, onChange: (e) => update('minimumMonthlyFee', e.target.value), className: 'w-full px-3 py-2 bg-slate-800 text-white rounded border border-slate-700' })),
       h('div', { className: 'md:col-span-2' }, h('label', { className: 'block text-xs text-slate-400 mb-1' }, 'Not'), h('input', { value: form.note, onChange: (e) => update('note', e.target.value), className: 'w-full px-3 py-2 bg-slate-800 text-white rounded border border-slate-700' })),
       h('div', { className: 'flex items-end' }, h('button', { type: 'submit', disabled: saving, className: 'w-full px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-medium' }, saving ? 'Kaydediliyor…' : 'Yeni takvimi kaydet'))

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { defineTenantModel } from '../tenancy/models.js';
 import { registerTenantIndexes } from '../tenancy/indexRegistry.js';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const schema = new mongoose.Schema({
   tenantId:     { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: false, index: true, immutable: true },
@@ -10,7 +11,7 @@ const schema = new mongoose.Schema({
   toAddress:    { type: String, required: true },
   usdtAmount:   { type: Number, required: true },   // 6 decimal USDT
   creditedTRY:  { type: Number, required: true },   // balance'a eklenen miktar
-  currency:     { type: String, default: 'TRY', uppercase: true, trim: true },
+  currency:     { type: String, default: DEFAULT_CURRENCY_CODE, uppercase: true, trim: true },
   status:       { type: String, enum: ['confirmed', 'credited', 'pending_approval', 'rejected'], default: 'confirmed' },
   creditedAt:   { type: Date, default: null },
   isSeed:       { type: Boolean, default: false, index: true },

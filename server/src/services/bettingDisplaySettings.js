@@ -5,7 +5,7 @@
  * ile AYNI (key/value, kısa TTL cache).
  *
  * priorityCountry serbest metin — Event.country ISO kodu değil, kaynağın
- * döndürdüğü ham metin (İNGİLİZCE olmalı, örn. 'Turkey', 'Iceland' — bkz.
+ * döndürdüğü ham metin (İNGİLİZCE olmalı, örn. 'England', 'Iceland' — bkz.
  * odds-provider/src/domain.js getPlayerUrl). Admin panelde bunu yazım
  * hatasına açık bir text input yerine `/events/countries?sport=`'dan
  * dinamik doldurulan bir dropdown olarak sun (bkz. routes/events.js).
@@ -17,7 +17,8 @@ const SPORT_KEY = 'bet.prioritySport';
 const COUNTRY_KEY = 'bet.priorityCountry';
 
 export const DEFAULT_PRIORITY_SPORT = 'football';
-export const DEFAULT_PRIORITY_COUNTRY = 'Turkey';
+// No priority country unless the operator picks one (empty value = none).
+export const DEFAULT_PRIORITY_COUNTRY = null;
 
 export async function getBettingDisplaySettings() {
   const byKey = await mongoLoad([SPORT_KEY, COUNTRY_KEY]);

@@ -52,7 +52,7 @@ const deps = () => ({
 
 const validBody = {
   siteName: 'VIP90.bet',
-  currency: 'TRY',
+  currency: 'USD',
   adminUsername: 'kurucu',
   adminEmail: 'admin@example.com',
   adminPassword: 'GucluParola123',

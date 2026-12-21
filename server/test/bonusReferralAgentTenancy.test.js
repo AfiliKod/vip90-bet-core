@@ -84,7 +84,7 @@ test('Bonus, Referral and Agent collections are registered as tenant collections
   }
 });
 
-test('ReferralCommission has currency field defaulting to TRY (K14)', async () => {
+test('ReferralCommission has currency field defaulting to USD (K14)', async () => {
   const comm = await runWithTenant(T1, () =>
     ReferralCommission.create({
       referrerId: new mongoose.Types.ObjectId(),
@@ -96,7 +96,7 @@ test('ReferralCommission has currency field defaulting to TRY (K14)', async () =
       source: 'sports',
     })
   );
-  assert.equal(comm.currency, 'TRY');
+  assert.equal(comm.currency, 'USD');
   assert.equal(String(comm.tenantId), String(T1));
 });
 

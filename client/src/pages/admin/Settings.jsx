@@ -149,7 +149,7 @@ function RegionCurrencyCard({ t }) {
             type="text"
             value={tzInput}
             onChange={e => setTzInput(e.target.value)}
-            placeholder="Europe/Istanbul"
+            placeholder="Europe/London"
             className="flex-1 bg-bg-deep border border-white/10 rounded-lg px-3 py-2 text-sm text-text-1 placeholder:text-text-3/60 focus:outline-none focus:border-white/25"
           />
           <button

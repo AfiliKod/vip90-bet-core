@@ -29,7 +29,7 @@ test.describe('Real-time Socket.io Features', () => {
   });
 
   test('should receive odds updates on pre-match page', async ({ page }) => {
-    await page.goto('/bahis');
+    await page.goto('/sports-betting');
     await page.waitForLoadState('networkidle');
     await page.waitForSelector(SELECTORS.eventCard, { timeout: 10000 });
 
@@ -107,7 +107,7 @@ test.describe('Real-time Socket.io Features', () => {
   });
 
   test('should receive live score updates on live page', async ({ page }) => {
-    await page.goto('/canli');
+    await page.goto('/live-betting');
     await page.waitForLoadState('networkidle');
     await page.waitForSelector(SELECTORS.liveEventCard, { timeout: 10000 });
 
@@ -235,7 +235,7 @@ test.describe('Real-time Socket.io Features', () => {
     await subscribeToEvent(page, eventId);
 
     // Navigate away
-    await page.goto('/bahis');
+    await page.goto('/sports-betting');
     await page.waitForLoadState('networkidle');
 
     // Give time for unsubscribe
@@ -293,7 +293,7 @@ test.describe('Real-time Socket.io Features', () => {
   });
 
   test('should receive multiple rapid odds updates', async ({ page }) => {
-    await page.goto('/bahis');
+    await page.goto('/sports-betting');
     await page.waitForLoadState('networkidle');
 
     const eventCard = page.locator(SELECTORS.eventCard).first();

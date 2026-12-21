@@ -44,9 +44,9 @@ export default function Bahis() {
   // Öncelikli spor → öncelikli ülke ligleri açılışta otomatik açık (admin
   // panelden ayarlanır, bkz. server/src/services/bettingDisplaySettings.js —
   // summary API yanıtına prioritySport/priorityCountry olarak geliyor,
-  // burada sabit 'football'/'Türkiye' YAZILMAZ).
+  // burada sabit bir spor/ülke YAZILMAZ; ülke seçilmemişse hiçbir lig önce açılmaz).
   const prioritySport = summary?.prioritySport || 'football';
-  const priorityCountry = summary?.priorityCountry || 'Turkey';
+  const priorityCountry = summary?.priorityCountry || null;
   const autoOpenLeagues = useMemo(() => {
     const set = new Set();
     const primary = summary?.sports?.find(s => s.sport === prioritySport);

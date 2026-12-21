@@ -152,7 +152,7 @@ async function checkCasinoPage() {
 }
 
 async function checkBahisPage() {
-  await page.goto(`${CLIENT_URL}/bahis`, { waitUntil: 'networkidle' });
+  await page.goto(`${CLIENT_URL}/sports-betting`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(2000);
   
   const bodyText = await page.textContent('body');
@@ -165,7 +165,7 @@ async function checkBahisPage() {
 }
 
 async function checkLivePage() {
-  await page.goto(`${CLIENT_URL}/canli`, { waitUntil: 'networkidle' });
+  await page.goto(`${CLIENT_URL}/live-betting`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(2000);
   
   const bodyText = await page.textContent('body');

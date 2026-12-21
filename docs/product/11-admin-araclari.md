@@ -54,7 +54,7 @@ Events are stored in `ActivityEvent` (`server/src/models/ActivityEvent.js`) and 
 
 ### Verifying it end to end
 
-`server/scripts/verify-activity-feed.mjs` drives the feed in a browser against a **local** installation (it refuses a non-localhost `MONGODB_URI`): it approves a bank deposit and checks the row arrives over the socket without a reload, writes two in-house rounds and checks they fold into one session row, then opens a row's details and follows "View user" to the player's slide-over. Last run 2026-10-03: 8/8 PASS. On a live site, `server/scripts/verify-activity-feed-prod.mjs` runs the same three checks through the HTTP API and Socket.IO with a dedicated **test** account that is both admin and has a small balance (it creates a ₺10 deposit for that account and plays two ₺1 Dice rounds; it touches no other user). Last production run 2026-10-03: 10/10 PASS.
+`server/scripts/verify-activity-feed.mjs` drives the feed in a browser against a **local** installation (it refuses a non-localhost `MONGODB_URI`): it approves a bank deposit and checks the row arrives over the socket without a reload, writes two in-house rounds and checks they fold into one session row, then opens a row's details and follows "View user" to the player's slide-over. Last run 2026-10-03: 8/8 PASS. On a live site, `server/scripts/verify-activity-feed-prod.mjs` runs the same three checks through the HTTP API and Socket.IO with a dedicated **test** account that is both admin and has a small balance (it creates a 10.00 deposit for that account and plays two 1.00 Dice rounds; it touches no other user). Last production run 2026-10-03: 10/10 PASS.
 
 ### Endpoints
 
@@ -67,7 +67,7 @@ Events are stored in `ActivityEvent` (`server/src/models/ActivityEvent.js`) and 
 
 ## Dashboard pending-finance table
 
-The Dashboard's **Pending finance** card lists the approval queue: pending crypto deposits (`CryptoDeposit.status: 'pending_approval'`), pending crypto withdrawals and pending bank deposit/withdrawal requests, **longest waiting first**. Each row shows the player, the TRY amount (plus the USDT amount for crypto), the method, a risk tag and the waiting time. Risk tag: the player's risk-engine profile `HIGH`/`CRITICAL` → *High*; otherwise VIP level ≥ 2 → *VIP*; otherwise the profile level, or *Low* for KYC-approved players without a profile, else *Medium*. The *VIP* / *High* buttons filter on that tag.
+The Dashboard's **Pending finance** card lists the approval queue: pending crypto deposits (`CryptoDeposit.status: 'pending_approval'`), pending crypto withdrawals and bank deposit/withdrawal requests still pending from before bank transfer was removed, **longest waiting first**. Each row shows the player, the TRY amount (plus the USDT amount for crypto), the method, a risk tag and the waiting time. Risk tag: the player's risk-engine profile `HIGH`/`CRITICAL` → *High*; otherwise VIP level ≥ 2 → *VIP*; otherwise the profile level, or *Low* for KYC-approved players without a profile, else *Medium*. The *VIP* / *High* buttons filter on that tag.
 
 Source: `GET /api/admin/queues/pending-finance?limit=` (`admin:transactions:read`, default 5, max 50) → `{ items: [{ ref, kind, userId, username, amount, usdtAmount, risk, status, createdAt }] }`, `server/src/services/pendingFinance.js`. Until 2026-10-03 the card read fields the old endpoints did not return, so player and amount showed "—" and risk was always *Medium*.
 
@@ -207,6 +207,27 @@ Membership is tenant-bound. `subscribe:admin` binds the socket to the tenant of 
 Live game rooms (`t:<tenantId>:live:<gameId>`) and chat rooms (`t:<tenantId>:chat:<roomId>`) carry the tenant prefix too. Campaigns follow the same rule on the delivery side: e-mail and SMS audiences (`resolveAudience`, `resolveRecipients`) always filter by the sending tenant, so a segment of another tenant resolves to zero recipients and a campaign never crosses operators.
 
 ---
+
+## Tournaments
+
+**Engagement → Tournaments** (`/admin/tournaments`) runs casino and sports tournaments whose prize pool grows with every entry. Players see them at `/tournaments`.
+
+### Pool and scoring
+- Pool = guaranteed amount + entries × (entry fee × contribution % + boost per entry), capped by the pool cap when it is set. A free tournament grows through the boost.
+- Scoring: `wager` (amount staked), `wins` (amount won), `odds` (sports only: odds of each winning bet × 100). Only play after the player joined, inside the window, in the tournament currency and above the minimum bet/odds counts. Seed users never score.
+- Prize table: percentages per place (default 30, 20, 12, 8, 6, then 4.8 × 5). Ties share the prizes of the places they cover; unused places are redistributed; the rounding remainder goes to first place.
+
+### Lifecycle and money
+- draft → published → finished → settled, or cancelled. Once published or joined, only title, description, image, end time and capacity can change.
+- Money moves only at three points, each in one Mongo transaction with an idempotency key: a paid join (`tournament_entry`), **Pay prizes** (`tournament_prize`, one per winner), **Cancel and refund** (`tournament_refund`). At the end time the job marks winners `pending`; nothing is paid until an admin presses **Pay prizes**.
+- Joins respect responsible-gaming limits and the player's balance.
+
+### Demo mode
+With `DEMO_DATA=true`, the page shows a demo panel. Demo tournaments take seed users as players (**Add demo players**), simulate their play every minute and, at the end time, assign winners and losers automatically without writing any ledger row. Real players join demo tournaments for free. **Demo autopilot** keeps one running and two upcoming demo tournaments. Load demo users first (Demo Data → Users).
+
+### Endpoints
+Player: `GET /api/tournaments?phase=running|upcoming|finished`, `GET /api/tournaments/:id`, `GET /api/tournaments/:id/me`, `POST /api/tournaments/:id/join`.
+Admin (`admin:settings:*`): `GET|POST /api/admin/tournaments`, `GET|PATCH|DELETE /api/admin/tournaments/:id`, `POST /api/admin/tournaments/:id/{publish,end,refresh,settle,cancel,demo-players}`, `POST /api/admin/tournaments/demo/autopilot`.
 
 ## Emergency staff recovery — `scripts/staff-recover.mjs`
 

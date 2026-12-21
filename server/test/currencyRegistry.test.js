@@ -12,10 +12,11 @@ describe('CURRENCY_DEFINITIONS', () => {
     }
   });
 
-  test('varsayılan TRY tanımlı', () => {
+  test('varsayılan USD tanımlı, TRY listede yok', () => {
     const codes = CURRENCY_DEFINITIONS.map(c => c.code);
     assert.ok(codes.includes(DEFAULT_CURRENCY_CODE));
-    assert.strictEqual(DEFAULT_CURRENCY_CODE, 'TRY');
+    assert.strictEqual(DEFAULT_CURRENCY_CODE, 'USD');
+    assert.ok(!codes.includes('TRY'));
   });
 });
 
@@ -27,37 +28,42 @@ describe('createCurrencyStore', () => {
     ...opts,
   });
 
-  test('DB’de override yoksa varsayılan (TRY) döner', async () => {
+  test('DB’de override yoksa varsayılan (USD) döner', async () => {
     const s = store({});
-    const active = await s.getActive();
-    assert.strictEqual(active.code, 'TRY');
-    assert.strictEqual(active.symbol, '₺');
-  });
-
-  test('DB’de geçerli bir override varsa onu döner', async () => {
-    const s = store({ code: 'USD' });
     const active = await s.getActive();
     assert.strictEqual(active.code, 'USD');
     assert.strictEqual(active.symbol, '$');
   });
 
+  test('DB’de geçerli bir override varsa onu döner', async () => {
+    const s = store({ code: 'EUR' });
+    const active = await s.getActive();
+    assert.strictEqual(active.code, 'EUR');
+    assert.strictEqual(active.symbol, '€');
+  });
+
+  test('kaldırılmış TRY kaydı varsayılana (USD) düşer', async () => {
+    const s = store({ code: 'TRY' });
+    assert.strictEqual((await s.getActive()).code, 'USD');
+  });
+
   test('DB’de tanımsız/bozuk bir kod varsa varsayılana düşer, throw etmez', async () => {
     const s = store({ code: 'XYZ' });
     const active = await s.getActive();
-    assert.strictEqual(active.code, 'TRY');
+    assert.strictEqual(active.code, 'USD');
   });
 
   test('load patlarsa varsayılana düşer, throw etmez', async () => {
     const s = createCurrencyStore({ load: async () => { throw new Error('db down'); }, now: () => 1000 });
     const active = await s.getActive();
-    assert.strictEqual(active.code, 'TRY');
+    assert.strictEqual(active.code, 'USD');
   });
 
   test('list() tüm desteklenen para birimlerini döner', () => {
     const s = store({});
     const list = s.list();
-    assert.ok(list.some(c => c.code === 'TRY'));
     assert.ok(list.some(c => c.code === 'USD'));
+    assert.ok(list.some(c => c.code === 'EUR'));
   });
 
   test('invalidate() önbelleği temizler', async () => {
@@ -81,11 +87,11 @@ describe('createCurrencyStore', () => {
 });
 
 describe('formatMoney (sunucu tarafı, mesaj metinleri için)', () => {
-  const TRY = { code: 'TRY', symbol: '₺', locale: 'tr-TR' };
+  const EUR = { code: 'EUR', symbol: '€', locale: 'de-DE' };
   const USD = { code: 'USD', symbol: '$', locale: 'en-US' };
 
   test('sembolü tutarın önüne koyar, iki ondalığa yuvarlar', () => {
-    assert.strictEqual(formatMoney(50, TRY), '₺50.00');
+    assert.strictEqual(formatMoney(50, EUR), '€50.00');
   });
 
   test('farklı para birimiyle çağrılabilir', () => {
@@ -93,7 +99,7 @@ describe('formatMoney (sunucu tarafı, mesaj metinleri için)', () => {
   });
 
   test('geçersiz/eksik tutarı 0 olarak ele alır, throw etmez', () => {
-    assert.doesNotThrow(() => formatMoney(undefined, TRY));
-    assert.strictEqual(formatMoney(undefined, TRY), '₺0.00');
+    assert.doesNotThrow(() => formatMoney(undefined, EUR));
+    assert.strictEqual(formatMoney(undefined, EUR), '€0.00');
   });
 });

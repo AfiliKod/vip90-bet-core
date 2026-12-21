@@ -6,12 +6,12 @@ assert.deepEqual(resolveSectionOrder(undefined), DEFAULT_SECTION_ORDER, 'overrid
 assert.deepEqual(resolveSectionOrder(null), DEFAULT_SECTION_ORDER, 'null da varsayılana düşer');
 assert.deepEqual(resolveSectionOrder([]), DEFAULT_SECTION_ORDER, 'boş dizi de varsayılana düşer (sayfa boş kalmasın)');
 assert.deepEqual(
-  resolveSectionOrder(['features', 'hero']),
+  resolveSectionOrder(['features', 'hero'], DEFAULT_SECTION_ORDER.filter(id => !['features', 'hero'].includes(id))),
   ['features', 'hero'],
   'geçerli özel sıra aynen korunur',
 );
 assert.deepEqual(
-  resolveSectionOrder(['hero', 'not-a-real-section', 'features']),
+  resolveSectionOrder(['hero', 'not-a-real-section', 'features'], DEFAULT_SECTION_ORDER.filter(id => !['hero', 'features'].includes(id))),
   ['hero', 'features'],
   'tanınmayan bölüm id\'si elenir',
 );
@@ -21,9 +21,24 @@ assert.deepEqual(
   'hiç geçerli id kalmazsa varsayılana düşülür',
 );
 assert.deepEqual(
-  resolveSectionOrder(['hero']),
+  resolveSectionOrder(['hero'], DEFAULT_SECTION_ORDER.filter(id => id !== 'hero')),
   ['hero'],
   'tek bölüm = diğerleri gizli (kısmi sıra desteklenir)',
+);
+assert.deepEqual(
+  resolveSectionOrder(['hero']),
+  ['hero', 'tournaments'],
+  'hiddenSections olmayan eski kayıtta yalnız sonradan eklenen bölüm (tournaments) yeni sayılır',
+);
+assert.deepEqual(
+  resolveSectionOrder(['inhouseGames', 'sportsBets', 'hero'], ['liveBets', 'casinoGames', 'tournaments', 'quickNav', 'features']),
+  ['inhouseGames', 'bottomCta', 'sportsBets', 'hero'],
+  'hiddenSections varken gizli olmayan eksik bölüm, varsayılan sıradaki öncülünün ardına eklenir',
+);
+assert.deepEqual(
+  resolveSectionOrder(['sportsBets', 'hero', 'sportsBets']),
+  ['sportsBets', 'tournaments', 'hero'],
+  'tekrarlanan id bir kez sayılır; tournaments sportsBets\'in ardına girer',
 );
 
 // resolveBanners

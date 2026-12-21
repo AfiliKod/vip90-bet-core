@@ -48,6 +48,12 @@ export const updateBalanceSchema = z.object({
   requestId: z.string().uuid().optional(),
 });
 
+export const forfeitBonusSchema = z.object({
+  note:      z.string().max(200).optional(),
+  // Required: a repeat with the same id returns the first result.
+  requestId: z.string().uuid(),
+});
+
 const THEME_TOKEN_IDS = THEME_TOKEN_DEFINITIONS.map(t => t.id);
 
 export const updateThemeSchema = z.object({
@@ -193,6 +199,7 @@ function isValidBannerImage(value) {
 
 export const updateHomeContentSchema = z.object({
   sectionOrder: z.array(z.enum(HOME_SECTION_IDS)).max(HOME_SECTION_IDS.length),
+  hiddenSections: z.array(z.enum(HOME_SECTION_IDS)).max(HOME_SECTION_IDS.length).optional(),
   banners: z.array(z.object({
     id:    z.enum(HOME_BANNER_IDS),
     title: z.string().min(1).max(80).optional(),
@@ -359,7 +366,7 @@ export const updateInhouseProviderSettingsSchema = z.object({
 export const updateOddsProviderSettingsSchema = z.object({
   enabledCategories: z.array(z.string()).optional(),
   prioritySport: z.string().min(1).optional(),
-  priorityCountry: z.string().min(1).optional(),
+  priorityCountry: z.string().max(100).optional(), // '' = no priority country
 });
 
 export const updateIgamesModuleSettingsSchema = z.object({

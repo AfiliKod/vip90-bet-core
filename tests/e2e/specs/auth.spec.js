@@ -12,7 +12,7 @@ test.describe('Authentication', () => {
     await login(page, user);
 
     // Verify redirected to home/bahis
-    await expect(page).toHaveURL(/\/bahis|\/canli|\//);
+    await expect(page).toHaveURL(/\/sports-betting|\/live-betting|\//);
 
     // Verify balance displayed in navbar (format: ₺10000.00)
     const balance = await getBalance(page);
@@ -59,12 +59,12 @@ test.describe('Authentication', () => {
     await expect(page).toHaveURL(/\/login/);
 
     // Try to access protected page
-    await page.goto('/bahis');
+    await page.goto('/sports-betting');
     await expect(page).toHaveURL(/\/login/);
   });
 
   test('should redirect to login when accessing protected routes', async ({ page }) => {
-    const protectedRoutes = ['/bahis', '/canli', '/casino', '/bahislerim', '/profil'];
+    const protectedRoutes = ['/sports-betting', '/live-betting', '/casino', '/bahislerim', '/profil'];
 
     for (const route of protectedRoutes) {
       await page.goto(route);

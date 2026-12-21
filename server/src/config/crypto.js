@@ -24,7 +24,7 @@ const BASE_SETTINGS = {
   // Minimum çekim miktarı (USDT)
   minWithdraw: 5,
 
-  // USDT ↔ TRY dönüşüm oranı (admin panelinden değiştirilebilir)
+  // USDT ↔ site para birimi dönüşüm oranı (admin panelinden değiştirilebilir)
   usdtTryRate: 1,
 
   // Ağ seçimi: mainnet | shasta | nile (admin panelinden değiştirilebilir)

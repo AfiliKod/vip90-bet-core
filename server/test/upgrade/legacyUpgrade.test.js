@@ -59,6 +59,7 @@ const CORE_SINGLE_APPLIED = [
   'tenancy-004-staff-accounts',
   'tenancy-005-settings',
   'tenancy-007-compound-indexes-refresh',
+  'tenancy-010-compound-indexes-tournaments',
 ];
 const CORE_MULTI_ONLY = [
   'platform-001-bootstrap',

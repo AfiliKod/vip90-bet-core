@@ -23,9 +23,9 @@ import { formatMoney } from '../../utils/money.js';
  */
 export function getHeroNavSlides(t, siteName) {
   return [
-    { id: 'welcome', title: t('home.hero.welcome', { siteName }), path: '/bahis', cta: t('home.hero.getStarted'), desc: t('home.hero.welcomeDesc'), image: '/images/welcome-banner.webp' },
-    { id: 'sports', title: t('home.hero.sports'), path: '/bahis', cta: t('home.hero.betNow'), desc: t('home.hero.sportsDesc'), image: '/images/hero-sports.webp' },
-    { id: 'live', title: t('home.hero.live'), path: '/canli', cta: t('home.hero.watchLive'), desc: t('home.hero.liveDesc'), image: '/images/hero-live.webp' },
+    { id: 'welcome', title: t('home.hero.welcome', { siteName }), path: '/sports-betting', cta: t('home.hero.getStarted'), desc: t('home.hero.welcomeDesc'), image: '/images/welcome-banner.webp' },
+    { id: 'sports', title: t('home.hero.sports'), path: '/sports-betting', cta: t('home.hero.betNow'), desc: t('home.hero.sportsDesc'), image: '/images/hero-sports.webp' },
+    { id: 'live', title: t('home.hero.live'), path: '/live-betting', cta: t('home.hero.watchLive'), desc: t('home.hero.liveDesc'), image: '/images/hero-live.webp' },
     { id: 'casino', title: t('home.hero.casino'), path: '/casino', cta: t('home.hero.exploreGames'), desc: t('home.hero.casinoDesc'), image: '/images/hero-casino.webp' },
   ];
 }

@@ -392,7 +392,7 @@ async function seedLedger(tenant, f) {
       { username: 'ledger_bot', email: mailOf('ledger.bot'), password: PASSWORD, isBot: true },
     ]);
     const tx = (userId, type, amount, hour) => ({
-      userId, type, amount, balanceBefore: 0, balanceAfter: Math.max(amount, 0), status: 'completed', currency: 'TRY', createdAt: at(hour),
+      userId, type, amount, balanceBefore: 0, balanceAfter: Math.max(amount, 0), status: 'completed', currency: 'USD', createdAt: at(hour),
     });
     await Transaction.create([
       tx(a._id, 'deposit', 1000 * f, 1), tx(b._id, 'deposit', 500 * f, 2), tx(bot._id, 'deposit', 9999, 2),
@@ -400,12 +400,12 @@ async function seedLedger(tenant, f) {
     ]);
     const round = (userId, bet, payout, hour) => ({
       userId, gameId: 'matrix-game', provider: 'matrix-provider', bet, payout, net: payout - bet,
-      balanceBefore: 1000, balanceAfter: 1000 + payout - bet, currency: 'TRY', createdAt: at(hour),
+      balanceBefore: 1000, balanceAfter: 1000 + payout - bet, currency: 'USD', createdAt: at(hour),
     });
     await CasinoRound.create([round(a._id, 300 * f, 100 * f, 6), round(b._id, 200 * f, 250 * f, 7), round(bot._id, 5000, 0, 7)]);
     const eventId = new mongoose.Types.ObjectId();
     const bet = (userId, stake, potentialWin, status, hour) => ({
-      userId, selections: [{ eventId }], type: 'single', stake, totalOdds: potentialWin / stake, potentialWin, status, currency: 'TRY', createdAt: at(hour),
+      userId, selections: [{ eventId }], type: 'single', stake, totalOdds: potentialWin / stake, potentialWin, status, currency: 'USD', createdAt: at(hour),
     });
     await Bet.create([
       bet(a._id, 100 * f, 250 * f, 'lost', 8), bet(b._id, 50 * f, 120 * f, 'won', 9), bet(b._id, 40 * f, 80 * f, 'pending', 10),
@@ -457,7 +457,7 @@ describe('M5: billing, NGR and partner statements for custodial tenants', () => 
     } });
     assert.equal(definition.status, 201, definition.text);
     ngrDefinitionId = definition.body._id;
-    const terms = { model: 'revshare_ngr', base: 'ngr', rate: 0.25, currency: 'TRY', ngrDefinitionId, ngrDefinitionVersion: 1 };
+    const terms = { model: 'revshare_ngr', base: 'ngr', rate: 0.25, currency: 'USD', ngrDefinitionId, ngrDefinitionVersion: 1 };
 
     const partnerPermission = await Permission.findOneAndUpdate(
       { key: 'partner:metrics:read' }, { $setOnInsert: { key: 'partner:metrics:read', name: 'partner:metrics:read', category: 'partner' } },
@@ -510,7 +510,7 @@ describe('M5: billing, NGR and partner statements for custodial tenants', () => 
   });
 
   test('cross-tenant report and partner metrics give each tenant its own totals', async () => {
-    const report = await platform(`/api/platform/reports/cross-tenant?from=${DAY}&to=${DAY}&groupBy=tenant&currency=TRY`);
+    const report = await platform(`/api/platform/reports/cross-tenant?from=${DAY}&to=${DAY}&groupBy=tenant&currency=USD`);
     assert.equal(report.status, 200, report.text);
     const rows = new Map(report.body.report.map((row) => [row.key, row]));
     for (const [key, f] of [['matrix-one', 1], ['matrix-two', 3]]) {

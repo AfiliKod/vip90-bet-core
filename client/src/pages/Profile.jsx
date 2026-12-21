@@ -28,6 +28,9 @@ function txLabel(t, type, meta) {
     casino_cancel: t('profile.casinoCancel'),
     casino_transfer: t('profile.casinoTransfer'),
     reversal: t('profile.reversal'),
+    tournament_entry: t('profile.tournamentEntry'),
+    tournament_prize: t('profile.tournamentPrize'),
+    tournament_refund: t('profile.tournamentRefund'),
   };
   // Slikair ödeme yöntemi etiketi
   if (type === 'deposit' && meta?.paymentMethod) {
@@ -58,7 +61,6 @@ function txLabel(t, type, meta) {
   return labels[type] || type;
 }
 
-const AMOUNT_PRESETS = [100, 250, 500, 1000, 2000, 5000];
 
 function CopyButton({ text }) {
   const { t } = useTranslation();
@@ -220,7 +222,6 @@ function CryptoWithdraw({ onBalanceUpdate }) {
 
 export default function Profile() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const fmt = useFormatters();
   const { user, updateBalance } = useAuthStore();
   const addToast = useToastStore(s => s.add);
@@ -231,20 +232,17 @@ export default function Profile() {
   const [mode, setMode]       = useState(searchParams.get('mode') || 'deposit');
   // Slikair modülü kapalıyken ödeme seçeneği gizlenir (bilinmiyorsa açık: fail-open sunum)
   const slikairAvailable = useModuleStore(s => s.available['slikair-payment'] !== false);
-  const [method, setMethod]   = useState(searchParams.get('method') || 'bank');
-  const [step, setStep]       = useState('amount');
-  const [selectedAmount, setSelectedAmount] = useState(null);
-  const [customAmount, setCustomAmount]     = useState('');
-  const [bankInfo, setBankInfo]             = useState(null);
-  const [submitting, setSubmitting]         = useState(false);
-  const [successRequest, setSuccessRequest] = useState(null);
+  // Payment methods: crypto (deposit + withdraw) and Slikair (deposit only).
+  // Bank transfer was removed; an old `?method=bank` link falls back to crypto.
+  const [method, setMethod]   = useState(() => {
+    const m = searchParams.get('method');
+    return m === 'slikair' && (searchParams.get('mode') || 'deposit') === 'deposit' ? m : 'crypto';
+  });
   const [wagerings, setWagerings]           = useState([]);
   const [vipStatus, setVipStatus]           = useState(null);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [privacyPassword, setPrivacyPassword] = useState('');
   const [privacyError, setPrivacyError] = useState('');
-  const [withdrawIban, setWithdrawIban]         = useState('');
-  const [withdrawFullName, setWithdrawFullName] = useState('');
 
   const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm();
 
@@ -313,12 +311,6 @@ export default function Profile() {
     api.get('/vip/status').then(r => setVipStatus(r.data)).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (method === 'bank') {
-      api.get('/bank/info').then(r => setBankInfo(r.data)).catch(() => {});
-    }
-  }, [method]);
-
   const onBalanceUpdate = async (newBalance) => {
     // SlikairDeposit'in checkPaymentStatus'ü (webhook onayı gecikmeli
     // /slikair/my-payments polling'i ile geldiği için) bunu parametresiz
@@ -340,100 +332,23 @@ export default function Profile() {
   const syncParams = (m, meth) => {
     const params = {};
     if (m !== 'deposit') params.mode = m;
-    if (meth !== 'bank') params.method = meth;
+    if (meth !== 'crypto') params.method = meth;
     setSearchParams(params, { replace: true });
   };
 
   const switchMode = (m) => {
+    // Slikair only takes deposits; withdrawals always go through crypto.
+    const meth = m === 'withdraw' ? 'crypto' : method;
     setMode(m);
-    setStep('amount');
-    setSelectedAmount(null);
-    setCustomAmount('');
-    setSuccessRequest(null);
-    setWithdrawIban('');
-    setWithdrawFullName('');
-    syncParams(m, method);
+    setMethod(meth);
+    syncParams(m, meth);
   };
 
   const switchMethod = (m) => {
     setMethod(m);
-    setStep('amount');
-    setSelectedAmount(null);
-    setCustomAmount('');
-    setSuccessRequest(null);
     syncParams(mode, m);
   };
 
-  const handleAmountSelect = (amount) => {
-    setSelectedAmount(amount);
-    setCustomAmount('');
-    if (method === 'bank' && mode === 'deposit') {
-      setStep('confirm');
-    } else if (method === 'bank' && mode === 'withdraw') {
-      setStep('confirm');
-    }
-  };
-
-  const handleCustomChange = (e) => {
-    const v = e.target.value;
-    setCustomAmount(v);
-    setSelectedAmount(null);
-  };
-
-const handleBankSubmit = async (confirmForfeit = false) => {
-     const amount = selectedAmount || parseFloat(customAmount);
-     if (!amount || amount <= 0) return;
-     setSubmitting(true);
-     try {
-       const endpoint = mode === 'deposit' ? '/bank/deposit' : '/bank/withdraw';
-
-       // Prepare data based on mode and method
-       let requestData = { amount };
-       if (method === 'bank') {
-         if (mode === 'withdraw') {
-           // Banka çekiminde alıcı IBAN + ad soyad zorunlu (bkz. withdrawSchema)
-           requestData = {
-             amount,
-             iban: withdrawIban,
-             fullName: withdrawFullName,
-             confirmForfeit
-           };
-         } else {
-           // Banka yatırımında alıcı bilgisi gerekmiyor (depositSchema sadece amount istiyor —
-           // yatıran kişi zaten ekranda gösterilen platform IBAN'ına kendi hesabından gönderiyor)
-           requestData = { amount };
-         }
-       }
-
-       const { data } = await api.post(endpoint, requestData);
-       setSuccessRequest({ amount, ...data });
-       addToast(data.message, 'success');
-     } catch (e) {
-       const errorCode = e.response?.data?.error?.code;
-       const errorMessage = e.response?.data?.error?.message
-                          || e.response?.data?.error
-                          || e.response?.data
-                          || t('profile.operationFailed');
-       if (errorCode === 'KYC_REQUIRED') {
-         addToast(t('profile.kycRequiredWithdraw'), 'error');
-         navigate('/kyc');
-       } else if (errorCode === 'ACTIVE_BONUS_LOCK' && !confirmForfeit) {
-         if (window.confirm(`${errorMessage}\n\n${t('profile.continueConfirm')}`)) {
-           // setSubmitting(false) burada ÇAĞRILMAZ: dışarıdaki finally, bu
-           // await'in sonucu beklenmeden senkron olarak setSubmitting(false)
-           // çalıştırırdı (return + finally JS semantiği), retry isteği hâlâ
-           // devam ederken submit butonunu erken açıp çift-gönderime yol açar.
-           // `await` ile bekleyip sonucu return etmek, dış finally'nin yalnızca
-           // retry TAMAMEN bitince çalışmasını garanti eder.
-           return await handleBankSubmit(true);
-         }
-       } else {
-         addToast(errorMessage, 'error');
-       }
-     } finally { setSubmitting(false); }
-   };
-
-  const amount = selectedAmount || (customAmount ? parseFloat(customAmount) : 0);
 
   return (
     <div className="px-3 sm:px-4 py-6 max-w-2xl mx-auto">
@@ -656,13 +571,12 @@ const handleBankSubmit = async (confirmForfeit = false) => {
             ))}
           </div>
 
-          {/* Alt: Banka / Kripto / Slikair seçici */}
+          {/* Alt: Kripto / Slikair seçici (Slikair yalnız para yatırmada) */}
           <div className="flex gap-2 mb-4">
             {[
-              { key: 'bank', label: `🏦 ${t('profile.viaBank')}`, desc: t('profile.bankTransferShort') },
               { key: 'crypto', label: `🪙 ${t('profile.viaCrypto')}`, desc: 'USDT TRC20' },
               { key: 'slikair', label: `💳 ${t('slikair.cardOnline')}`, desc: t('slikair.cardOnlineDesc') },
-            ].filter(m => m.key !== 'slikair' || slikairAvailable).map(m => (
+            ].filter(m => m.key !== 'slikair' || (slikairAvailable && mode === 'deposit')).map(m => (
               <button key={m.key} onClick={() => switchMethod(m.key)}
                 className={`flex-1 flex flex-col items-center gap-0.5 py-3 rounded-xl text-sm font-medium border transition ${
                   method === m.key
@@ -674,226 +588,6 @@ const handleBankSubmit = async (confirmForfeit = false) => {
               </button>
             ))}
           </div>
-
-          {/* ── BANK DEPOSIT ── */}
-          {method === 'bank' && mode === 'deposit' && !successRequest && step === 'amount' && (
-            <div className="space-y-4">
-              <p className="text-sm text-text-2 font-medium">{t('profile.selectDepositAmount')}</p>
-              <div className="grid grid-cols-3 gap-2">
-                {AMOUNT_PRESETS.map(a => (
-                  <button key={a} onClick={() => handleAmountSelect(a)}
-                    className={`py-3 rounded-xl text-base font-bold border transition ${
-                      selectedAmount === a
-                        ? 'bg-accent text-white border-accent shadow-lg shadow-accent/20'
-                        : 'bg-bg-deep/40 border-white/[0.06] text-text-2 hover:border-accent/30 hover:text-text-1'
-                    }`}>{formatMoney(a)}</button>
-                ))}
-              </div>
-              <div className="relative">
-                <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-white/10" /></div>
-                <div className="relative flex justify-center"><span className="bg-bg-base/60 px-2 text-xs text-text-3">{t('profile.or')}</span></div>
-              </div>
-              <div className="flex gap-2">
-                <input type="number" value={customAmount}
-                  onChange={handleCustomChange}
-                  placeholder={t('profile.customAmountMin10', { amount: formatMoney(10) })}
-                  className="flex-1 bg-bg-deep/40 border border-white/10 rounded-xl px-4 py-2.5 text-text-1 text-sm focus:outline-none focus:border-accent/50" />
-                <button onClick={() => {
-                  const v = parseFloat(customAmount);
-                  if (v >= 10) handleAmountSelect(v);
-                  else addToast(t('profile.min10', { amount: formatMoney(10) }), 'error');
-                }} disabled={!customAmount || parseFloat(customAmount) < 10}
-                  className="px-5 py-2.5 bg-accent text-white font-semibold rounded-xl text-sm hover:opacity-90 transition disabled:opacity-40">
-                  {t('profile.continue')}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {method === 'bank' && mode === 'deposit' && !successRequest && step === 'confirm' && (
-            <div className="space-y-4 animate-fade-in">
-              <div className="text-center">
-                <div className="text-3xl font-black text-primary mb-1">{formatMoney(amount)}</div>
-                <div className="text-xs text-text-3">{t('profile.depositRequest')}</div>
-              </div>
-
-              {bankInfo && (
-                <div className="bg-bg-deep/40 border border-white/[0.06] rounded-xl p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-text-3">{t('profile.bankName')}</span>
-                    <span className="text-sm text-text-1 font-medium">{bankInfo.bankName}</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-text-3">{t('profile.bankBranch')}</span>
-                    <span className="text-sm text-text-1">{bankInfo.bankBranch}</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-text-3">{t('profile.recipient')}</span>
-                    <span className="text-sm text-text-1 font-medium">{bankInfo.accountHolder}</span>
-                  </div>
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs text-text-3">IBAN</span>
-                      {/* IBAN geçici olarak maskeli — '****' kopyalatmanın anlamı yok */}
-                      {!String(bankInfo.iban).includes('*') && <CopyButton text={bankInfo.iban} />}
-                    </div>
-                    <div className="bg-bg-base border border-white/10 rounded-lg px-3 py-2 font-mono text-sm text-text-1 tracking-wide break-all">
-                      {bankInfo.iban}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="bg-accent/5 border border-accent/20 rounded-xl p-3 text-xs text-text-2 leading-relaxed space-y-1">
-                <p>1️⃣ {t('profile.sendToAccount')} <strong className="text-text-1">{formatMoney(amount)}</strong></p>
-                <p>2️⃣ {t('profile.sendFromOwnAccountPrefix')} <strong className="text-amber-400">{t('profile.sendFromOwnAccountBold')}</strong> {t('profile.sendFromOwnAccountSuffix')}</p>
-                <p>3️⃣ {t('profile.balanceAutoAfterApproval')}</p>
-              </div>
-
-              <div className="flex gap-2">
-                <button onClick={() => setStep('amount')}
-                  className="flex-1 py-2.5 border border-white/20 text-text-3 rounded-xl text-sm font-medium hover:bg-bg-hover transition">
-                  {t('profile.back')}
-                </button>
-                <button onClick={() => handleBankSubmit()} disabled={submitting}
-                  className="flex-1 py-2.5 bg-accent text-white font-semibold rounded-xl text-sm hover:opacity-90 transition disabled:opacity-50">
-                  {submitting ? t('profile.sending') : `✅ ${t('profile.notifyBankTransfer')}`}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {method === 'bank' && mode === 'deposit' && successRequest && (
-            <div className="text-center py-4 space-y-3 animate-fade-in">
-              <div className="text-4xl">✅</div>
-              <div className="text-lg font-bold text-text-1">{t('profile.requestCreated')}</div>
-              <div className="text-3xl font-black text-primary">{formatMoney(successRequest.amount)}</div>
-              <p className="text-sm text-text-3 max-w-xs mx-auto">
-                {t('profile.awaitAdminApprovalDeposit')}
-              </p>
-              <button onClick={() => { setStep('amount'); setSelectedAmount(null); setSuccessRequest(null); }}
-                className="px-5 py-2 border border-accent/40 text-accent rounded-xl text-sm font-medium hover:bg-accent/10 transition">
-                {t('profile.newRequest')}
-              </button>
-            </div>
-          )}
-
-          {/* ── BANK WITHDRAW ── */}
-          {method === 'bank' && mode === 'withdraw' && !successRequest && (
-            <div className="space-y-4">
-              {step === 'amount' && (
-                <>
-                  <p className="text-sm text-text-2 font-medium">{t('profile.selectWithdrawAmount')}</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {AMOUNT_PRESETS.map(a => (
-                      <button key={a} onClick={() => handleAmountSelect(a)}
-                        className={`py-3 rounded-xl text-base font-bold border transition ${
-                          selectedAmount === a
-                            ? 'bg-accent text-white border-accent shadow-lg shadow-accent/20'
-                            : 'bg-bg-deep/40 border-white/[0.06] text-text-2 hover:border-accent/30 hover:text-text-1'
-                        }`}>{formatMoney(a)}</button>
-                    ))}
-                  </div>
-                  <div className="relative">
-                    <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-white/10" /></div>
-                    <div className="relative flex justify-center"><span className="bg-bg-base/60 px-2 text-xs text-text-3">{t('profile.or')}</span></div>
-                  </div>
-                  <div className="flex gap-2">
-                    <input type="number" value={customAmount}
-                      onChange={handleCustomChange}
-                      placeholder={t('profile.customAmountMin20', { amount: formatMoney(20) })}
-                      className="flex-1 bg-bg-deep/40 border border-white/10 rounded-xl px-4 py-2.5 text-text-1 text-sm focus:outline-none focus:border-accent/50" />
-                    <button onClick={() => {
-                      const v = parseFloat(customAmount);
-                      if (v >= 20) { handleAmountSelect(v); }
-                      else addToast(t('profile.min20', { amount: formatMoney(20) }), 'error');
-                    }} disabled={!customAmount || parseFloat(customAmount) < 20}
-                      className="px-5 py-2.5 bg-accent text-white font-semibold rounded-xl text-sm hover:opacity-90 transition disabled:opacity-40">
-                      {t('profile.continue')}
-                    </button>
-                  </div>
-
-                  {selectedAmount && selectedAmount > (user?.balance || 0) && (
-                    <div className="bg-danger/10 border border-danger/30 rounded-lg p-2.5 text-danger text-xs text-center">
-                      {t('profile.insufficientBalanceCurrent', { balance: formatMoney(user?.balance) })}
-                    </div>
-                  )}
-                </>
-              )}
-
-              {step === 'confirm' && (
-                <div className="space-y-4 animate-fade-in">
-                  <div className="text-center">
-                    <div className="text-3xl font-black text-danger mb-1">{formatMoney(amount)}</div>
-                    <div className="text-xs text-text-3">{t('profile.withdrawRequest')}</div>
-                  </div>
-
-                  <div className="bg-bg-deep/40 border border-white/[0.06] rounded-xl p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-text-3">{t('profile.currentBalance')}</span>
-                      <span className="text-sm text-text-1 font-medium">{formatMoney(user?.balance)}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-text-3">{t('profile.withdrawAmount')}</span>
-                      <span className="text-sm text-text-1 font-medium text-danger">{formatMoney(amount)}</span>
-                    </div>
-                    <div className="border-t border-white/10 pt-3 flex items-center justify-between">
-                      <span className="text-xs text-text-3">{t('profile.remainingBalance')}</span>
-                      <span className="text-base font-bold text-text-1">{formatMoney((user?.balance || 0) - amount)}</span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div>
-                      <label className="text-xs text-text-3 mb-1 block">{t('profile.recipientIban')}</label>
-                      <input type="text" value={withdrawIban}
-                        onChange={e => setWithdrawIban(e.target.value.toUpperCase())}
-                        placeholder="TR__ ____ ____ ____ ____ ____ __"
-                        className="w-full bg-bg-deep/40 border border-white/10 rounded-xl px-4 py-2.5 text-text-1 text-sm focus:outline-none focus:border-accent/50" />
-                    </div>
-                    <div>
-                      <label className="text-xs text-text-3 mb-1 block">{t('profile.accountHolderName')}</label>
-                      <input type="text" value={withdrawFullName}
-                        onChange={e => setWithdrawFullName(e.target.value)}
-                        placeholder={t('profile.fullNamePlaceholder')}
-                        className="w-full bg-bg-deep/40 border border-white/10 rounded-xl px-4 py-2.5 text-text-1 text-sm focus:outline-none focus:border-accent/50" />
-                    </div>
-                  </div>
-
-                  <div className="bg-blue-500/10 border border-blue-500/30 rounded-xl p-3 text-xs text-text-2 leading-relaxed">
-                    {t('profile.withdrawApprovalNote')}
-                  </div>
-
-                  <div className="flex gap-2">
-                    <button onClick={() => setStep('amount')}
-                      className="flex-1 py-2.5 border border-white/20 text-text-3 rounded-xl text-sm font-medium hover:bg-bg-hover transition">
-                      {t('profile.back')}
-                    </button>
-                    <button onClick={() => handleBankSubmit()}
-                      disabled={submitting || amount > (user?.balance || 0) || withdrawIban.trim().length < 26 || withdrawFullName.trim().length < 3}
-                      className="flex-1 py-2.5 bg-accent text-white font-semibold rounded-xl text-sm hover:opacity-90 transition disabled:opacity-50">
-                      {submitting ? t('profile.sending') : `✅ ${t('profile.createWithdrawalRequest')}`}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {method === 'bank' && mode === 'withdraw' && successRequest && (
-            <div className="text-center py-4 space-y-3 animate-fade-in">
-              <div className="text-4xl">✅</div>
-              <div className="text-lg font-bold text-text-1">{t('profile.withdrawRequestReceived')}</div>
-              <div className="text-3xl font-black text-danger">{formatMoney(successRequest.amount)}</div>
-              <p className="text-sm text-text-3 max-w-xs mx-auto">
-                {t('profile.awaitAdminApprovalWithdraw')}
-              </p>
-              <button onClick={() => { setStep('amount'); setSelectedAmount(null); setSuccessRequest(null); onBalanceUpdate(user?.balance); }}
-                className="px-5 py-2 border border-accent/40 text-accent rounded-xl text-sm font-medium hover:bg-accent/10 transition">
-                {t('profile.newRequest')}
-              </button>
-            </div>
-          )}
 
           {/* ── CRYPTO DEPOSIT ── */}
           {method === 'crypto' && mode === 'deposit' && <CryptoDeposit onBalanceUpdate={onBalanceUpdate} />}

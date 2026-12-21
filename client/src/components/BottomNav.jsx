@@ -6,9 +6,9 @@ import { isBottomNavHidden } from '../utils/bottomNav';
 const TABS = [
   // `/` is the landing page with sports and casino together (LandingPage.jsx).
   { to: '/',          icon: '🏠', label: 'nav.home',  end: true,  module: null },
-  { to: '/bahis',     icon: '⚽', label: 'nav.sports', end: true,  module: 'betting' },
-  { to: '/canli',     icon: '🔴', label: 'nav.live',  end: false, module: 'betting' },
-  { to: '/casino',    icon: '🎰', label: 'nav.casino', end: true,  module: 'casino-content' },
+  { to: '/sports-betting', icon: '⚽', label: 'nav.sports', end: true,  module: 'betting' },
+  { to: '/live-betting',   icon: '🔴', label: 'nav.live',  end: false, module: 'betting' },
+  { to: '/casino',         icon: '🎰', label: 'nav.casino', end: true,  module: 'casino-content' },
 ];
 
 export default function BottomNav() {

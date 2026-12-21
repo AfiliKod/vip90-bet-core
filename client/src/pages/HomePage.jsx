@@ -85,7 +85,7 @@ export default function HomePage() {
     return () => { cancelled = true; };
   }, [selectedProvider]);
 
-  const sectionOrder = resolveSectionOrder(pageContent?.sectionOrder);
+  const sectionOrder = resolveSectionOrder(pageContent?.sectionOrder, pageContent?.hiddenSections);
   const INHOUSE_GAMES = getInhouseGames(t);
 
   const SECTIONS = {

@@ -73,11 +73,11 @@ before(async () => {
     }));
     await runWithTenant(tenantId, () => CasinoRound.create({
       userId: player._id, gameId: 'g', bet: 40, payout: 15, net: -25, balanceBefore: 100, balanceAfter: 75,
-      currency: 'TRY', createdAt: new Date(`${DAY}T06:00:00Z`),
+      currency: 'USD', createdAt: new Date(`${DAY}T06:00:00Z`),
     }));
     await runWithTenant(tenantId, () => Transaction.create({
       userId: player._id, type: 'deposit', amount: 100, balanceBefore: 0, balanceAfter: 100, status: 'completed',
-      currency: 'TRY', createdAt: new Date(`${DAY}T05:00:00Z`),
+      currency: 'USD', createdAt: new Date(`${DAY}T05:00:00Z`),
     }));
   }
   const bot = await runWithTenant(ENTITLED, () => User.create({
@@ -181,19 +181,19 @@ describe('aggregation', () => {
 
     // Re-run (and a second currency run of the custodial aggregator): same rows, nothing added.
     await aggregateTenantDailyStat(ENTITLED, DAY, { registry });
-    await aggregateTenantDailyStat(ENTITLED, DAY, { registry, currency: 'USD' });
+    await aggregateTenantDailyStat(ENTITLED, DAY, { registry, currency: 'EUR' });
     assert.deepEqual(await moduleRows(), first);
-    assert.equal(await TenantDailyStat.countDocuments({ tenantId: ENTITLED, currency: 'TRY' }), 1);
-    assert.deepEqual(figures((await TenantDailyStat.findOne({ tenantId: ENTITLED, currency: 'TRY' })).toObject()), baseline);
+    assert.equal(await TenantDailyStat.countDocuments({ tenantId: ENTITLED, currency: 'USD' }), 1);
+    assert.deepEqual(figures((await TenantDailyStat.findOne({ tenantId: ENTITLED, currency: 'USD' })).toObject()), baseline);
 
     // The custodial collection is unchanged; an unmapped module currency never reaches a finance reader.
-    const stored = await TenantDailyStat.find({ tenantId: ENTITLED, date: DAY, currency: 'TRY' }).lean();
+    const stored = await TenantDailyStat.find({ tenantId: ENTITLED, date: DAY, currency: 'USD' }).lean();
     assert.equal(stored.length, 1);
     assert.equal(stored[0].casinoGgr, 25);
     assert.equal(stored[0].casinoTurnover, 40);
     const partner = await getPartnerDailyMetrics({ tenantId: ENTITLED, from: '2026-11-18', to: DAY });
     assert.deepEqual(partner.map(r => [r.date, r.currency, r.casinoGgr, r.casinoTurnover]).sort(),
-      [[DAY, 'TRY', 25, 40], [DAY, 'USD', 0, 0]], 'partner view: the unmapped module currency (TOK) is excluded');
+      [[DAY, 'EUR', 0, 0], [DAY, 'USD', 25, 40]], 'partner view: the unmapped module currency (TOK) is excluded');
   });
 
   test('a recomputation replaces the range: changed rows update, rows no longer reported are deleted', async () => {

@@ -21,7 +21,7 @@ export default function InsufficientBalanceScreen() {
       </div>
       <div className="flex flex-col sm:flex-row gap-3 w-full max-w-xs">
         <button
-          onClick={() => navigate('/profile?mode=deposit&method=bank')}
+          onClick={() => navigate('/profile?mode=deposit')}
           className="flex-1 px-5 py-3 rounded-xl text-sm font-bold text-black shadow-lg"
           style={{ background: 'linear-gradient(90deg, #00d4ff, #7c3aed)', boxShadow: '0 0 20px #00d4ff55' }}
         >

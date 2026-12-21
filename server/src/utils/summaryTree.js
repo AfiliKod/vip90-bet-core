@@ -5,14 +5,10 @@
 // prioritySport/priorityCountry admin panelden ayarlanabilir (bkz.
 // services/bettingDisplaySettings.js).
 //
-// DEFAULT_PRIORITY_COUNTRY 2026-09-10'da 'Türkiye' → 'Turkey' oldu:
-// `Event.country` ham kaynak metni İNGİLİZCE olmalı (bkz.
-// odds-provider/src/domain.js getPlayerUrl — session dili en_US'e
-// düzeltildi, önceden tr_TR'ye düşen bir bug yüzünden ham veri bazen
-// Türkçe geliyordu). Eski 'Türkiye' varsayılanı aslında bu bug'ın kod
-// tabanına sızmış bir belirtisiydi, "geriye dönük uyumluluk" değil.
+// `Event.country` is the source's raw English text. There is no default
+// priority country: without one, leagues are ordered by event count only.
 const DEFAULT_PRIORITY_SPORT = 'football';
-const DEFAULT_PRIORITY_COUNTRY = 'Turkey';
+const DEFAULT_PRIORITY_COUNTRY = null;
 
 export function buildSummaryTree(rows, { prioritySport = DEFAULT_PRIORITY_SPORT, priorityCountry = DEFAULT_PRIORITY_COUNTRY } = {}) {
   const sportMap = new Map();

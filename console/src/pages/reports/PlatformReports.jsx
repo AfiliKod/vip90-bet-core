@@ -10,7 +10,7 @@ export default function PlatformReports() {
   // Common Filters
   const [fromDate, setFromDate] = useState('2026-11-01');
   const [toDate, setToDate] = useState('2026-11-30');
-  const [currency, setCurrency] = useState('TRY');
+  const [currency, setCurrency] = useState('USD');
   const [groupBy, setGroupBy] = useState('tenant'); // 'tenant' | 'day'
 
   // Data states
@@ -182,8 +182,7 @@ export default function PlatformReports() {
             onChange: (e) => setCurrency(e.target.value),
             className: 'px-3 py-1.5 bg-slate-800 text-white rounded-md border border-slate-700',
           },
-          h('option', { value: 'TRY' }, 'TRY'),
-          h('option', { value: 'EUR' }, 'EUR'),
+                    h('option', { value: 'EUR' }, 'EUR'),
           h('option', { value: 'USD' }, 'USD')
         )
       ),

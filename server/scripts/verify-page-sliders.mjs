@@ -12,12 +12,12 @@ async function main() {
   await page.click('button[type="submit"]');
   await page.waitForSelector('input[name="username"]', { state: 'detached', timeout: 15000 });
 
-  await page.goto(`${CLIENT_BASE}/bahis`, { waitUntil: 'networkidle' });
+  await page.goto(`${CLIENT_BASE}/sports-betting`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(1000);
   await page.screenshot({ path: 'server/scripts/verify-bahis-slider.png', fullPage: false });
   console.log('Bahis sayfası screenshot alındı: server/scripts/verify-bahis-slider.png');
 
-  await page.goto(`${CLIENT_BASE}/canli`, { waitUntil: 'networkidle' });
+  await page.goto(`${CLIENT_BASE}/live-betting`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(1000);
   await page.screenshot({ path: 'server/scripts/verify-canli-slider.png', fullPage: false });
   console.log('Canlı sayfası screenshot alındı: server/scripts/verify-canli-slider.png');

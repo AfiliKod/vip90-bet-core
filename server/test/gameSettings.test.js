@@ -11,7 +11,7 @@ describe('Game Settings', () => {
     // Eski test DB'lerinde partial-olmayan `gameId_1` unique index kalıntısı
     // olabilir (schema artık operatorId + iki partial unique index
     // tanımlıyor, bkz. models/GameSettings.js) — production'daki
-    // scripts/migrations/add-operator-to-game-settings.mjs'nin test
+    // premium/inhouse-provider/engine/scripts/migrations/add-operator-to-game-settings.mjs'nin test
     // ortamındaki eşdeğeri.
     await GameSettings.syncIndexes();
   });

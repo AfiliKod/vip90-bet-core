@@ -46,19 +46,20 @@ export default function Navbar() {
 
   return (
     <nav className="sticky top-0 z-40 bg-bg-base/80 backdrop-blur">
-      <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
         <Link to="/" className="flex items-center gap-2 font-bold text-lg text-text-1 shrink-0">
           {logo ? <img src={logo} alt={siteName || 'Logo'} className="h-8 w-auto object-contain" /> : <><span className="text-2xl">💎</span> {siteName}</>}
         </Link>
         <div className="hidden lg:flex items-center gap-1 flex-1 overflow-x-auto">
-          <Link to="/" className={`relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(casinoActive)}`}>{t('nav.casino')}</Link>
-          <NavLink to="/bahis" end className={({isActive}) => `relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(isActive)}`}>{t('home.sports.title')}</NavLink>
-          <NavLink to="/canli" className={({isActive}) => `relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(isActive)}`}>{t('nav.liveBetting')}</NavLink>
+          <Link to="/casino" className={`relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(casinoActive)}`}>{t('nav.casino')}</Link>
+          <NavLink to="/sports-betting" end className={({isActive}) => `relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(isActive)}`}>{t('home.sports.title')}</NavLink>
+          <NavLink to="/live-betting" className={({isActive}) => `relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(isActive)}`}>{t('nav.liveBetting')}</NavLink>
+          <NavLink to="/tournaments" className={({isActive}) => `relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(isActive)}`}>{t('nav.tournaments')}</NavLink>
           <NavLink to="/promotions" className={({isActive}) => `relative px-3 py-1.5 text-sm hover:text-text-1 hover:bg-bg-hover transition whitespace-nowrap ${NAV_ITEM_ACTIVE_CLASS(isActive)}`}>{t('nav.promotions')}</NavLink>
           {user?.role === 'admin' && <Link to="/admin" className="px-3 py-1.5 rounded-lg text-sm text-warning hover:bg-bg-hover transition whitespace-nowrap">{t('nav.admin')}</Link>}
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           {/* Mobilde (sm altı) arama girişi anasayfada section başlığının
               sağındaki pill'dir (MobileSearchTrigger → ProviderRow.jsx); aynı
               sayfada iki buton olmasın diye navbar ikonu o darlıkta ve o
@@ -71,13 +72,14 @@ export default function Navbar() {
             </button>
             {searchOpen && <SearchOverlay onClose={() => setSearchOpen(false)} />}
           </div>
-          <div className="hidden sm:block"><LanguageSwitcher /></div>
+          {/* Dil seçici mobilde de üst menüdedir (eskiden `hidden sm:block`). */}
+          <LanguageSwitcher />
         </div>
 
         {!user ? (
-          <div className="flex items-center gap-2 shrink-0">
-            <Link to="/login" className="px-4 py-2 rounded-full text-sm font-bold text-text-1 border border-white/15 transition hover:bg-bg-hover whitespace-nowrap">{t('auth.login')}</Link>
-            <Link to="/login?tab=register" className="px-4 py-2 rounded-full text-sm font-bold text-black transition hover:scale-105 active:scale-95 whitespace-nowrap" style={{ background: BRAND_GRADIENT_H }}>{t('auth.register')}</Link>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <Link to="/login" className="px-3 sm:px-4 py-2 rounded-full text-sm font-bold text-text-1 border border-white/15 transition hover:bg-bg-hover whitespace-nowrap">{t('auth.login')}</Link>
+            <Link to="/login?tab=register" className="px-3 sm:px-4 py-2 rounded-full text-sm font-bold text-black transition hover:scale-105 active:scale-95 whitespace-nowrap" style={{ background: BRAND_GRADIENT_H }}>{t('auth.register')}</Link>
           </div>
         ) : (
           <div className="relative shrink-0" ref={ref}>
@@ -93,8 +95,8 @@ export default function Navbar() {
                   <div className="relative flex items-center gap-3"><span className="w-12 h-12 rounded-full flex items-center justify-center text-xl font-black text-white shadow-lg ring-2 ring-white/10" style={{ background: BRAND_GRADIENT }}>{initial}</span><div className="min-w-0 flex-1"><div className="text-sm font-bold text-text-1 truncate">{username}</div><div className="text-[11px] text-text-3 truncate">{user?.email || '—'}</div></div></div>
                 </div>
                 <div className="px-4 pb-3"><div className="rounded-xl px-4 py-3" style={{ background: 'linear-gradient(135deg, #060d1a 0%, #111d30 100%)', border: '1px solid #ffffff14' }}><div className="flex items-center justify-between"><div><div className="text-[10px] uppercase tracking-widest font-bold" style={{ color: '#4a5a78' }}>{t('balance.total')}</div><div className="text-2xl font-black mt-0.5" style={{ color: 'var(--color-primary)' }}>{formatMoney(totalBalance)}</div>{user?.locked > 0 && <div className="text-[11px] font-bold mt-0.5" style={{ color: '#fbbf24' }}>🔒 {formatMoney(user.locked)} {t('balance.locked')}</div>}</div><div className="w-10 h-10 rounded-full flex items-center justify-center text-lg" style={{ background: 'color-mix(in srgb, var(--color-primary) 13%, transparent)', border: '1px solid color-mix(in srgb, var(--color-primary) 27%, transparent)' }}>💰</div></div>{igamesBalance != null && <div className="mt-2 pt-2 border-t border-white/[0.06] flex justify-between text-xs" style={{ color: '#7c8aae' }}><span>🏰 {t('balance.casino')}</span><span className="font-semibold" style={{ color: '#c8d8f0' }}>{formatMoney(igamesBalance)}</span></div>}</div></div>
-                <div className="px-4 pb-3"><button onClick={() => nav('/profile?mode=deposit&method=bank')} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold text-black transition-all hover:scale-[1.02] active:scale-[0.98] shadow-lg" style={{ background: BRAND_GRADIENT_H }}><span className="text-base">💸</span><span>{t('balance.depositWithdraw')}</span><span className="text-base">→</span></button><div className="flex justify-center gap-3 mt-2 text-[10px]" style={{ color: '#4a5a78' }}><span>{t('nav.bankTransfer')}</span><span>·</span><span>{t('nav.crypto')}</span></div></div>
-                <div className="py-1 border-t border-white/5">{[{ to: '/my-bets', icon: '📋', label: t('nav.myBets') }, { to: '/promotions', icon: '🎁', label: t('nav.promotions') }, { to: '/settings', icon: '⚙️', label: t('nav.settings') }, ...(user?.role === 'admin' ? [{ to: '/admin', icon: '🛠️', label: t('nav.admin') }] : [])].map(item => <Link key={item.to} to={item.to} onClick={() => setOpen(false)} className="flex items-center gap-3 px-4 py-2.5 text-sm text-text-2 hover:bg-bg-hover hover:text-text-1 transition"><span className="w-7 h-7 rounded-lg flex items-center justify-center text-sm bg-white/[0.04] border border-white/[0.06]">{item.icon}</span><span className="font-medium">{item.label}</span></Link>)}</div>
+                <div className="px-4 pb-3"><button onClick={() => nav('/profile?mode=deposit')} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold text-black transition-all hover:scale-[1.02] active:scale-[0.98] shadow-lg" style={{ background: BRAND_GRADIENT_H }}><span className="text-base">💸</span><span>{t('balance.depositWithdraw')}</span><span className="text-base">→</span></button><div className="flex justify-center gap-3 mt-2 text-[10px]" style={{ color: '#4a5a78' }}><span>{t('nav.crypto')}</span></div></div>
+                <div className="py-1 border-t border-white/5">{[{ to: '/my-bets', icon: '📋', label: t('nav.myBets') }, { to: '/tournaments', icon: '🏆', label: t('nav.tournaments') }, { to: '/promotions', icon: '🎁', label: t('nav.promotions') }, { to: '/settings', icon: '⚙️', label: t('nav.settings') }, ...(user?.role === 'admin' ? [{ to: '/admin', icon: '🛠️', label: t('nav.admin') }] : [])].map(item => <Link key={item.to} to={item.to} onClick={() => setOpen(false)} className="flex items-center gap-3 px-4 py-2.5 text-sm text-text-2 hover:bg-bg-hover hover:text-text-1 transition"><span className="w-7 h-7 rounded-lg flex items-center justify-center text-sm bg-white/[0.04] border border-white/[0.06]">{item.icon}</span><span className="font-medium">{item.label}</span></Link>)}</div>
                 <div className="border-t border-white/5 py-1"><button onClick={handleLogout} className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-danger hover:bg-danger/10 transition"><span className="w-7 h-7 rounded-lg flex items-center justify-center text-sm bg-danger/10 border border-danger/20">🚪</span><span className="font-medium">{t('auth.logout')}</span></button></div>
               </div>
             )}

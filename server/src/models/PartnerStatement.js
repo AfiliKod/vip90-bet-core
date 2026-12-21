@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const { ObjectId, Mixed } = mongoose.Schema.Types;
 
@@ -15,7 +16,7 @@ const partnerStatementSchema = new mongoose.Schema({
   partnerId: { type: ObjectId, ref: 'Partner', required: true, index: true },
   periodStart: { type: String, required: true },
   periodEnd: { type: String, required: true },
-  currency: { type: String, required: true, default: 'TRY' },
+  currency: { type: String, required: true, default: DEFAULT_CURRENCY_CODE },
   direction: {
     type: String,
     enum: ['revenue_share', 'wholesale', 'both'],

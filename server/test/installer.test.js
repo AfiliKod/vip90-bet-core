@@ -48,7 +48,7 @@ function fakeUserModel({ existing = [] } = {}) {
 
 const validInput = {
   siteName: 'VIP90.bet',
-  currency: 'TRY',
+  currency: 'USD',
   adminUsername: 'kurucu',
   adminEmail: 'admin@example.com',
   adminPassword: 'GucluParola123',
@@ -128,7 +128,7 @@ describe('createInstaller — run() doğrulama', () => {
   const cases = [
     ['site adı boş', { ...validInput, siteName: '' }],
     ['site adı çok uzun', { ...validInput, siteName: 'x'.repeat(61) }],
-    ['para birimi geçersiz', { ...validInput, currency: 'türk lirası!' }],
+    ['para birimi geçersiz', { ...validInput, currency: 'TRY' }],
     ['kullanıcı adı kısa', { ...validInput, adminUsername: 'ab' }],
     ['email geçersiz', { ...validInput, adminEmail: 'kirli-input' }],
     ['parola kısa', { ...validInput, adminPassword: 'kisa' }],
@@ -160,7 +160,7 @@ describe('createInstaller — run() kurulum', () => {
     const inst = createInstaller({ userModel: fakeUserModel(), settingModel: settings, dbState: () => 1 });
     await inst.run(validInput);
     assert.strictEqual(settings.store.get('site.name'), 'VIP90.bet');
-    assert.strictEqual(settings.store.get('site.currency'), 'TRY');
+    assert.strictEqual(settings.store.get('site.currency'), 'USD');
     assert.strictEqual(settings.store.get('setup.completed'), 'true');
   });
 

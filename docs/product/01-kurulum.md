@@ -67,7 +67,7 @@ On first startup, the `app` image is built (including client build + server depe
 While the containers are running, open `https://DOMAIN/install` (or `https://localhost/install` for testing) in a browser. The wizard:
 
 1. Checks database connectivity and "already installed" status via `/install/api/status` (`needsInstall: false` once an admin exists).
-2. Asks for site name, currency (TRY/USD/EUR), the first admin username (3-30 characters) / email / password (min 8 characters), the install type (Docker, or non-Docker with your own MongoDB URI — a replica set), and whether the Crypto Payment and KYC modules should start **enabled** (Crypto: disabled by default; KYC: enabled by default, so player withdrawals require an approved KYC from day one).
+2. Asks for site name, currency (USD/EUR), the first admin username (3-30 characters) / email / password (min 8 characters), the install type (Docker, or non-Docker with your own MongoDB URI — a replica set), and whether the Crypto Payment and KYC modules should start **enabled** (Crypto: disabled by default; KYC: enabled by default, so player withdrawals require an approved KYC from day one).
 3. On submission, creates the first `admin` role user (the password is hashed with bcrypt via the real `User` model's pre-save hook) with its e-mail already marked verified — SMTP is usually not configured yet, and an unverified account cannot log in — and writes the site name (`branding.siteName`; `site.name` is also written, health checks use it as a "seeded" marker), currency (`currency.code`), `setup.completed` and any selected modules (`module.<id>.enabled`) to the `Setting` collection — the same keys the admin panel edits. Unselected modules get no record (no record = disabled).
 4. Generates a copyable `.env` output on screen (including random JWT keys; `MONGODB_URI` is the compose URI `mongodb://mongo:27017/betzone?replicaSet=rs0` for Docker, or your own URI otherwise) — for a manual installation you are asked to save this to `server/.env` on the server and restart the application. On the Docker path the values are already in the root `.env`, nothing to save.
 
@@ -266,9 +266,9 @@ If you deploy from CI, the job needs read access to the add-on repositories to f
    The server logs a missing-environment-variable message at startup if `GAME_HOST_URL`, `GAME_HOST_SECRET`, or `PROVIDER_SESSION_SECRET` is missing.
 2. **Create "Operator #1"** (this site as its own provider tenant), from `server/`:
    ```bash
-   node src/scripts/migrations/create-operator-one.mjs
+   node src/premium/inhouse-provider/engine/scripts/migrations/create-operator-one.mjs
    ```
-   It prints `INHOUSE_PROVIDER_API_BASE/KEY_ID/SECRET` **once** (the secret is not shown again) — paste them into `.env`. On an installation that already had in-house games before the multi-operator architecture, run `node src/scripts/migrations/add-operator-to-game-settings.mjs` afterwards.
+   It prints `INHOUSE_PROVIDER_API_BASE/KEY_ID/SECRET` **once** (the secret is not shown again) — paste them into `.env`. On an installation that already had in-house games before the multi-operator architecture, run `node src/premium/inhouse-provider/engine/scripts/migrations/add-operator-to-game-settings.mjs` afterwards.
 3. **Build and host the game front end** (`game-host`, a separate Vite app, **not built by `npm run build` or by the Docker image or by the deploy workflow**):
    ```bash
    cp server/src/premium/inhouse-provider/game-host/.env.example server/src/premium/inhouse-provider/game-host/.env

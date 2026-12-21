@@ -24,6 +24,7 @@ export const CORE_MIGRATION_DESIGN = Object.freeze({
   'tenancy-007-compound-indexes-refresh': { single: 'apply', multi: 'apply' },
   'tenancy-008-seed-unique-per-tenant': { single: 'defer', multi: 'apply' },
   'tenancy-009-user-unique-reapply': { single: 'defer', multi: 'apply' },
+  'tenancy-010-compound-indexes-tournaments': { single: 'apply', multi: 'apply' },
 });
 
 const names = (list = []) => list.map((m) => (typeof m === 'string' ? m : m.name));

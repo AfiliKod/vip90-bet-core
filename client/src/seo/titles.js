@@ -9,8 +9,8 @@ export const DEFAULT_SITE_TITLE = '';
 
 const EXACT = {
   '/': null,
-  '/bahis': 'nav.sports',
-  '/canli': 'nav.live',
+  '/sports-betting': 'nav.sports',
+  '/live-betting': 'nav.live',
   '/casino': 'nav.casino',
   '/promotions': 'nav.promotions',
   '/my-bets': 'nav.myBets',

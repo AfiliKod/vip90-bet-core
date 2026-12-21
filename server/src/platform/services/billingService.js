@@ -6,6 +6,7 @@ import Partner from '../../models/Partner.js';
 import NgrDefinition from '../../models/NgrDefinition.js';
 import mongoose from 'mongoose';
 import { runAsPlatform } from '../../tenancy/context.js';
+import { DEFAULT_CURRENCY_CODE } from '../../currency/registry.js';
 import { createError } from '../../middleware/error.js';
 import {
   calculateCommissionForPeriod,
@@ -197,7 +198,7 @@ export async function generatePartnerStatements({ partnerId, periodStart, period
 
       const ngrDefinitionsUsed = Array.from(ngrDefsUsedMap.values());
       // Product module fee revenue is operator income outside GGR/NGR: its own figure, never a line amount.
-      const feeRevenueRows = stats.filter((stat) => (stat.currency || 'TRY') === currency && stat.feeRevenue !== undefined);
+      const feeRevenueRows = stats.filter((stat) => (stat.currency || DEFAULT_CURRENCY_CODE) === currency && stat.feeRevenue !== undefined);
       const { feeRevenue: _staleFeeRevenue, moduleCurrencyWarnings: _staleWarnings, ...previousMetadata } = statement.metadata || {};
       statement.metadata = {
         ...previousMetadata,

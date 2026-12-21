@@ -1,5 +1,5 @@
 ![VIP90.bet](https://img.shields.io/badge/VIP90.bet-iGaming%20Platform-1a2332?style=for-the-badge)
-![Version](https://img.shields.io/badge/version-1.5.3-6366f1?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.0.0-6366f1?style=flat-square)
 ![Node](https://img.shields.io/badge/node-22-339933?style=flat-square&logo=node.js&logoColor=white)
 ![React](https://img.shields.io/badge/react-19-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![MongoDB](https://img.shields.io/badge/mongodb-7%20(replica%20set)-47A248?style=flat-square&logo=mongodb&logoColor=white)
@@ -68,6 +68,7 @@ Sürüm 1.1.0, birden çok bağımsız operatör için tek merkezi kurulum getir
 | 💳 **Slikair ödeme ağ geçidi (modül)** | Kart ve alternatif yöntemlerle para yatırma; iade ve chargeback bildirimleri doğrulanıp bakiyeye yansıtılır, chargeback'te hesap risk incelemesine alınır; yalnızca sandbox kimlikleriyle doğrulandı, canlı için Slikair KYB gerekir |
 | 🪪 **Çift KYC sistemi (modül)** | Yerel belge inceleme (admin onay/red kuyruğu) veya Sumsub ile otomatik doğrulama — panelden seçilebilir |
 | 👑 **VIP & gerçek zamanlı cashback** | Varsayılan 5 seviyeli VIP programı (Bronze–Diamond, panelden düzenlenir); her sonuçlanan bahis/rounddan sonra seviyeye göre anlık cashback bakiyeye işler |
+| 🏆 **Turnuvalar (çekirdek)** | Her katılımla büyüyen ödül havuzlu casino ve spor turnuvaları (garanti tutar, katılım ücreti payı, katılım başına artış, isteğe bağlı üst sınır); yatırılan tutar, kazanılan tutar ya da kazanan oran ile puanlama; canlı sıralama, geri sayım, ana sayfada turnuva satırı (spor turnuvaları Bahis eklentisini gerektirir); ödüller admin panelinden tek tıkla ödenir, iptalde iade; simüle oyunculu demo modu |
 | 🌍 **Çok dilli altyapı & PWA** | 8 dil sözlüğü (oyuncu ekranları 8 dilde çevrili; TR ve EN'de admin paneli de tam, diğer 6 dilde admin panelinin bir kısmı İngilizce) + global dil değiştirici, kurulabilir Progressive Web App, iOS Capacitor kabuğu |
 | 🧩 **Modüler lisanslama** | Çekirdek her zaman açık; Bahis / Casino İçeriği / In-house Oyunlar / Kripto Ödeme / Slikair / KYC / SMS Gateway panelden yönetilir; ilk üçü ayrı ücretli eklentidir |
 | ✉️ **E-posta ve SMS iletişimi** | Olaya bağlı sistem e-postaları ve SMS'leri, zamanlanmış kampanyalar, segment hedefleme ve gönderim günlükleri tek bir **İletişim** sayfasında; e-posta için Mailtrap Email API veya herhangi bir SMTP sağlayıcısı, SMS için Twilio |
@@ -98,7 +99,7 @@ eklentiler sağlar.
 
 - Hesap, e-posta doğrulama, şifre sıfırlama; e-posta/şifre + Google/Telegram
   girişi + **Web3 cüzdan imzasıyla** kayıt/giriş.
-- Cüzdan defteri (atomik, idempotent), banka havalesi (admin onay kuyruğu),
+- Cüzdan defteri (atomik, idempotent), kripto (USDT-TRC20) ve kart ödemeleri,
   bonus/çevrim (wagering) motoru, VIP programı, referans komisyonu.
 - Admin: roller/izinler (RBAC), TOTP 2FA, denetim kaydı, risk motoru ve
   kuralları, uzlaşma (reconciliation) çerçevesi, sorumlu oyun kontrolleri,
@@ -177,6 +178,10 @@ King of Money**
   ürettiği ev karının bir yüzdesi (varsayılan %10, panelden ayarlanır)
   doğrudan referans veren kullanıcıya ödenir.
 - Yapılandırılabilir "çevrimiçi oyuncu" sosyal kanıt katmanı.
+- **Turnuvalar**: ücretsiz ya da ücretli katılımlı, ödül havuzu büyüyen casino ve
+  spor sıralamaları; oyuncular `/tournaments`'ta katılır, yerlerini canlı izler,
+  süren turnuvaları ana sayfada görür. Katılım sorumlu oyun limitlerine uyar; her
+  para hareketi (katılım, ödül, iade) tek bir defter işlemidir.
 
 ### 🎨 Marka ve Görsel Kimlik
 
@@ -191,7 +196,7 @@ Menü grupları: **Overview** (Dashboard, Analytics) · **Customers** (Users,
 Agents, Segments, Tickets) · **Wallet** · **Compliance** (KYC, Risk,
 Reconciliation, Responsible Gaming; Audit Log) · **Products** (Casino
 Provider, In-house Games, Sportsbook) · **Engagement** (Promotions, VIP,
-Communication, Chat) · **Platform** (Settings: General · Modules ·
+Tournaments, Communication, Chat) · **Platform** (Settings: General · Modules ·
 Currencies · Jurisdictions · Brands · SEO; Personalization; Roles; System
 Health & Logs) ·
 **Demo & Simulation** (Demo Data, Bots).

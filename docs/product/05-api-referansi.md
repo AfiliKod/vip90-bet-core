@@ -15,6 +15,7 @@ All endpoints are grouped under `/api` (except the setup wizard, which is under 
 | Users | `/api/users` | Profile, balance, favorites/recently played, password/email change, KVKK data export, account deletion, responsible gaming limits |
 | Transactions | `/api/transactions` | Simple deposit/withdrawal records |
 | Promotions | `/api/promotions` | Bonus claiming, active promotions, wagering conversion |
+| Tournaments | `/api/tournaments` | Tournament lobby, detail with masked leaderboard, own position, join (see `11-admin-araclari.md` → Tournaments) |
 | Casino | `/api/casino` | Aggregator-agnostic spin endpoint (currently always rejects, see below) — **casino-content module gate** |
 | Igames | `/api/igames` | Casino aggregator-specific endpoints (game list, session, callback) — paid Casino Content add-on, **no module gate**; `503 MODULE_NOT_INSTALLED` if the add-on is absent |
 | In-house games (core) | `/api/inhouse` | Only `GET /recent-winners` (public) — the 15 games' own endpoints moved out of the core |
@@ -24,7 +25,7 @@ All endpoints are grouped under `/api` (except the setup wizard, which is under 
 | Slikair | `/api/slikair` | Deposit initiation, own payment history, provider webhooks |
 | Help | `/api/help` | AI support assistant (chatbot) |
 | Crypto | `/api/crypto` | USDT-TRC20 deposit address/tracking + withdrawal request — **crypto-payment module gate** |
-| Bank | `/api/bank` | Bank transfer deposit/withdrawal requests + admin approval flow |
+| Bank | `/api/bank` | Past bank transfer requests and settling the ones left pending (bank transfer is no longer a player payment method) |
 | Support tickets | `/api/tickets` | User support tickets + admin reply/status |
 | Chat | `/api/chat` | Live chat rooms + admin moderation |
 | Theme | `/api/theme` | Panel-managed visual tokens (public) |
@@ -166,7 +167,7 @@ The following limiters are defined with `express-rate-limit` in `server/src/midd
 | `loginLimiter` | 15 min | 10 failed attempts/IP (successful logins are not counted) | `/auth/login`, `/auth/wallet/login` |
 | `emailFlowLimiter` | 15 min | 8 requests/IP | `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password` |
 | `authLimiter` | 15 min | 5 requests/IP | `/auth/wallet/nonce`, `/auth/google`, `/auth/telegram`, `/auth/telegram/widget-state` |
-| `financialLimiter` | 60 min | 10 requests/IP | `/bank/deposit`, `/bank/withdraw` |
+| `financialLimiter` | 60 min | 10 requests/IP | not mounted on a route since the bank endpoints were removed (2026-12-15) |
 | `spinLimiter` | 60 sec | 60 requests/IP | `/casino/spin` |
 | `adminLimiter` | 15 min | 50 requests/IP | `/auth/2fa/setup`, `/auth/2fa/verify`, `/auth/2fa/disable` |
 | `emailTestLimiter` | 15 min | 5 requests/IP | `POST /admin/settings/email/test` |
@@ -278,7 +279,7 @@ If the module is disabled, all these endpoints return `503 { error: { code: 'MOD
 
 | Method + Path | Auth |
 |---|---|
-| `GET /` | Public — query `sport`, `status` (`upcoming`/`live`/`all`), `country`, `league`, `search`, `page`, `limit`, `full`; upcoming limited to the next 30 days, first page cached 5 s |
+| `GET /` | Public — query `sport`, `status` (`upcoming`/`live`/`all`), `country`, `league`, `search`, `page`, `limit`, `full`, `hasOdds` (`1` = only events with at least one market); upcoming limited to the next 30 days, first page cached 5 s |
 | `GET /summary` | Public — sport → league tree with counts (`{ sports, prioritySport, priorityCountry }`) |
 | `GET /countries` | Public — distinct countries, optional `?sport=` |
 | `GET /:id` | Public |
@@ -315,7 +316,7 @@ Response shapes and payload rules are documented with the Sports Betting add-on.
 | Method + Path | Body schema |
 |---|---|
 | `POST /deposit` | `depositSchema`: `amount` (10-50000). **Demo only:** credits the balance without a payment, so it answers `404 DEMO_FEATURE_DISABLED` unless `DEMO_INSTANT_DEPOSIT=true` and `TENANCY_MODE` is not `multi` |
-| `POST /withdraw` | `withdrawSchema`: `amount` (20-50000), `iban` (TR + 24 digits, mod-97 checksum), `fullName` (3-100), `confirmForfeit?` (default `false`). If `amount` exceeds the withdrawable part while a bonus is active → `409 ACTIVE_BONUS_LOCK`; repeat with `confirmForfeit: true` to forfeit it — see [10 — Bonus and Wagering](10-bonus-ve-cevrim.md). `409 IGAMES_SESSION_OPEN` while the user has an open (`active`/`closing`) Igames session, `409 IGAMES_SESSION_REVIEW` while that session is under staff review |
+| `POST /withdraw` | `withdrawSchema`: `amount` (20-50000), `iban` (any country, ISO 13616: country code, check digits, mod-97 checksum), `fullName` (3-100), `confirmForfeit?` (default `false`). If `amount` exceeds the withdrawable part while a bonus is active → `409 ACTIVE_BONUS_LOCK`; repeat with `confirmForfeit: true` to forfeit it — see [10 — Bonus and Wagering](10-bonus-ve-cevrim.md). `409 IGAMES_SESSION_OPEN` while the user has an open (`active`/`closing`) Igames session, `409 IGAMES_SESSION_REVIEW` while that session is under staff review |
 
 ### Responsible gaming — `/api/responsible-gaming` (`routes/responsibleGaming.js`) — requires user login
 
@@ -429,7 +430,7 @@ Crash and Roulette are multiplayer games and run over Socket.IO namespaces, not 
 | `POST /documents` | Manual provider: multipart upload, field `documents`, up to 6 files; puts the submission in the admin review queue |
 | `GET /documents/:id` | Streams one uploaded document (`inline`, `Cache-Control: private, no-store`, `nosniff`, `Content-Security-Policy: sandbox`). Allowed for the document's owner, or an admin with `admin:kyc:read` from an allowed IP; anyone else gets `403` whether or not the document exists. `400 INVALID_DOCUMENT_ID`, `404` when the record or file is missing. Files live in `KYC_UPLOAD_DIR`; the old `/uploads/kyc/*` static URLs no longer exist |
 
-`POST /api/webhook/sumsub` (`routes/sumsubWebhook.js`) receives Sumsub's result; it is mounted outside the module gate and requires the `x-app-timestamp` header (rejected with `401` if missing or older than 5 minutes). KYC approval sets `kycStatus`/`kycVerified` on the user; while the `kyc-verification` module is enabled, player withdrawals (`POST /api/bank/withdraw`, `/api/transactions/withdraw`, `/api/crypto/withdraw-request`) require an approved KYC and otherwise answer `403 KYC_REQUIRED` (`details.kycStatus`); deposits and bets are not gated (`server/src/middleware/kycGate.js`).
+`POST /api/webhook/sumsub` (`routes/sumsubWebhook.js`) receives Sumsub's result; it is mounted outside the module gate and requires the `x-app-timestamp` header (rejected with `401` if missing or older than 5 minutes). KYC approval sets `kycStatus`/`kycVerified` on the user; while the `kyc-verification` module is enabled, player withdrawals (`/api/transactions/withdraw`, `/api/crypto/withdraw-request`) require an approved KYC and otherwise answer `403 KYC_REQUIRED` (`details.kycStatus`); deposits and bets are not gated (`server/src/middleware/kycGate.js`).
 
 ### Slikair — `/api/slikair` (`routes/slikair.js`)
 
@@ -458,11 +459,10 @@ Crash and Roulette are multiplayer games and run over Socket.IO namespaces, not 
 
 ### Bank — `/api/bank` (`routes/bank.js`)
 
+Since 2026-12-15 players can no longer create bank transfer requests (`GET /info`, `POST /deposit` and `POST /withdraw` were removed). The routes below keep the history readable and let staff settle requests that were still pending.
+
 | Method + Path | Auth | Body schema |
 |---|---|---|
-| `GET /info` | User | — |
-| `POST /deposit` | User + `financialLimiter` | `depositSchema` |
-| `POST /withdraw` | User + `financialLimiter` | `withdrawSchema`; `409 IGAMES_SESSION_OPEN` / `IGAMES_SESSION_REVIEW` while an Igames session is open or under review |
 | `GET /requests` | User | — |
 | `GET /admin/pending` | Admin (`admin:bank:read`) | — |
 | `PATCH /admin/pending/:id/approve` | Admin (`admin:bank:write`) | — (`409 INSUFFICIENT_BALANCE` when approving a withdrawal the player's balance no longer covers; `409 ALREADY_PROCESSED` when a parallel approve/reject won) |
@@ -525,7 +525,7 @@ Non-API `GET` requests are handled in `app.get('*')` (`server/src/seo/http.js`).
 
 | Request | Response |
 |---|---|
-| Existing route (`/`, `/bahis`, `/events/:id`, `/admin/users`, …) | `200` + `index.html` (SEO tags injected per Settings → SEO). Deep links keep working on refresh |
+| Existing route (`/`, `/sports-betting`, `/events/:id`, `/admin/users`, …) | `200` + `index.html` (SEO tags injected per Settings → SEO). Deep links keep working on refresh |
 | Unknown route | `404` + `X-Robots-Tag: noindex` + `Cache-Control: no-cache` + `index.html` — the SPA renders its own 404 page (`client/src/pages/NotFound.jsx`). No canonical/SEO tags are injected |
 | Anything, when the route manifest is missing/unreadable | `200` + `index.html` (fail-open; the server logs the reason once, on the first request) |
 | Anything, with `ROUTE_404_REPORT_ONLY=1` | `200` + `index.html`, unknown paths only logged |
@@ -554,6 +554,8 @@ Destructive/financial endpoints additionally apply `blockDemoAdmin` (marked belo
 - `PATCH /users/:id` (`updateUserAdminSchema`: `isActive`, `kycVerified`, ...)
 - `DELETE /users/:id` **[demo blocked]**
 - `PATCH /users/:id/balance` **[demo blocked]** (`updateBalanceSchema`: `amount` (positive), `type`: `credit`|`debit`|`bonus`, `note?`, `requestId?` (UUID; a repeated request with the same id returns the first result with `duplicate: true` and does not change the balance))
+- `GET /users/:id/bonuses` (`admin:users:balance`): the player's active bonuses plus the 20 most recent finished ones, each with `id`, `source`, `promotionTitle`, `bonusAmount`, `wageringRequired`, `wageringProgress`, `status`, `createdAt` and `forfeitPreview` (what a cancel would debit now; `null` when not active)
+- `POST /users/:id/bonuses/:wageringId/forfeit` **[demo blocked]** (`admin:users:balance`, `forfeitBonusSchema`: `note?`, `requestId` (UUID, required)): cancels that one active bonus (see [10](10-bonus-ve-cevrim.md#cancelling-one-bonus-from-the-admin-panel)); `409 BONUS_NOT_ACTIVE` when it is no longer active, `404 NOT_FOUND` when it is not this player's; audited as `BONUS_FORFEIT`
 - `GET /users/:id/referrals`, `GET /users/:id/referral-tree` (3-level read-only tree), `GET /users/:id/transactions` (`admin:transactions:read`; last 20 rows with `walletId`: Casino Content rows on `igames` record provider-side money and do not change `balance`)
 
 **Events** (`admin:events:*`; Sports Betting add-on data)
@@ -582,7 +584,7 @@ Destructive/financial endpoints additionally apply `blockDemoAdmin` (marked belo
 - `GET /theme`, `PATCH /theme` (`updateThemeSchema`: `id`, `value`)
 - `GET /theme/presets`, `POST /theme/apply-preset` (`applyThemePresetSchema`: `id`)
 - `GET /branding`, `PATCH /branding` (`updateBrandingSchema`: `id`, `value` — image/font fields `data:` URL, size limit varies by definition)
-- `GET /pages/home`, `PATCH /pages/home` (`updateHomeContentSchema`: `sectionOrder[]`, `banners[]`)
+- `GET /pages/home`, `PATCH /pages/home` (`updateHomeContentSchema`: `sectionOrder[]`, optional `hiddenSections[]`, `banners[]`)
 - `GET /games/featured`, `PATCH /games/featured` (`updateFeaturedGamesSchema`: `codes[]`, max 60)
 
 **Game settings (RTP/limit/house edge — the 15 in-house games; the King of Money slot accepts only `*MinBet`/`*MaxBet` and `isActive`)**

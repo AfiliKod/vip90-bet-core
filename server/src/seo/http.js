@@ -17,10 +17,20 @@ import { compileRoutes, matchRoute } from '../../../shared/route-matcher.js';
 /** Sitemap'te her zaman bulunan çekirdek rotalar (modül açıksa). */
 const CORE_ROUTES = [
   { path: '/', module: null },
-  { path: '/bahis', module: 'betting' },
-  { path: '/canli', module: 'betting' },
+  { path: '/sports-betting', module: 'betting' },
+  { path: '/live-betting', module: 'betting' },
   { path: '/casino', module: 'casino-content' },
 ];
+
+/**
+ * Kalıcı olarak taşınan yollar (eski → yeni). SPA fallback bunlara 301 döner
+ * (query string korunur), böylece arama motoru indeksi ve yer imleri yeni yola
+ * geçer. İstemcide de aynı eşleme `Navigate` ile vardır (uygulama içi geçiş).
+ */
+export const LEGACY_REDIRECTS = {
+  '/bahis': '/sports-betting',
+  '/canli': '/live-betting',
+};
 
 /** StaticPage tablosu okunamazsa kullanılan, App.jsx'te var olan herkese açık sayfalar. */
 export const FALLBACK_PUBLIC_ROUTES = [
@@ -149,6 +159,11 @@ export function createSpaFallback({
 
   return async function spaFallback(req, res, next) {
     try {
+      const moved = LEGACY_REDIRECTS[req.path.replace(/\/+$/, '') || '/'];
+      if (moved) {
+        const q = req.originalUrl.indexOf('?');
+        return res.redirect(301, q === -1 ? moved : moved + req.originalUrl.slice(q));
+      }
       const compiled = loadRoutes();
       if (compiled && !matchRoute(compiled, req.path)) {
         if (isReportOnly()) {

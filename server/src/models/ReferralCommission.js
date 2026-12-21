@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { defineTenantModel } from '../tenancy/models.js';
 import { registerTenantIndexes } from '../tenancy/indexRegistry.js';
+import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 
 const schema = new mongoose.Schema({
   tenantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: false, index: true, immutable: true },
@@ -10,7 +11,7 @@ const schema = new mongoose.Schema({
   houseProfit: { type: Number, required: true, min: 0 },
   commissionAmount: { type: Number, required: true, min: 0 },
   commissionRate: { type: Number, required: true }, // percentage
-  currency: { type: String, default: 'TRY', uppercase: true, trim: true },
+  currency: { type: String, default: DEFAULT_CURRENCY_CODE, uppercase: true, trim: true },
   status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
   // Source of the commission
   source: { type: String, enum: ['sports', 'casino', 'igames'], required: true },
