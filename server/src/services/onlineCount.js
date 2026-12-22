@@ -25,8 +25,13 @@ export function getOnlineCount(tenantId = null) {
   return realOnline + getPoolSize(id);
 }
 
+/**
+ * Pushed to this instance's own clients only (`local`): with several app servers (Redis adapter) each instance
+ * knows only its own connections (the room sizes above are local), and a cluster-wide broadcast of N different
+ * counts would make the number flicker. One server: the same as before.
+ */
 export function broadcastOnlineCount(tenantId = null) {
   const io = getIO();
   if (!io) return;
-  publishToTenant('online:count', { count: getOnlineCount(tenantId) }, { tenantId, io });
+  publishToTenant('online:count', { count: getOnlineCount(tenantId) }, { tenantId, io, local: true });
 }

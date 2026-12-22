@@ -13,18 +13,48 @@ import PlatformWriteGrant from '../models/PlatformWriteGrant.js';
 import Partner from '../models/Partner.js';
 import PartnerOperatorLink from '../models/PartnerOperatorLink.js';
 import PartnerGrant from '../models/PartnerGrant.js';
+import { getSharedStore } from '../scale/sharedStore.js';
 
 const SAFE_TENANT_ROUTE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 // ── Token version cache (30s TTL) ────────────────────────────────────────────
 // Avoids DB hit on every authenticated request while ensuring revoked tokens
 // (password change, email change, role demotion) are rejected within 30 seconds.
+//
+// The cache stays per process (it is only a cache of the User row), but with several app servers two things
+// keep it honest: an invalidation is published on the shared store (Redis with REDIS_URL, scale/sharedStore.js)
+// so every instance drops the entry at once, and a token carrying a NEWER version than the cached one (a
+// refresh rotated it on another instance) re-reads the row instead of being refused. User ids are unique
+// across tenants, so the key needs no tenant.
 const _tokenVersionCache = new Map();
 const TOKEN_VERSION_CACHE_TTL = 30_000;
+export const TOKEN_VERSION_INVALIDATE_CHANNEL = 'auth:token-version:invalidate';
 
-export async function getAuthState(userId) {
-  const cached = _tokenVersionCache.get(userId);
-  if (cached && Date.now() - cached.ts < TOKEN_VERSION_CACHE_TTL) {
+let _invalidationSub = null;
+function subscribeInvalidations() {
+  if (_invalidationSub) return;
+  _invalidationSub = getSharedStore()
+    .subscribe(TOKEN_VERSION_INVALIDATE_CHANNEL, (userId) => { _tokenVersionCache.delete(String(userId)); })
+    .catch((e) => {
+      _invalidationSub = null; // retried on the next request
+      console.warn(`[auth] token-version invalidation channel unavailable: ${e?.message || e}`);
+    });
+}
+function publishInvalidation(userId) {
+  getSharedStore().publish(TOKEN_VERSION_INVALIDATE_CHANNEL, String(userId))
+    .catch((e) => console.warn(`[auth] token-version invalidation not published: ${e?.message || e}`));
+}
+
+/**
+ * @param {string} userId
+ * @param {{ minVersion?: number }} [opts] — the version the caller's token carries: a cached entry below it is
+ *   stale (the version only ever goes up) and is read again
+ */
+export async function getAuthState(userId, { minVersion = 0 } = {}) {
+  subscribeInvalidations();
+  const key = String(userId);
+  const cached = _tokenVersionCache.get(key);
+  if (cached && Date.now() - cached.ts < TOKEN_VERSION_CACHE_TTL && cached.version >= minVersion) {
     return cached;
   }
   // Lazy import to avoid circular dependency at module load time
@@ -35,7 +65,7 @@ export async function getAuthState(userId) {
   // revoked: kayıt yok, askıda (isActive false) veya silinmiş — token'lar anında kesilir.
   const revoked = !user || user.isActive === false || !!user.deletedAt;
   const state = { version: user?.tokenVersion ?? 0, isSeed: user?.isSeed === true, revoked, ts: Date.now() };
-  _tokenVersionCache.set(userId, state);
+  _tokenVersionCache.set(key, state);
   return state;
 }
 
@@ -47,6 +77,7 @@ export async function invalidateUserTokens(userId) {
   const { default: User } = await import('../models/User.js');
   await User.findByIdAndUpdate(userId, { $inc: { tokenVersion: 1 } });
   _tokenVersionCache.delete(String(userId));
+  publishInvalidation(userId);
 }
 
 /**
@@ -63,6 +94,7 @@ export async function invalidateUserTokens(userId) {
  */
 export function invalidateTokenVersionCache(userId) {
   _tokenVersionCache.delete(String(userId));
+  publishInvalidation(userId);
 }
 
 // 2026-09-23: production'da aralıklı, kendiliğinden düzelen 401'ler gözlendi
@@ -108,7 +140,7 @@ export async function requireAuth(req, res, next) {
     }
 
     // Token version check — rejects JWTs issued before last password/email/role change
-    const { version: dbVersion, isSeed, revoked } = await getAuthState(userId);
+    const { version: dbVersion, isSeed, revoked } = await getAuthState(userId, { minVersion: payload.tokenVersion ?? 0 });
     if (isSeed || revoked) {
       console.warn(`[requireAuth] demo/seed/askıdaki/silinmiş hesap reddedildi — ${req.method} ${req.originalUrl}, userId=${payload.id}`);
       return next(createError(401, 'INVALID_TOKEN', 'Token geçersiz'));

@@ -1,8 +1,22 @@
 import jwt from 'jsonwebtoken';
 import StaffAccount from '../models/StaffAccount.js';
+import { getSharedStore } from '../scale/sharedStore.js';
 
 const STAFF_AUTH_CACHE_TTL = 30_000;
 const staffAuthCache = new Map();
+// Several app servers: a revocation drops the entry on every instance (shared store pub/sub), like the
+// player token-version cache (middleware/auth.js).
+export const STAFF_AUTH_INVALIDATE_CHANNEL = 'auth:staff-version:invalidate';
+let invalidationSub = null;
+function subscribeStaffInvalidations() {
+  if (invalidationSub) return;
+  invalidationSub = getSharedStore()
+    .subscribe(STAFF_AUTH_INVALIDATE_CHANNEL, (staffId) => { staffAuthCache.delete(String(staffId)); })
+    .catch((e) => {
+      invalidationSub = null;
+      console.warn(`[staff-auth] invalidation channel unavailable: ${e?.message || e}`);
+    });
+}
 
 function staffAccessSecret() {
   return process.env.JWT_STAFF_SECRET || process.env.JWT_SECRET;
@@ -75,6 +89,8 @@ export function setStaffRefreshCookie(res, token) {
 export async function invalidateStaffTokens(staffId) {
   await StaffAccount.findByIdAndUpdate(staffId, { $inc: { tokenVersion: 1 } });
   staffAuthCache.delete(String(staffId));
+  getSharedStore().publish(STAFF_AUTH_INVALIDATE_CHANNEL, String(staffId))
+    .catch((e) => console.warn(`[staff-auth] invalidation not published: ${e?.message || e}`));
 }
 
 /**
@@ -84,6 +100,7 @@ export async function invalidateStaffTokens(staffId) {
  * this, a session issued by login or refresh was refused for up to 30 s after the previous one was used.
  */
 export async function getStaffAuthState(staffId, { minVersion = 0 } = {}) {
+  subscribeStaffInvalidations();
   const cacheKey = String(staffId);
   const cached = staffAuthCache.get(cacheKey);
   if (cached && Date.now() - cached.ts < STAFF_AUTH_CACHE_TTL && cached.version >= minVersion) {

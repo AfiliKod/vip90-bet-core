@@ -277,9 +277,9 @@ export async function verifyLogin2fa(req, res, next) {
     const { challengeToken, token } = req.validated;
     const ip = req.ip || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || 'unknown';
     const userAgent = req.headers['user-agent'] || 'unknown';
-    const payload = claimChallenge(challengeToken);
+    const payload = await claimChallenge(challengeToken);
     // Eşzamanlı ikinci gönderim: ilki bitene kadar reddedilir (await'ten önce).
-    if (!acquireChallenge(payload.jti)) {
+    if (!(await acquireChallenge(payload.jti))) {
       return next(createError(409, 'CHALLENGE_USED', 'Doğrulama anahtarı kullanılmış'));
     }
     try {
@@ -287,11 +287,11 @@ export async function verifyLogin2fa(req, res, next) {
       const invalid = () => createError(401, 'INVALID_2FA', 'Doğrulama kodu hatalı');
       if (!user || user.isSeed || !user.twoFactorEnabled
         || (user.tokenVersion || 0) !== (payload.tokenVersion || 0)) {
-        markChallengeUsed(payload.jti);
+        await markChallengeUsed(payload.jti);
         return next(createError(401, 'INVALID_CHALLENGE', 'Geçersiz doğrulama anahtarı'));
       }
       if (!user.isActive) {
-        markChallengeUsed(payload.jti);
+        await markChallengeUsed(payload.jti);
         return next(createError(403, 'ACCOUNT_BANNED', 'Hesabınız askıya alınmıştır'));
       }
 
@@ -299,17 +299,17 @@ export async function verifyLogin2fa(req, res, next) {
       const attemptId = await reserveTwoFactorAttempt(user, { ip, userAgent });
       const result = await verifySecondFactor(user, token);
       if (!result.ok) {
-        recordChallengeFailure(payload.jti);
+        await recordChallengeFailure(payload.jti);
         return next(invalid());
       }
       await LoginAttempt.deleteOne({ _id: attemptId });
-      markChallengeUsed(payload.jti);
+      await markChallengeUsed(payload.jti);
       if (result.usedBackupCode) {
         // Koşullu güncelleme: aynı yedek kod iki kez tüketilemez.
         const next2 = writeBackupCodes(result.remainingBackupCodes);
         const upd = await User.updateOne({ _id: user._id, twoFactorBackupCodes: user.twoFactorBackupCodes }, { $set: { twoFactorBackupCodes: next2 } });
         if (upd.modifiedCount !== 1) {
-          recordChallengeFailure(payload.jti);
+          await recordChallengeFailure(payload.jti);
           return next(createError(401, 'INVALID_2FA', 'Doğrulama kodu hatalı'));
         }
       }
@@ -325,7 +325,7 @@ export async function verifyLogin2fa(req, res, next) {
       await enrichWithLockedBalance(user, obj);
       res.json({ accessToken: session.accessToken, user: obj, amr: session.amr });
     } finally {
-      releaseChallenge(payload.jti);
+      await releaseChallenge(payload.jti).catch(() => {});
     }
   } catch (e) { next(e); }
 }

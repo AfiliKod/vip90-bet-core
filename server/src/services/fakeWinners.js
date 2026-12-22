@@ -151,7 +151,8 @@ export function regeneratePool(tenantId = getDefaultTenantId()) {
   if (!io) return;
   const room = clientsRoom(tenantId);
   const roomSize = room ? io.sockets?.adapter?.rooms?.get(room)?.size ?? 0 : io.engine?.clientsCount ?? 0;
-  publishToTenant('online:count', { count: roomSize + pool.length }, { tenantId, io });
+  // Local clients only, like services/onlineCount.js (each instance knows only its own connections).
+  publishToTenant('online:count', { count: roomSize + pool.length }, { tenantId, io, local: true });
 }
 
 /** Oyunun tipik bahis ölçeğine göre kabaca inandırıcı bir kazanç üretir. */

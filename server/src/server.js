@@ -42,6 +42,23 @@ import { runTenancyBoot } from './tenancy/defaultTenant.js';
 import { warnUnstampedUsers } from './tenancy/restamp.js';
 import { startDemoJobs } from './jobs/demoJobs.js';
 import { startCapacitySampler } from './services/capacityMetrics.js';
+import { processRole, servesHttp, runsJobs, platformJobsEnabled } from './config/role.js';
+import { connectSharedStore, closeSharedStore, sharedStoreKind } from './scale/sharedStore.js';
+import { attachSocketAdapter } from './scale/socketAdapter.js';
+import {
+  createDbLease, createLeasedRunner, createLeaseOrphanCheck, leaseSettings, PROCESS_HOLDER_ID,
+} from './scale/jobLease.js';
+import { createServer as createPlainHttpServer } from 'http';
+
+// What this process runs: all (default, one server), web (HTTP + Socket.IO) or worker (background jobs).
+// An unknown ROLE stops the boot here. See config/role.js and docs/product/02-yapilandirma.md "Several app servers".
+let ROLE;
+try {
+  ROLE = processRole();
+} catch (e) {
+  console.error('[scale] ' + e.message);
+  process.exit(1);
+}
 
 try {
   assertTenancyStartup();
@@ -103,6 +120,27 @@ export const io = new Server(httpServer, { cors: providerCorsOptions });
 import { setIO } from './services/socketEmitter.js';
 setIO(io);
 
+// Several app servers (REDIS_URL): the shared store (OAuth state, 2FA challenges, rate-limit counters,
+// token-version invalidations, product modules' locks) and the Socket.IO Redis adapter must be up before
+// anything uses them. With REDIS_URL set and Redis unreachable the process refuses to start: running on
+// private copies of state that must be shared would break logins and broadcasts silently. Without REDIS_URL:
+// in-process, as before.
+let socketAdapter = { kind: 'memory', close: async () => {} };
+try {
+  await connectSharedStore();
+  socketAdapter = await attachSocketAdapter(io);
+} catch (e) {
+  console.error(`[scale] REDIS_URL is set but Redis is not usable (${e?.message || e}); refusing to start`);
+  process.exit(1);
+}
+if (sharedStoreKind() === 'memory' && ROLE !== 'all') {
+  console.warn(`[scale] ROLE=${ROLE} without REDIS_URL: sockets, OAuth state and rate limits are per process — run exactly one web process or set REDIS_URL`);
+}
+// One process (ROLE=all, no REDIS_URL) starts the platform schedulers directly, as before; as soon as the
+// deployment can have several processes they run under one lease (`platform:schedulers`).
+const PLATFORM_LEASED = ROLE !== 'all' || sharedStoreKind() === 'redis';
+console.log(`[scale] role ${ROLE}, shared state ${sharedStoreKind()}, platform schedulers ${PLATFORM_LEASED ? 'leased' : 'direct'}, process ${PROCESS_HOLDER_ID}`);
+
 const PORT = process.env.PORT || 3001;
 
 // Track all intervals for graceful shutdown (Phase E13)
@@ -130,21 +168,34 @@ const clearAllIntervals = () => {
   _intervals.clear();
 };
 
+// Leased background work of this process: stopped and released on shutdown so a standby process takes over
+// at once instead of after the lease TTL.
+let platformRunner = null;
+let workerHealthServer = null;
+let shuttingDown = false;
+
 // Phase E13 — Graceful shutdown
-async function shutdown(signal) {
+async function shutdown(signal, exitCode = 0) {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log(`\n${signal} received, starting graceful shutdown...`);
   try {
     // 1. Yeni istekleri kabul etme
     httpServer.close(() => console.log('✅ HTTP server closed'));
     io.close(() => console.log('✅ Socket.IO closed'));
+    workerHealthServer?.close();
     await extensions.stopJobs();
     // 2. Interval'ları temizle
     clearAllIntervals();
     console.log('✅ Job intervals cleared');
+    // The platform schedulers' lease: released so another process takes over at once.
+    await platformRunner?.stop().catch(() => {});
+    await socketAdapter.close().catch(() => {});
+    await closeSharedStore();
     // 3. DB bağlantısını kapat
     await mongoose.disconnect();
     console.log('✅ MongoDB connection closed');
-    setTimeout(() => process.exit(0), 1000).unref();
+    setTimeout(() => process.exit(exitCode), 1000).unref();
   } catch (e) {
     console.error('Shutdown error:', e);
     process.exit(1);
@@ -185,6 +236,105 @@ process.on('uncaughtException', (err) => {
 // autoIndex and silently break per-tenant uniqueness (migration 0010).
 mongoose.set('autoIndex', false);
 
+/**
+ * The platform's periodic jobs (one set per deployment). One process: started directly. Several: started by
+ * the holder of the `platform:schedulers` lease. None of them has a stop of its own, which is why losing that
+ * lease restarts the process (systemd) rather than run them twice.
+ */
+function startPlatformSchedulers() {
+  startCleanupJob();
+  startBonusExpiryJob();
+  startTournamentsJob();
+  startCloseStaleGameSessionsJob();
+  startKycExpiryJob();
+  startCryptoWithdrawalReconcileJob();
+  // T7.3: daily NGR/billing inputs (custodial + product module figures) at 00:30 UTC.
+  startTenantDailyStatsJob();
+  // Sistem e-postaları: zamanlanmış gönderim işi (varsayılan şablonlar runBootSeed'de).
+  import('./services/systemMail.js')
+    .then((m) => m.startScheduledMailJob())
+    .catch((err) => console.error('startScheduledMailJob error:', err.message));
+  // SMS zamanlanmış gönderim işi — e-posta işiyle aynı model: 15 dk'da bir
+  // `schedule.enabled` olan şablonların vadesini kontrol eder (ilk run
+  // 30 sn sonra; DB bağlanmadan sorgu atmaz).
+  import('./services/smsTemplate.js')
+    .then((m) => m.startScheduledSmsJob())
+    .catch((err) => console.error('startScheduledSmsJob error:', err.message));
+  startWalletCallbackRetryWorker();
+  startStatusTransition(io);
+  startOddsSourceLiveSync(io);
+  startOddsSourceUpcomingSync(io);
+  startDemoJobs()
+    .then((started) => {
+      if (started.length) console.log('[demo] started: ' + started.join(', '));
+    })
+    .catch((err) => console.error('startDemoJobs error:', err.message));
+  // Job'lar tamamen asılıp hiç rapor vermediğinde de bayatlığı yakala
+  startMonitor();
+  startReconciliation();
+}
+
+const platformAlert = (level, category, message, meta) => import('./services/alert.js')
+  .then((m) => m.sendAlert(level, category, message, meta))
+  .catch((err) => console.error('[scale] alert not sent:', err?.message || err));
+
+/** Several processes: the platform schedulers run under one lease; the holder that loses it restarts. */
+async function startLeasedPlatformSchedulers() {
+  const { JobLease } = await import('./models/JobLease.js');
+  const timing = leaseSettings(process.env);
+  if (timing.error) console.warn(`[scale] ${timing.error}`);
+  platformRunner = createLeasedRunner({
+    lease: createDbLease({ key: 'platform:schedulers', collection: JobLease.collection, ttlMs: timing.ttlMs, marginMs: timing.marginMs }),
+    renewMs: timing.renewMs,
+    onAcquire: () => {
+      startPlatformSchedulers();
+      console.log(`[scale] platform schedulers started on ${PROCESS_HOLDER_ID}`);
+    },
+    onLose: (why) => {
+      if (why === 'stopping') return;
+      void platformAlert('CRITICAL', 'job_lease_lost', `Platform schedulers stopped on ${PROCESS_HOLDER_ID}: lease lost (${why}); the process restarts`, { holder: PROCESS_HOLDER_ID, why });
+      void shutdown('PLATFORM_LEASE_LOST', 1);
+    },
+  });
+  await platformRunner.start();
+  if (!platformRunner.isHolder()) console.log(`[scale] platform schedulers: standby (held by ${platformRunner.status().leaseHolder})`);
+}
+
+/** Every process of a leased deployment: alerts when the platform schedulers' lease has had no holder for 2 minutes. */
+function startPlatformLeaseOrphanMonitor() {
+  import('./models/JobLease.js').then(({ JobLease }) => {
+    const check = createLeaseOrphanCheck({ collection: JobLease.collection, prefix: 'platform:', orphanMs: 120_000, alert: platformAlert });
+    const t = setInterval(() => { void check(); }, 30_000);
+    t.unref?.();
+  }).catch((err) => console.error('[scale] platform lease monitor not started:', err?.message || err));
+}
+
+/**
+ * ROLE=worker: no public port. With WORKER_HEALTH_PORT set, `GET /healthz` on WORKER_HEALTH_HOST (default
+ * 127.0.0.1) answers the role, the Mongo state and whether this process holds the platform schedulers' lease
+ * (200 while Mongo is connected, 503 otherwise): for the process supervisor or an internal probe.
+ */
+function startWorkerHealth() {
+  // A worker has no listening socket of its own; keep the event loop alive explicitly.
+  setInterval(() => {}, 60 * 60 * 1000);
+  const port = Number(process.env.WORKER_HEALTH_PORT);
+  if (!port) {
+    console.log(`[scale] role ${ROLE}: no HTTP port (set WORKER_HEALTH_PORT for GET /healthz)`);
+    return;
+  }
+  const host = process.env.WORKER_HEALTH_HOST || '127.0.0.1';
+  workerHealthServer = createPlainHttpServer((req, res) => {
+    if (req.method !== 'GET' || req.url !== '/healthz') { res.writeHead(404).end(); return; }
+    const mongoUp = mongoose.connection.readyState === 1;
+    const body = {
+      role: ROLE, process: PROCESS_HOLDER_ID, mongo: mongoUp ? 'up' : 'down', sharedState: sharedStoreKind(),
+      platformSchedulers: platformRunner ? (platformRunner.isHolder() ? 'held' : 'standby') : 'off',
+    };
+    res.writeHead(mongoUp ? 200 : 503, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+  });
+  workerHealthServer.listen(port, host, () => console.log(`[scale] worker health on http://${host}:${port}/healthz`));
+}
+
 connectDB()
   .then(async () => {
     try {
@@ -212,8 +362,25 @@ connectDB()
     await refreshTenantIdBackfillGate();
     // Single mode: one warning when accounts the backfill left unstamped exist (repair: tenancy-restamp).
     void warnUnstampedUsers();
-    await extensions.startJobs({ app, httpServer, io });
-    httpServer.listen(PORT, () => console.log(`Server running on :${PORT}`));
+    // Product modules' jobs only where jobs run (ROLE=all|worker): a web process starts none. Each module leases
+    // its own work, so several job processes are safe (docs/product/13-product-module-api.md, `jobs`).
+    if (runsJobs(ROLE)) await extensions.startJobs({ app, httpServer, io, role: ROLE });
+    if (servesHttp(ROLE)) {
+      httpServer.listen(PORT, () => console.log(`Server running on :${PORT}${ROLE === 'all' ? '' : ` (role ${ROLE})`}`));
+    } else {
+      startWorkerHealth();
+    }
+    if (PLATFORM_LEASED) startPlatformLeaseOrphanMonitor();
+    if (!runsJobs(ROLE)) {
+      // Socket namespaces and the capacity sampler only; seeds and every job run on the worker process(es).
+      initSocket(io);
+      startCapacitySampler({ io });
+      initCrashGameNamespace(io);
+      initRouletteGameNamespace(io);
+      import('./premium/igames/igamesCasinoService.js').then(m => m.warmCache()).catch(() => {});
+      console.log('[scale] role web: background jobs run on the worker process(es)');
+      return;
+    }
     // O4 — kademeli yönetici yetkileri: varsayılan izin/rol setini oluşturur
     // (idempotent, koleksiyon boşsa doldurur). Daha önce hiçbir yerden
     // çağrılmadığı için Permission/Role koleksiyonları hep boştu.
@@ -244,46 +411,31 @@ connectDB()
     });
     // Yayın öncesi canlı olan modüller (slikair-payment) kayıt yoksa açık tohumlanır (her iki modda)
     seedDefaultEnabledModules().catch(err => console.error('seedDefaultEnabledModules error:', err.message));
-    initSocket(io);
-    // İP-10a: capacity measurement runs in both modes until the İP-10 thresholds.
-    startCapacitySampler({ io });
-    initCrashGameNamespace(io);
-    initRouletteGameNamespace(io);
-    startCleanupJob();
-    startBonusExpiryJob();
-    startTournamentsJob();
-    startCloseStaleGameSessionsJob();
-    startKycExpiryJob();
-    startCryptoWithdrawalReconcileJob();
-    // T7.3: daily NGR/billing inputs (custodial + product module figures) at 00:30 UTC.
-    startTenantDailyStatsJob();
-    // Sistem e-postaları: zamanlanmış gönderim işi (varsayılan şablonlar runBootSeed'de).
-    import('./services/systemMail.js')
-      .then((m) => m.startScheduledMailJob())
-      .catch((err) => console.error('startScheduledMailJob error:', err.message));
-    // SMS zamanlanmış gönderim işi — e-posta işiyle aynı model: 15 dk'da bir
-    // `schedule.enabled` olan şablonların vadesini kontrol eder (ilk run
-    // 30 sn sonra; DB bağlanmadan sorgu atmaz).
-    import('./services/smsTemplate.js')
-      .then((m) => m.startScheduledSmsJob())
-      .catch((err) => console.error('startScheduledSmsJob error:', err.message));
-    startWalletCallbackRetryWorker();
-    startStatusTransition(io);
-    startOddsSourceLiveSync(io);
-    startOddsSourceUpcomingSync(io);
-    startDemoJobs()
-      .then((started) => {
-        if (started.length) console.log('[demo] started: ' + started.join(', '));
-      })
-      .catch((err) => console.error('startDemoJobs error:', err.message));
-    // Job'lar tamamen asılıp hiç rapor vermediğinde de bayatlığı yakala
-    startMonitor();
-    startReconciliation();
+    // Socket namespaces only where clients connect. A worker still emits (schedulers, module jobs): through the
+    // Redis adapter those emits reach the web instances' clients.
+    if (servesHttp(ROLE)) {
+      initSocket(io);
+      // İP-10a: capacity measurement runs in both modes until the İP-10 thresholds.
+      startCapacitySampler({ io });
+      initCrashGameNamespace(io);
+      initRouletteGameNamespace(io);
+    }
+    // Platform schedulers: directly on one process; under the `platform:schedulers` lease when there can be
+    // several. PLATFORM_JOBS=off keeps a worker to the product modules' jobs.
+    if (!PLATFORM_LEASED) {
+      startPlatformSchedulers();
+    } else if (platformJobsEnabled()) {
+      await startLeasedPlatformSchedulers();
+    } else {
+      console.log('[scale] PLATFORM_JOBS=off: this process runs no platform scheduler');
+    }
     // Casino statik cache'ini boot'ta ısıt (best-effort, non-blocking) — ilk
-    // kullanıcı Igames API soğuk maliyetini beklemesin.
-    import('./premium/igames/igamesCasinoService.js')
-      .then(m => m.warmCache())
-      .catch(() => {});
+    // kullanıcı Igames API soğuk maliyetini beklemesin. (Per process: it is a cache.)
+    if (servesHttp(ROLE)) {
+      import('./premium/igames/igamesCasinoService.js')
+        .then(m => m.warmCache())
+        .catch(() => {});
+    }
   })
   .catch(err => {
     console.error('DB connection error:', err.message);

@@ -118,7 +118,7 @@ describe('V14 v2 userinfo kimliği ve link akışı', async () => {
     await clean();
     const u = await User.create({ username: 'v14link1', email: 'v14link1@example.com', password: 'x'.repeat(10), emailVerified: false });
     stubGoogle({ id: 'v14lk1', email: 'attacker@example.com', verified_email: true });
-    const out = await linkGoogleAccount(u._id, 'code', setOAuthState('google', String(u._id)));
+    const out = await linkGoogleAccount(u._id, 'code', await setOAuthState('google', String(u._id)));
     assert.equal(out.googleId, 'v14lk1');
     assert.equal(out.emailVerified, false);
   });
@@ -127,7 +127,7 @@ describe('V14 v2 userinfo kimliği ve link akışı', async () => {
     await clean();
     const u = await User.create({ username: 'v14link2', email: 'v14link2@example.com', password: 'x'.repeat(10), emailVerified: false });
     stubGoogle({ id: 'v14lk2', email: 'V14Link2@Example.COM', verified_email: true });
-    const out = await linkGoogleAccount(u._id, 'code', setOAuthState('google', String(u._id)));
+    const out = await linkGoogleAccount(u._id, 'code', await setOAuthState('google', String(u._id)));
     assert.equal(out.emailVerified, true);
   });
 });

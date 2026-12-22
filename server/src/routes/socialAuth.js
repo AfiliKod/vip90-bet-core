@@ -97,15 +97,18 @@ r.delete('/google', requireAuth, async (req, res, next) => {
 // ── Telegram ────────────────────────────────────────────────────────
 r.get('/telegram', guestOnly, conditionalAuthLimiter, async (req, res, next) => {
   try {
-    res.redirect(getTelegramAuthUrl(null, await getTenantBaseUrl()));
+    res.redirect(await getTelegramAuthUrl(null, await getTenantBaseUrl()));
   } catch (e) { next(e); }
 });
 
 // Telegram Login Widget'ın data-auth-url modu kendi state parametresi
 // eklemiyor — client, widget'ı render etmeden önce buradan taze bir state
 // alıp callback URL'sine kendisi ekler (bkz. LoginTelegramButton.jsx).
-r.get('/telegram/widget-state', conditionalAuthLimiter, (req, res) => {
-  res.json({ state: setOAuthState('telegram'), botUsername: process.env.TELEGRAM_BOT_USERNAME || null });
+r.get('/telegram/widget-state', conditionalAuthLimiter, async (req, res, next) => {
+  try {
+    // The state lives in the shared store (Redis with REDIS_URL): an unreachable store is a 5xx, not a crash.
+    res.json({ state: await setOAuthState('telegram'), botUsername: process.env.TELEGRAM_BOT_USERNAME || null });
+  } catch (e) { next(e); }
 });
 
 r.get('/telegram/callback', async (req, res, next) => {
@@ -125,7 +128,7 @@ r.get('/telegram/callback', async (req, res, next) => {
 
 r.post('/telegram/link', requireAuth, async (req, res, next) => {
   try {
-    res.json({ url: getTelegramAuthUrl(req.user.id, await getTenantBaseUrl()) });
+    res.json({ url: await getTelegramAuthUrl(req.user.id, await getTenantBaseUrl()) });
   } catch (e) { next(e); }
 });
 

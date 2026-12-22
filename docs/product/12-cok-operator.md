@@ -100,7 +100,7 @@ A product module whose play never passes through the custodial ledger reports da
 
 **Custodial-only tenants.** Without module rows a tenant's daily rows are the unchanged `TenantDailyStat` documents, so its statements, reports and metrics are identical to before (no new fields).
 
-**Daily aggregation.** The server aggregates every active or suspended tenant's statistics daily at 00:30 UTC for yesterday and today (custodial row in the tenant's active currency, then each entitled module source with its own look-back). The run is idempotent: it rewrites the same keys. CORE has no distributed job lock; run one application instance (a second one only repeats the same work).
+**Daily aggregation.** The server aggregates every active or suspended tenant's statistics daily at 00:30 UTC for yesterday and today (custodial row in the tenant's active currency, then each entitled module source with its own look-back). The run is idempotent: it rewrites the same keys. With several app servers it runs in the one process that holds the platform scheduler lease (`platform:schedulers`, [02 — Configuration § Several app servers](02-yapilandirma.md#several-app-servers)); a single install runs it directly.
 
 ## N6 Scope Gates
 
