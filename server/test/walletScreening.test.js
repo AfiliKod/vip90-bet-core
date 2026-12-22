@@ -3,10 +3,13 @@
 // call), the cache and fail-closed behaviour, the policy rule. Pure: no database (walletScreeningTenancy.test.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadScreeningConfig, MOCK_OVERRIDE_VALUE } from '../src/compliance/screening/config.js';
 import {
-  createScreeningService, createProvider, verdictOf, SCREENING_UNAVAILABLE,
+  loadScreeningConfig, MOCK_OVERRIDE_VALUE, PROVIDERS, PROVIDER_ADDRESS_KINDS, providerSupports,
+} from '../src/compliance/screening/config.js';
+import {
+  createScreeningService, createProvider, verdictOf, SCREENING_UNAVAILABLE, SCREENING_UNSUPPORTED_CHAIN,
 } from '../src/compliance/screening/index.js';
+import { layerTronCapability } from '../src/compliance/screening/tron.js';
 import { createTtlCache } from '../src/compliance/screening/cache.js';
 import { createChainalysisSanctionsProvider, createChainalysisRiskProvider } from '../src/compliance/screening/providers/chainalysis.js';
 import { createTrmProvider } from '../src/compliance/screening/providers/trm.js';
@@ -414,7 +417,7 @@ test('oracle: an RPC error, no contract, a non-boolean or a TRON address are err
   assert.match((await rejects(tron.screen(TRON, { kind: 'tron' })))?.message || '', /EVM addresses only/);
 });
 
-test('oracle through the service: results cached, an outage is 503 SCREENING_UNAVAILABLE, a TRON address too', async () => {
+test('oracle through the service: results cached, an outage is 503 SCREENING_UNAVAILABLE, a TRON address SCREENING_UNSUPPORTED_CHAIN', async () => {
   let down = false;
   const f = rpcStub(() => (down ? { error: { code: -32603, message: 'down' } } : word(0)));
   const cfg = load({ provider: 'chainalysis-oracle', rpcUrl: oracleCfg.rpcUrl });
@@ -425,7 +428,53 @@ test('oracle through the service: results cached, an outage is 503 SCREENING_UNA
   assert.equal((await svc.screen(WALLET)).decision, 'clear', 'served from the cache');
   assert.equal(f.calls.length, 1);
   assert.equal((await rejects(svc.screen('0x' + 'b2'.repeat(20))))?.code, SCREENING_UNAVAILABLE);
-  assert.equal((await rejects(svc.screen(TRON)))?.code, SCREENING_UNAVAILABLE);
+  const calls = f.calls.length;
+  const unsupported = await rejects(svc.screen(TRON));
+  assert.equal(unsupported?.code, SCREENING_UNSUPPORTED_CHAIN);
+  assert.equal(unsupported?.status, 503, 'a caller that does not know the code fails closed');
+  assert.equal(unsupported?.kind, 'tron');
+  assert.equal(f.calls.length, calls, 'the oracle is not asked about a TRON address');
+  assert.equal(svc.supports('tron'), false);
+  assert.equal(svc.supports('evm'), true);
+});
+
+// ── chain capability ────────────────────────────────────────────────────────
+
+test('capability: every provider declares its address kinds; the oracle is EVM-only, the keyed vendors screen TRON', () => {
+  assert.deepEqual(Object.keys(PROVIDER_ADDRESS_KINDS).sort(), [...PROVIDERS].sort(), 'no provider without a declaration');
+  assert.equal(providerSupports('chainalysis-oracle', 'tron'), false);
+  assert.equal(providerSupports('chainalysis-oracle', 'evm'), true);
+  for (const p of ['chainalysis-sanctions', 'chainalysis-risk', 'trm', 'elliptic', 'mock']) assert.equal(providerSupports(p, 'tron'), true, p);
+  assert.equal(providerSupports('nobody', 'evm'), false);
+});
+
+test('capability: an unsupported kind is refused before the vendor even when the layer is misconfigured; `none` asks nobody', async () => {
+  // The oracle without an RPC URL in production: misconfigured, but a TRON address is a chain question.
+  const cfg = load({ provider: 'chainalysis-oracle' }, { NODE_ENV: 'production' });
+  assert.ok(cfg.misconfigured);
+  const svc = createScreeningService(cfg, { log: quiet, env: {} });
+  assert.equal((await rejects(svc.screen(TRON)))?.code, SCREENING_UNSUPPORTED_CHAIN);
+  assert.equal((await rejects(svc.screen(WALLET)))?.code, SCREENING_UNAVAILABLE);
+  const off = createScreeningService(loadScreeningConfig({ settings: {}, env: {}, optional: true }), { log: quiet, env: {} });
+  assert.equal((await off.screen(TRON)).decision, 'clear');
+  assert.equal(off.supports('tron'), true);
+  // An injected adapter may declare its own kinds.
+  const evmOnly = createScreeningService(load({ provider: 'mock' }), {
+    log: quiet, env: {}, provider: { name: 'stub', addressKinds: ['evm'], screen: async () => ({ decision: 'clear' }) },
+  });
+  assert.equal((await rejects(evmOnly.screen(TRON)))?.code, SCREENING_UNSUPPORTED_CHAIN);
+});
+
+test('capability of a layer for TRON: provider, configuration and the platform layer switched off', () => {
+  const prod = { NODE_ENV: 'production', SCREENING_ORACLE_RPC_URLS: '42161=https://rpc.test' };
+  assert.equal(layerTronCapability({}, { optional: false, env: prod }).capable, false, 'the production default (oracle) is EVM-only');
+  assert.match(layerTronCapability({}, { optional: false, env: prod }).reason, /cannot screen TRON/);
+  assert.equal(layerTronCapability({ provider: 'trm', apiKey: 'k' }, { optional: false, env: prod }).capable, true);
+  const noKey = layerTronCapability({ provider: 'trm' }, { optional: false, env: prod });
+  assert.equal(noKey.capable, false, 'a TRON vendor without its key is not configured');
+  assert.match(noKey.reason, /API key/);
+  assert.deepEqual(layerTronCapability({}, { optional: true, env: prod }), { provider: 'none', enabled: false, capable: true, reason: null });
+  assert.equal(layerTronCapability({ provider: 'chainalysis-oracle' }, { optional: true, env: prod }).capable, false);
 });
 
 test('a provider that cannot be built (oracle on an unknown chain, injected config) refuses all screening', async () => {
@@ -447,4 +496,17 @@ test('policy: walletScreening.mode merges strictest-wins; no level says anything
   assert.equal(mergeRules([{ walletScreening: { mode: 'report' } }, { walletScreening: { mode: 'enforce' } }]).walletScreening.mode, 'enforce');
   assert.equal(mergeRules([{ walletScreening: { mode: 'enforce' } }, { walletScreening: { mode: 'off' } }]).walletScreening.mode, 'enforce',
     'a lower level cannot loosen');
+});
+
+test('policy: walletScreening.tron defaults to monitor; stated enforce wins, then a legacy enforce (mode enforce, no tron)', () => {
+  assert.deepEqual(normalizeRules({}).walletScreening, { mode: null, tron: null });
+  assert.equal(normalizeRules({ walletScreening: { tron: 'maybe' } }).walletScreening.tron, null);
+  const ws = (levels) => { const w = mergeRules(levels).walletScreening; return `${w.tron}/${w.tronSource}`; };
+  assert.equal(ws([{}, {}]), 'monitor/default');
+  assert.equal(ws([{ walletScreening: { mode: 'report' } }]), 'monitor/default', 'report says nothing about TRON');
+  assert.equal(ws([{ walletScreening: { mode: 'enforce' } }]), 'enforce/legacy', 'stored before the rule existed: unchanged');
+  assert.equal(ws([{ walletScreening: { mode: 'enforce', tron: 'monitor' } }]), 'monitor/policy');
+  assert.equal(ws([{ walletScreening: { mode: 'enforce' } }, { walletScreening: { mode: 'enforce', tron: 'monitor' } }]), 'enforce/legacy',
+    'a lower level cannot loosen a legacy enforce');
+  assert.equal(ws([{ walletScreening: { mode: 'enforce' } }, { walletScreening: { tron: 'enforce' } }]), 'enforce/policy');
 });

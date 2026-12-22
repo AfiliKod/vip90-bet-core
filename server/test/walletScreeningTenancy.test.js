@@ -404,4 +404,168 @@ describe('wallet screening per operator (database)', () => {
       }
     });
   });
+
+  describe('TRON (TRC20) with an EVM-only provider', () => {
+    const PROD = { NODE_ENV: 'production', SCREENING_ORACLE_RPC_URLS: '42161=https://rpc.example.test/arb' };
+    let tD; let tE; let platformStore; let admin; let CompliancePolicy;
+    const tronDeps = () => ({ operatorStore: store, platformStore, env: PROD });
+
+    before(async () => {
+      ({ default: CompliancePolicy } = await import('../src/models/CompliancePolicy.js'));
+      admin = await import('../src/compliance/screening/admin.js');
+      platformStore = settings.createPlatformScreeningStore({ env: {}, ttlMs: 0 });
+      // D: no provider set (production default: the EVM-only Sanctions Oracle). E: TRM, which screens TRON.
+      [tD, tE] = await Tenant.create([
+        { key: 'scr-d', name: 'D', status: 'active' },
+        { key: 'scr-e', name: 'E', status: 'active' },
+      ]);
+      const e = settings.parseScreeningSettings({ provider: 'trm', apiKey: 'key-e', baseUrl: 'https://vendor-e.test' });
+      await store.update(e.patch, { tenantId: String(tE._id), brandId: null, scope: 'tenant' });
+      process.env.CRYPTO_SEED_PHRASE = TEST_MNEMONIC;
+    });
+    after(() => {
+      delete process.env.CRYPTO_SEED_PHRASE;
+      guardMod.setWalletScreeningGuardForTests();
+      globalThis.fetch = realFetch;
+    });
+
+    /** Oracle JSON-RPC (EVM) and TRM (TRON and EVM): TRM lists T_BAD. */
+    function tronFetch() {
+      const calls = [];
+      const fn = async (url, init) => {
+        calls.push({ url: String(url), body: init.body });
+        if (String(url).includes('rpc.example.test')) {
+          const req = JSON.parse(init.body);
+          return { status: 200, text: async () => JSON.stringify({ jsonrpc: '2.0', id: req.id, result: '0x' + '0'.padStart(64, '0') }) };
+        }
+        const [entry] = JSON.parse(init.body);
+        const bad = entry.address === T_BAD;
+        return { status: 200, text: async () => JSON.stringify([{ address: entry.address, addressRiskIndicators: [], entities: [], addressSubmitted: entry.address, chain: entry.chain, accountExternalId: entry.accountExternalId, ...(bad ? { addressRiskIndicators: [{ category: 'Sanctions', riskType: 'OWNERSHIP', categoryRiskScoreLevelLabel: 'Severe' }] } : {}) }]) };
+      };
+      fn.calls = calls;
+      return fn;
+    }
+    function prodGuard(fetch = tronFetch()) {
+      const layers = new Map();
+      return guardMod.createWalletScreeningGuard({
+        operatorLayer: (tenantId) => {
+          const key = String(tenantId);
+          if (!layers.has(key)) layers.set(key, screening.createOperatorScreening({ tenantId, store, env: PROD, deps: { fetch, log: quiet } }));
+          return layers.get(key);
+        },
+        platformLayer: null,
+        log: quiet,
+      });
+    }
+
+    it('policy writes: `mode: enforce` stores tron monitor by default; tron enforce needs a TRON-capable provider, per operator', async () => {
+      const d = await svc.writePolicy({ level: 'operator', tenantId: tD._id, rules: { walletScreening: { mode: 'enforce' } }, tronDeps: tronDeps() });
+      assert.deepEqual(d.rules.walletScreening, { mode: 'enforce', tron: 'monitor' });
+      const refused = await rejects(svc.writePolicy({
+        level: 'operator', tenantId: tD._id, rules: { walletScreening: { mode: 'enforce', tron: 'enforce' } }, tronDeps: tronDeps(),
+      }));
+      assert.equal(refused?.status, 409);
+      assert.equal(refused?.code, 'SCREENING_TRON_VENDOR_REQUIRED');
+      assert.match(refused.message, /cannot screen TRON/);
+      assert.equal((await svc.latestPolicy(svc.operatorScopeKey(tD._id))).version, d.version, 'nothing written');
+      // E has TRM: the same rule is accepted for E, and D's refusal says nothing about E.
+      const e = await svc.writePolicy({
+        level: 'operator', tenantId: tE._id, rules: { walletScreening: { mode: 'enforce', tron: 'enforce' } }, tronDeps: tronDeps(),
+      });
+      assert.equal(e.rules.walletScreening.tron, 'enforce');
+      // The platform and jurisdiction levels cannot enforce TRON for every operator at once.
+      const platform = await rejects(svc.writePolicy({ level: 'platform', rules: { walletScreening: { tron: 'enforce' } }, tronDeps: tronDeps() }));
+      assert.equal(platform?.code, 'SCREENING_TRON_ENFORCE_OPERATOR_ONLY');
+    });
+
+    it('monitor: D\'s TRON deposit and withdrawal go through, SCREENING_UNSUPPORTED_CHAIN in D\'s log only; E screens TRON and refuses', async () => {
+      const guard = prodGuard();
+      const d = await runWithTenant(tD._id, () => guard.assert({ address: T_BAD, action: 'deposit', userId: null }));
+      assert.equal(d.allow, true);
+      assert.equal(d.outcome, 'unsupported_chain');
+      assert.deepEqual(d.unsupported, ['operator']);
+      const rowsD = await runWithTenant(tD._id, () => ComplianceDecision.find({ 'reasons.code': 'SCREENING_UNSUPPORTED_CHAIN' }).lean());
+      assert.equal(rowsD.length, 1);
+      assert.equal(rowsD[0].allowed, true);
+      assert.equal(rowsD[0].reasons[0].rule, 'walletScreening.operator.chainalysis-oracle.tron (monitor)');
+      assert.equal(String(rowsD[0].tenantId), String(tD._id));
+      // E: the same address is screened by TRM and refused; nothing unsupported is logged for E.
+      const e = await rejects(runWithTenant(tE._id, () => guard.assert({ address: T_BAD, action: 'withdraw' })));
+      assert.equal(e?.code, 'SCREENING_DENIED');
+      assert.equal(await runWithTenant(tE._id, () => ComplianceDecision.countDocuments({ 'reasons.code': 'SCREENING_UNSUPPORTED_CHAIN' })), 0);
+      // EVM addresses are still screened by D's oracle.
+      assert.equal((await runWithTenant(tD._id, () => guard.assert({ address: W, action: 'withdraw' }))).outcome, 'clear');
+    });
+
+    it('check-deposit on D (enforce + tron monitor, oracle only): credited, not answered 503', async () => {
+      guardMod.setWalletScreeningGuardForTests(prodGuard());
+      const u = await runWithTenant(tD._id, () => User.create({ username: 'scrtd', email: 'scrtd@test.local', password: 'Password1', balance: 10, cryptoDepositIndex: 21 }));
+      const addr = deriveDepositAddress(21);
+      globalThis.fetch = async (url) => {
+        const m = String(url).match(/\/v1\/accounts\/([^/]+)\/transactions\/trc20/);
+        if (m) return { ok: true, json: async () => ({ data: m[1] === addr ? [{ transaction_id: 'd1'.repeat(32), to: addr, from: T_CLEAN, value: '5000000', type: 'Transfer' }] : [] }) };
+        return { ok: true, json: async () => ({ data: [] }) };
+      };
+      const layer = cryptoRouter.stack.find((l) => l.route?.path === '/check-deposit' && l.route.methods.post);
+      const out = { status: 200, body: null, err: null };
+      const res = { status(c) { out.status = c; return this; }, json(b) { out.body = b; return this; } };
+      await runWithTenant(tD._id, () => layer.route.stack.at(-1).handle({ user: { id: String(u._id) } }, res, (e) => { out.err = e ?? null; }));
+      assert.equal(out.err, null, out.err?.message);
+      assert.equal(out.body.credited.length, 1);
+      assert.equal(out.body.screeningHeld, undefined);
+    });
+
+    it('legacy: a stored enforce without the TRON rule keeps answering 503 and the settings view warns; re-saving keeps it', async () => {
+      // As stored before walletScreening.tron existed (written directly, like an old version).
+      const latest = await svc.latestPolicy(svc.operatorScopeKey(tD._id));
+      await CompliancePolicy.create({
+        scopeKey: svc.operatorScopeKey(tD._id), level: 'operator', tenantId: tD._id, version: latest.version + 1,
+        rules: { walletScreening: { mode: 'enforce' } }, createdVia: 'tenant',
+      });
+      svc.invalidatePolicyCache();
+      const guard = prodGuard();
+      const e = await rejects(runWithTenant(tD._id, () => guard.assert({ address: T_CLEAN, action: 'withdraw' })));
+      assert.equal(e?.status, 503, 'unchanged: every TRON request refused');
+      assert.equal(e?.code, 'SCREENING_UNAVAILABLE');
+      const view = await admin.screeningSettingsView(store, { tenantId: String(tD._id), brandId: null }, { optional: false, env: PROD });
+      assert.equal(view.status.tron.capable, false);
+      assert.equal(view.status.tron.rule, 'enforce');
+      assert.equal(view.status.tron.source, 'legacy');
+      assert.match(view.status.tron.warning, /every TRON deposit and withdrawal is refused with 503/);
+      assert.ok(view.status.warnings.includes(view.status.tron.warning));
+      // Re-saving for another reason (same mode, no TRON rule) does not silently switch it to monitor.
+      const again = await svc.writePolicy({
+        level: 'operator', tenantId: tD._id, rules: { minimumAge: 21, walletScreening: { mode: 'enforce' } }, tronDeps: tronDeps(),
+      });
+      assert.equal(again.rules.walletScreening.tron, null);
+      svc.invalidatePolicyCache();
+      assert.equal((await svc.resolvePolicy({ tenantId: tD._id, useCache: false })).rules.walletScreening.tronSource, 'legacy');
+      // Stating monitor ends it.
+      await svc.writePolicy({ level: 'operator', tenantId: tD._id, rules: { walletScreening: { mode: 'enforce', tron: 'monitor' } }, tronDeps: tronDeps() });
+      svc.invalidatePolicyCache();
+      assert.equal((await runWithTenant(tD._id, () => guard.assert({ address: T_CLEAN, action: 'withdraw' }))).outcome, 'unsupported_chain');
+      const after = await admin.screeningSettingsView(store, { tenantId: String(tD._id), brandId: null }, { optional: false, env: PROD });
+      assert.match(after.status.tron.warning, /recorded as SCREENING_UNSUPPORTED_CHAIN/);
+    });
+
+    it('settings API: an operator enforcing TRON cannot switch to an EVM-only provider; another TRON vendor is fine', async () => {
+      const scopeE = { tenantId: String(tE._id), brandId: null, scope: 'tenant' };
+      const reqOf = (body) => ({ body, staff: { id: null } });
+      const refused = await rejects(admin.writeScreeningSettings(store, scopeE, reqOf({ provider: 'chainalysis-oracle' }), { optional: false, env: PROD }));
+      assert.equal(refused?.status, 409);
+      assert.equal(refused?.code, 'SCREENING_TRON_VENDOR_REQUIRED');
+      assert.equal((await store.getAll({ tenantId: String(tE._id), brandId: null })).provider, 'trm', 'nothing stored');
+      const view = await admin.writeScreeningSettings(store, scopeE,
+        reqOf({ provider: 'chainalysis-sanctions', apiKey: 'key-e2', baseUrl: 'https://vendor-e.test' }), { optional: false, env: PROD });
+      assert.equal(view.status.tron.capable, true);
+      assert.equal(view.status.tron.warning, null);
+      // The platform layer cannot become EVM-only while an operator enforces TRON either.
+      const platformRefused = await rejects(admin.writeScreeningSettings(platformStore, { tenantId: null, brandId: null, scope: 'platform' },
+        reqOf({ provider: 'chainalysis-oracle' }), { optional: true, env: PROD }));
+      assert.equal(platformRefused?.code, 'SCREENING_TRON_VENDOR_REQUIRED');
+      // D (tron monitor) may switch providers freely: nothing enforces TRON there.
+      const scopeD = { tenantId: String(tD._id), brandId: null, scope: 'tenant' };
+      await admin.writeScreeningSettings(store, scopeD, reqOf({ provider: 'chainalysis-oracle' }), { optional: false, env: PROD });
+    });
+  });
 });
