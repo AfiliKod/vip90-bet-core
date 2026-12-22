@@ -26,7 +26,9 @@ import { createError } from '../../middleware/error.js';
 import Tenant from '../../models/Tenant.js';
 import { resolvePolicy } from '../service.js';
 import { loadScreeningConfig } from './config.js';
-import { operatorScreeningStore, platformScreeningStore, parseScreeningSettings, SCREENING_SECRET_NAMES } from './settings.js';
+import {
+  operatorScreeningStore, platformScreeningStore, parseScreeningSettings, notifyScreeningSettingsChanged, SCREENING_SECRET_NAMES,
+} from './settings.js';
 import { layerTronCapability, tronCapability, tronVendorRequired } from './tron.js';
 
 /** The effective TRON rule of a tenant, or null when the policy cannot be read (no database). */
@@ -127,6 +129,8 @@ export async function writeScreeningSettings(store, scope, req, { optional, env 
   await assertTronStillScreened(store, scope, parsed, { optional, env });
   await store.update(parsed.patch, { clear: parsed.clear, adminId: req.staff?.id ?? req.user?.id ?? null, ...scope });
   store.invalidate();
+  // Every other store of the layer (a product module's, other app servers') drops its 30 s copy now.
+  notifyScreeningSettingsChanged(store.screeningLayer ?? (optional ? 'platform' : 'operator'), optional ? null : scope.tenantId);
   const out = await screeningSettingsView(store, { tenantId: scope.tenantId, brandId: scope.brandId }, { optional, env });
   req.auditAfter = { settings: out.settings.map(({ key, value, source }) => ({ key, value, source })) };
   return out;

@@ -200,6 +200,45 @@ describe('wallet screening per operator (database)', () => {
     await local.update({ apiKey: 'key-a' }, { tenantId: String(tA._id), brandId: null, scope: 'tenant' });
   });
 
+  it('a settings write reaches every store at once (other stores of this process, other processes), per tenant', async () => {
+    const admin = await import('../src/compliance/screening/admin.js');
+    const { getSharedStore } = await import('../src/scale/sharedStore.js');
+    // Two stores with the default 30 s cache, like CORE's own and a product module's (its own env shim).
+    const writer = settings.createOperatorScreeningStore({ env: {} });
+    const reader = settings.createOperatorScreeningStore({ env: {} });
+    const tid = (t) => ({ tenantId: String(t._id), brandId: null });
+    assert.equal((await reader.getAll(tid(tA))).baseUrl, 'https://vendor-a.test');
+    assert.equal((await reader.getAll(tid(tB))).baseUrl, 'https://vendor-b.test');
+    // B changes behind every cache (another process's write, before its message arrives).
+    await Setting.updateOne({ key: 'screening.baseUrl', tenantId: tB._id, scope: 'tenant' }, { $set: { value: 'https://vendor-b2.test' } });
+
+    await admin.writeScreeningSettings(writer, { tenantId: String(tA._id), brandId: null, scope: 'tenant' },
+      { body: { baseUrl: 'https://vendor-a2.test' }, staff: { id: null } }, { optional: false });
+    assert.equal((await reader.getAll(tid(tA))).baseUrl, 'https://vendor-a2.test', 'the other store sees A\'s write at once');
+    assert.equal((await reader.getAll(tid(tB))).baseUrl, 'https://vendor-b.test', 'B\'s cached copy is not dropped by A\'s write');
+
+    // A message from another process (the shared store's channel) drops that tenant's copy here.
+    await getSharedStore().publish(settings.SCREENING_SETTINGS_CHANNEL, JSON.stringify({ layer: 'operator', tenantId: String(tB._id) }));
+    await new Promise((r) => { setImmediate(r); });
+    assert.equal((await reader.getAll(tid(tB))).baseUrl, 'https://vendor-b2.test');
+
+    // The platform layer the same way.
+    const platformWriter = settings.createPlatformScreeningStore({ env: {} });
+    const platformReader = settings.createPlatformScreeningStore({ env: {} });
+    assert.equal((await platformReader.getAll({ tenantId: null, brandId: null })).provider, '');
+    await admin.writeScreeningSettings(platformWriter, { tenantId: null, brandId: null, scope: 'platform' },
+      { body: { provider: 'none' }, staff: { id: null } }, { optional: true });
+    assert.equal((await platformReader.getAll({ tenantId: null, brandId: null })).provider, 'none');
+    assert.throws(() => settings.notifyScreeningSettingsChanged('other'), /unknown screening layer/);
+
+    await Setting.updateOne({ key: 'screening.baseUrl', tenantId: tB._id, scope: 'tenant' }, { $set: { value: 'https://vendor-b.test' } });
+    await Setting.deleteMany({ key: /^platformScreening\./ });
+    const restore = settings.parseScreeningSettings({ baseUrl: 'https://vendor-a.test' });
+    await store.update(restore.patch, { tenantId: String(tA._id), brandId: null, scope: 'tenant' });
+    settings.notifyScreeningSettingsChanged('operator');
+    settings.notifyScreeningSettingsChanged('platform');
+  });
+
   it('production guard per caller chain: the testnet demo override works on a testnet only, never without a chain', async () => {
     const demoEnv = { NODE_ENV: 'production', SCREENING_ALLOW_MOCK_IN_PRODUCTION: 'testnet-demo' };
     const onTestnet = screening.createOperatorScreening({ tenantId: tC._id, chainId: 421614, store, env: demoEnv, deps: { log: quiet } });

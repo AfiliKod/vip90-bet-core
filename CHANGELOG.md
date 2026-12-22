@@ -33,6 +33,13 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 **Operatör için:** göç gerekmez. TRC20 yatırımlarını gerçekten taramak için operatöre TRON tarayabilen bir sağlayıcı (Chainalysis API, TRM, Elliptic) tanımlayın; sağlayıcıların TRON kapsamı canlıya çıkmadan teyit edilmeli. `REDIS_URL` ile hız sınırı anahtarları `rl:<sınır>:t:<kiracı>|<ip>` ve `rl:<sınır>-ip-ceiling:<ip>` olur (eski anahtarlar pencere bitince düşer). Ayrıntı: `docs/product/14-compliance-policy.md` § TRON (TRC20), `docs/product/05-api-referansi.md` § Rate limiting.
 
+### Cüzdan taraması ayarı değişikliği her depoya hemen ulaşır
+
+**Değişti**
+- Tarama ayarı yazıldığında (`PUT /api/admin/compliance/screening`, `PUT /api/platform/compliance/screening-settings`) katmanın 30 sn'lik önbelleği yalnız yazan depoda değil, süreçteki her tarama deposunda hemen düşer (CORE'un fabrikalarıyla kurulan bir ürün modülünün depoları dahil; operatör katmanında yalnız o kiracınınki) ve değişiklik paylaşılan deponun `compliance:screening-settings:invalidate` kanalında yayımlanır; `REDIS_URL` ile her uygulama sunucusu da kendi kopyasını düşürür. Kaçan bir mesaj 30 sn'lik süreye geri düşer. `notifyScreeningSettingsChanged(layer, tenantId)` (`server/src/compliance/screening/settings.js`). (`docs/product/14-compliance-policy.md`)
+
+**Operatör için:** göç yok; yapılandırma değişmez.
+
 ### Tarama tutmalı kripto yatırımlar için personel akışı, noncustodial operatörde elle bakiye değişikliği yok
 
 **Eklendi**
