@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import { readFile } from 'fs/promises';
 import { readFileSync } from 'fs';
 import { seoStore } from './store.js';
+import { getTenancyMode } from '../config/tenancy.js';
 import {
   buildSeoTags, injectIntoHtml, seoCspExtras, buildRobotsTxt, buildSitemapXml,
   resolveBaseUrl, isPrivatePath,
@@ -226,11 +227,18 @@ const helmetOptions = csp => ({
 });
 
 /**
- * helmet middleware'i. Dev'de CSP kapalı (HMR). Prod'da SEO ayarına göre CSP
- * istek başına seçilir; helmet örnekleri kimlik kombinasyonuna göre önbelleklenir
- * (en çok 8 farklı örnek). /api istekleri ek alan adı almaz (JSON yanıtlar).
+ * helmet middleware'i. Dev'de CSP kapalı (HMR). Prod'da tek kiracılı modda SEO
+ * ayarına göre CSP istek başına seçilir; çok kiracılı (multi) modda bu katman
+ * kiracı çözümlemesinden önce çalıştığı için yalnızca temel CSP başlığını yazar
+ * (kiracıya özel SEO ve modül CSP kaynakları `resolveTenantHost` sonrasında
+ * `createModuleCsp` içinde uygulanır). /api istekleri ek alan adı almaz.
  */
-export function createSecurityHeaders({ isProd, store = seoStore } = {}) {
+export function createSecurityHeaders({
+  isProd,
+  store = seoStore,
+  includeSeo,
+  getTenancyMode: resolveMode = getTenancyMode,
+} = {}) {
   if (!isProd) return helmet(helmetOptions(false));
   const cache = new Map();
   const forSeo = seo => {
@@ -241,36 +249,51 @@ export function createSecurityHeaders({ isProd, store = seoStore } = {}) {
   };
   return async (req, res, next) => {
     let seo = null;
-    if (!req.path.startsWith('/api/')) {
+    const readSeo = includeSeo !== undefined ? Boolean(includeSeo) : resolveMode() !== 'multi';
+    if (readSeo && !req.path.startsWith('/api/')) {
       try { seo = await store.get(); } catch { /* ek alan adı yok */ }
     }
     forSeo(seo)(req, res, next);
   };
 }
 
-/** Most distinct module policies kept compiled (one per tenant RPC origin, for example). */
+/** Most distinct post-tenant policies kept compiled (one per tenant SEO/RPC combination). */
 const MODULE_CSP_CACHE_LIMIT = 256;
 
 /**
- * Product-module CSP sources (`cspDirectives` manifest hook, docs/product/13-product-module-api.md).
- * Mounted after tenant host resolution, because the sources depend on the tenant's entitlements:
- * when an entitled module contributes sources to a non-API response, the policy set by
- * {@link createSecurityHeaders} is replaced by the same policy plus those sources. Without
- * contributions (CORE alone, an unentitled tenant, /api) the response keeps the earlier policy.
- * Dev has no CSP, so nothing is added there.
- * @param {{ isProd: boolean, store?: object, moduleDirectives?: (req) => Promise<Record<string, string[]>> }} options
+ * Post-tenant CSP middleware: applies tenant-scoped SEO analytics hosts (in multi mode, where
+ * {@link createSecurityHeaders} ran before tenant resolution and set only the base policy) and
+ * product-module CSP sources (`cspDirectives` manifest hook, docs/product/13-product-module-api.md).
+ * Mounted after `resolveTenantHost`, inside `runWithTenant`. When neither the tenant's SEO config
+ * nor an entitled module adds sources (or on `/api/*` or platform host without a tenant), the
+ * response keeps the earlier base policy. Dev has no CSP, so nothing is added there.
+ * @param {{ isProd: boolean, store?: object, moduleDirectives?: (req) => Promise<Record<string, string[]>>, getTenancyMode?: () => 'single'|'multi' }} options
  */
-export function createModuleCsp({ isProd, store = seoStore, moduleDirectives } = {}) {
-  if (!isProd || typeof moduleDirectives !== 'function') return (req, res, next) => next();
+export function createModuleCsp({
+  isProd,
+  store = seoStore,
+  moduleDirectives,
+  getTenancyMode: resolveMode = getTenancyMode,
+} = {}) {
+  if (!isProd) return (req, res, next) => next();
   const cache = new Map();
   return async (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
     try {
-      const extras = await moduleDirectives(req);
-      if (!extras || !Object.keys(extras).length) return next();
+      const isMulti = resolveMode() === 'multi';
+      const extras = typeof moduleDirectives === 'function' ? await moduleDirectives(req) : null;
+      const hasModuleExtras = Boolean(extras && Object.keys(extras).length);
+      const applyTenantSeo = isMulti && Boolean(req.tenant);
+      if (!hasModuleExtras && !applyTenantSeo) return next();
+
       let seo = null;
-      try { seo = await store.get(); } catch { /* ek alan adı yok */ }
-      const d = buildCspDirectives(seo, extras);
+      if (!isMulti || req.tenant) {
+        try { seo = await store.get(); } catch { /* ek alan adı yok */ }
+      }
+      const hasSeoExtras = Object.keys(seoCspExtras(seo)).length > 0;
+      if (!hasModuleExtras && !hasSeoExtras) return next();
+
+      const d = buildCspDirectives(seo, extras || {});
       const key = JSON.stringify(d);
       let middleware = cache.get(key);
       if (!middleware) {

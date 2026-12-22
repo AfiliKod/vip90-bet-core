@@ -25,6 +25,35 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 **Operatör için:** göç yok; yapılandırma değişmez.
 
+### In-house: debit katmanları yalnız imzalı geri çağrıda çalışır, reddedilen başlatma oturum bırakmaz
+
+**Güvenlik**
+- In-house oturum tavanı (`enforceInhouseSessionLimit`, debit kolu) ve tur limitleri (`enforceInhouseRoundLimits`) `/api/inhouse-provider` bağlantısında, in-house yönlendiricisinin HMAC imza denetiminden önce, gövdesinde `type: 'debit'` olan her POST'a uygulanıyordu. İmzasız bir istek başka bir oyuncunun `externalPlayerId`'sini yazarak o oyuncunun oturum sayaçlarını artırabiliyor ya da tavanı geçmiş oturumunu kapatabiliyordu. CORE artık bu katmanlardan önce geri çağrının imzasını eklentinin kendi doğrulayıcısıyla (`hmacSign.verifySignature`, `Operator.walletCallbackSecret`; yönlendiricinin yaptığı aynı operatör araması) denetler (`server/src/middleware/inhouseCallbackSignature.js`, `verifyInhouseCallback`); debit katmanları yalnız imzası doğrulanmış geri çağrıda çalışır. İmzasız ya da hatalı imzalı istek dokunulmadan yönlendiriciye gider ve eskisi gibi `401 INVALID_SIGNATURE` alır. İmzalı debit eskisi gibi sayılır ve tavanda `403 SESSION_LIMIT_REACHED` ile reddedilir.
+
+**Düzeltildi**
+- In-house oturumu `/launch`'ta yönlendiricinin kendi başlatma denetimlerinden (risk, sorumlu oyun, sıfır bakiye) önce açılıyordu; orada reddedilen başlatma aktif bir oturum bırakıyordu. Oturum artık yalnız başlatma başarılı yanıt verdiğinde (`res.json`, durum < 400) ve yanıt gönderilmeden önce açılır; hata yanıtı oturum açmaz. Oturum defteri hatası yanıtı tutmaz (fail-open).
+- Test: `createApp({ inhouseCallbackVerifier })` eklentisiz testlerde geri çağrı imza doğrulayıcısının yerine test doğrulayıcısı bağlamayı sağlar.
+
+### Çekirdek sır politikası, anahtar döndürme (keyring) ve çok kiracılı CSP/statik sayfa kapsamı
+
+**Kırılan Değişiklikler**
+- `NODE_ENV=production` altında CORE'un sıcak cüzdan sırları (`CRYPTO_SEED_PHRASE`, `HOT_WALLET_PRIVATE_KEY`) ortam değişkeninde düz metin (`.env` / `EnvironmentFile`) olarak verildiyse sunucu açılışta 1 koduyla durur. Geçiş: her sırrı `SECRETS_DIR` veya systemd `LoadCredential=` (`$CREDENTIALS_DIRECTORY`, mod `0400` veya `0440`) altındaki bir dosyaya taşıyın; acil geri dönüş için geçici olarak `ALLOW_PLAINTEXT_WALLET_KEYS=1` kullanılabilir (her açılışta uyarı basar ve `GET /api/admin/health` → `secrets.breakGlass` alanında görünür).
+- Aynı CORE sırrının hem ortam değişkeninde hem de credential dosyasında tanımlı olması (çift kaynak) veya credential dosyasının dünya erişimine/grup yazmasına/çalıştırmaya açık olması artık açılışı durdurur.
+- `OPERATOR_SECRET_CURRENT_KEY_ID` etkinleştirildiğinde yeni yazılan şifreli değerler `k:<id>:…` biçimini alır ve önceki sürümler tarafından okunamaz; boş bırakıldığında eski biçim birebir korunur.
+
+**Güvenlik**
+- CORE sır kaynak politikası (`server/src/config/secrets.js`, `secretPolicy.js`, `secretBoot.js`, `bootSecrets.js`): CORE'un sahip olduğu sırlar (`CRYPTO_SEED_PHRASE`, `HOT_WALLET_PRIVATE_KEY`, `OPERATOR_SECRET_ENCRYPTION_KEY`, `OPERATOR_SECRET_KEYRING`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_STAFF_SECRET`, `JWT_STAFF_REFRESH_SECRET`) sır adı başına tek bir kaynaktan (`env` veya `SECRETS_DIR` / systemd `$CREDENTIALS_DIRECTORY` credential dosyası) okunur. Dosya izin denetimi `0400`, `0440` (systemd `LoadCredential=` varsayılanı), `0600` ve `0640` kiplerini kabul eder; dünya erişimli, grup yazılabilir, çalıştırılabilir veya normal dosya olmayan girdileri reddeder. `NODE_ENV=production`'da ortam değişkeninde kalan diğer CORE sırları açılışta uyarılır ve `GET /api/admin/health` yanıtındaki `secrets` alanında (değersiz, yalnız kaynak adlarıyla) raporlanır. Non-custodial zincir imza anahtarları (`NC_*_KEY`) ve AWS KMS imza arka uçları isteğe bağlı NC modülüne aittir ve CORE kapsamı dışında bırakılmıştır.
+- Çok kiracılı (multi) modda temel güvenlik başlıkları (`createSecurityHeaders`) kiracı çözümlenmeden önce artık SEO ayarlarını okumaz; yalnızca temel CSP politikasını uygular. Kiracıya özel SEO analitik CSP alan adları `resolveTenantHost` sonrasında `createModuleCsp` içinde (varsa ürün modülü CSP kaynaklarıyla birlikte) uygulanır ve `seoStore` multi modda platform/kapsamsız satırlara düşmez — böylece A kiracısının veya genel ayarların CSP alan adları B kiracısına, bilinmeyen hostlara, platform hostuna ya da `/api/*` yollarına sızmaz.
+
+**Eklendi**
+- `OPERATOR_SECRET_ENCRYPTION_KEY` için döndürülebilir AES-256-GCM anahtar halkası (`server/src/utils/secretKeyring.js`, `utils/secretReencrypt.js`, `server/scripts/reencrypt-secrets.mjs`): `OPERATOR_SECRET_KEYRING` (`id:hex64,…`) ve isteğe bağlı `OPERATOR_SECRET_CURRENT_KEY_ID` ile yeni şifrelemeler sürüm kimliğiyle (`k:<id>:…`) yazılırken eski değerler `OPERATOR_SECRET_ENCRYPTION_KEY` ile çözülmeye devam eder. `reencrypt-secrets.mjs` (varsayılan kuru çalışma, `--commit` ile koşullu yazma) `users`, `staffaccounts` ve `settings` koleksiyonlarındaki şifreli değerleri güncel anahtara taşır.
+- `hasEncryptionKey()` (`utils/secretCrypto.js`): SMS ayarları ve multi-mod açılış doğrulaması şifreleme/JWT anahtarlarını yalnızca `process.env`'de değil credential dosyalarında ve keyring'de de tanır.
+
+**Düzeltildi**
+- `server/scripts/migrate-static-pages-neutral.mjs` çok kiracılı kurulumlarda operatörün düzenlediği statik sayfaları artık asla ezmez: yalnız `updatedBy` alanı boş olan ve tüm başlık/giriş/bölüm metni 2026-12-15 öncesi dağıtılan varsayılan metinle (`__LEGAL_NAME__` ikamesi dahil) birebir eşleşen sayfaları kiracı bazında günceller; değişen/atlanan/değişmeyen sayfaları kiracı bazında raporlar ve isteğe bağlı `--tenant <id>` kapsamını destekler.
+
+**Operatör için:** `CRYPTO_SEED_PHRASE` veya `HOT_WALLET_PRIVATE_KEY` kullanan üretim kurulumları bu sırları credential dosyalarına (`SECRETS_DIR` / systemd `LoadCredential=`) taşımalıdır. Ayrıntı: `docs/product/02-yapilandirma.md`, `server/.env.example`.
+
 ### Ödüller noncustodial operatörlerde: `rewardPayout` kancası ve günlük ödül maliyetleri
 
 **Kırılan Değişiklikler**

@@ -5,6 +5,8 @@
  * @module server/src/config/tenancy
  */
 
+import { locateSecret } from './secrets.js';
+
 const ENFORCEMENT_MODES = ['off', 'log', 'enforce'];
 const DEMO_FLAG_ENV = {
   bots: 'DEMO_BOTS',
@@ -251,18 +253,22 @@ function validateTenancyStartup(env = process.env) {
     }
   }
 
-  // JWT_STAFF_SECRET: required in multi mode
+  const hasSecret = (name) => {
+    try { return locateSecret(name, env).length > 0; } catch { return Boolean((env[name] || '').trim()); }
+  };
+
+  // JWT_STAFF_SECRET: required in multi mode (env or credential file)
   if (rawMode.toLowerCase() === 'multi') {
-    const jwtSecret = (env.JWT_STAFF_SECRET || '').trim();
-    if (!jwtSecret) {
+    if (!hasSecret('JWT_STAFF_SECRET')) {
       problems.push('TENANCY_MODE=multi requires JWT_STAFF_SECRET');
     }
   }
 
-  // OPERATOR_SECRET_ENCRYPTION_KEY: required in multi mode
+  // OPERATOR_SECRET_ENCRYPTION_KEY (or configured keyring): required in multi mode (env or credential file)
   if (rawMode.toLowerCase() === 'multi') {
-    const opKey = (env.OPERATOR_SECRET_ENCRYPTION_KEY || '').trim();
-    if (!opKey) {
+    const hasLegacy = hasSecret('OPERATOR_SECRET_ENCRYPTION_KEY');
+    const hasKeyring = hasSecret('OPERATOR_SECRET_KEYRING') && Boolean((env.OPERATOR_SECRET_CURRENT_KEY_ID || '').trim());
+    if (!hasLegacy && !hasKeyring) {
       problems.push('TENANCY_MODE=multi requires OPERATOR_SECRET_ENCRYPTION_KEY');
     }
   }

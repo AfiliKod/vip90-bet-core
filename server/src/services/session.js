@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import { invalidateTokenVersionCache } from '../middleware/auth.js';
 import LoginAttempt from '../models/LoginAttempt.js';
 import { createError } from '../middleware/error.js';
@@ -17,7 +18,7 @@ export function signAccess(user, amr = ['pwd']) {
       aud: 'player',
       amr,
     },
-    process.env.JWT_SECRET,
+    readSecretSync('JWT_SECRET'),
     { expiresIn: '15m' }
   );
 }
@@ -25,7 +26,7 @@ export function signAccess(user, amr = ['pwd']) {
 export function signRefresh(user) {
   return jwt.sign(
     { id: user._id, family: user.tokenVersion || 0 },
-    process.env.JWT_REFRESH_SECRET,
+    readSecretSync('JWT_REFRESH_SECRET'),
     { expiresIn: '7d' }
   );
 }
