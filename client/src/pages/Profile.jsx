@@ -7,7 +7,7 @@ import { useAuthStore } from '../store/authStore';
 import { useToastStore } from '../store/toastStore';
 import api from '../services/api';
 import { useTranslation } from '../i18n';
-import { formatMoney, getActiveCurrency } from '../utils/money.js';
+import { formatMoney } from '../utils/money.js';
 import SlikairDeposit from '../components/SlikairDeposit.jsx';
 import { useModuleStore } from '../store/moduleStore';
 
@@ -243,8 +243,6 @@ export default function Profile() {
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [privacyPassword, setPrivacyPassword] = useState('');
   const [privacyError, setPrivacyError] = useState('');
-
-  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm();
 
   // Sıra koruması: sayfa mount'ta bir fetchTx (istek A) ateşliyor,
   // SlikairDeposit'in checkPaymentStatus'ü krediyi tespit edince ayrıca bir
