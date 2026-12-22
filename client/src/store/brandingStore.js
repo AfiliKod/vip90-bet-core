@@ -10,11 +10,13 @@ export const useBrandingStore = create((set) => ({
   siteName: null,
   logo: null,
   legalEntity: null,
+  geoipAttribution: false,
   loaded: false,
-  setBranding: (values, { legalEntity = null } = {}) => set({
+  setBranding: (values, { legalEntity = null, geoipAttribution = false } = {}) => set({
     siteName: values.siteName || null,
     logo: values.logo || null,
     legalEntity: legalEntity || null,
+    geoipAttribution: Boolean(geoipAttribution),
     loaded: true,
   }),
 }));

@@ -18,6 +18,21 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Çalışma zamanı bağımlılık denetimi, istemci ESLint temizliği ve DB-IP GeoIP atfı
+
+**Eklendi**
+- `GET /api/branding` yanıtına `geoipAttribution` bayrağı (`server/src/routes/branding.js`): `GEOIP_DB_PATH` ile bir DB-IP ülke veritabanı yüklü olduğunda `true`, aksi halde (tanımsız, yüklenemeyen ya da DB-IP dışı MMDB) `false` döner.
+- İstemci altbilgisi (`client/src/components/Footer.jsx`) ve yasal sayfalar (`client/src/pages/legal/LegalLayout.jsx`), `geoipAttribution` açıkken DB-IP CC BY 4.0 gereği `https://db-ip.com` bağlantılı **"IP geolocation by DB-IP"** atfını otomatik gösterir. Operatör canlıya geçiş kontrol listesi (`docs/product/12-cok-operator.md`), kurulum adımları (`docs/product/01-kurulum.md`), uyum belgesi (`docs/product/14-compliance-policy.md`) ve üçüncü taraf veri notları (`README.md`, `README.tr.md`) güncellendi.
+
+**Güvenlik**
+- Kök, `server` ve `client` paketlerinde `npm audit --omit=dev` bulguları ayıklandı ve uyumlu sürümlere yükseltildi: kök ve `client` çalışma zamanı bağımlılıklarında kritik/yüksek açık kalmadı (`jsdom` kökte, `@capacitor/cli` istemcide yalnızca test/derleme aracı olduğu için `devDependencies`'e taşındı; `react-router-dom`, `follow-redirects`, `ws`, `parse5` güncellendi).
+- `server`'da `mongoose` `8.24.15`, `mongodb` `6.22.0` (`GHSA-77w5-j825-v4qm` kapatıldı), `body-parser`, `engine.io`, `follow-redirects`, `multer`, `nodemailer`, `qs`, `undici`, `ethers`, `axios`, `semver` ve `ws` güncellendi; çalışma zamanı açıkları 16'dan 3'e indi. Kalan `mongodb` (`GHSA-qmhq-mh7j-xr7c`, yalnızca `mongodb+srv://` için geçerli; `mongoose@9` kırıcı geçişi gerektirdiğinden eklentilerle eşgüdümlü yükseltme bekliyor) ve `zod` (`GHSA-mrhx-c7xc-m3w5`, `express.json` 10 KB gövde sınırı nedeniyle CORE'da ulaşılamaz) kayıtları `docs/product/09-bilinen-kisitlar.md` altına işlendi; bu nedenle CI `audit` işi şimdilik raporlama kipinde kaldı.
+
+**Değişti**
+- İstemci ESLint (`client/eslint.config.js` ve 10 istemci dosyası): mekanik 19 hata (kullanılmayan değişkenler, boş `catch` bloğu, Node test/betik dosyalarında `process` tanımı) giderildi; yalnızca 4 yapısal `react-refresh/only-export-components` hatası kaldı.
+
+**Operatör için:** göç gerekmez. `GEOIP_DB_PATH` ile DB-IP IP to Country Lite kullanan kurulumlarda CORE istemcisi atfı otomatik gösterir; özel ön yüz kullanan operatörler `GET /api/branding` → `geoipAttribution` değerini okuyarak atfı kendileri göstermelidir. `MONGODB_URI` için `mongodb+srv://` yerine doğrudan `mongodb://` bağlantı dizesi kullanılması önerilir.
+
 ### Turnuvalar ürün modülü turlarını da sayar (noncustodial oyuncular puan alır)
 
 **Eklendi**

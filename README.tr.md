@@ -409,9 +409,10 @@ lisansından bağımsız olarak lisanslanır.
 Coğrafi engellemenin isteğe bağlı GeoIP yedeği DB-IP'nin IP to Country Lite
 veritabanını kullanabilir; her kurulum onu kendisi indirir
 (`scripts/geoip-update.mjs`), bu depoda veritabanı yoktur. Lisansı
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): **IP Geolocation by
-[DB-IP](https://db-ip.com)**. Bu veriyi kullanan operatör atfı, örneğin sitenin
-yasal ya da gizlilik sayfasında gösterir.
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): **[IP geolocation by
+DB-IP](https://db-ip.com)**. Bir DB-IP ülke veritabanı yüklü olduğunda CORE
+istemcisi bu atfı site altbilgisinde ve yasal sayfalarda otomatik gösterir;
+özel ön yüzler bu atfı kendileri göstermelidir.
 
 Fiyatlandırma, destek süresi ve tedarik detayları için
 [vip90.bet](https://vip90.bet) üzerinden satış ekibiyle iletişime geçin.

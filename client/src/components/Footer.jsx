@@ -43,6 +43,7 @@ function Footer({ onOpenHelp }) {
   const { t } = useTranslation();
   const year = new Date().getFullYear();
   const siteName = useBrandingStore(s => s.siteName) || '';
+  const geoipAttribution = useBrandingStore(s => s.geoipAttribution);
 
   const [staticPages, setStaticPages] = useState(null); // null = henüz yüklenmedi
   const [loadFailed, setLoadFailed] = useState(false);
@@ -167,6 +168,13 @@ function Footer({ onOpenHelp }) {
             </a>{' '}
             {t('footer.legalWarningUrl')}
           </p>
+          {geoipAttribution && (
+            <p className="text-[10px] text-text-3/60 leading-relaxed text-center mt-1.5">
+              <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-text-3">
+                IP geolocation by DB-IP
+              </a>
+            </p>
+          )}
         </div>
       </div>
     </footer>

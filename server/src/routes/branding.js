@@ -1,10 +1,21 @@
 import { Router } from 'express';
 import { getBrandingValues, getSiteName } from '../branding/index.js';
+import { getGeoGuard } from '../middleware/geoBlock.js';
 import Tenant from '../models/Tenant.js';
 import { getCurrentTenantId } from '../tenancy/context.js';
 import { brandableTenantName } from '../tenancy/tenantDisplayName.js';
 
 const r = Router();
+
+async function isDbIpGeoIpInUse() {
+  try {
+    const geoip = await getGeoGuard().geoIpStatus();
+    if (!geoip?.loaded) return false;
+    return !geoip.databaseType || /db-?ip/i.test(String(geoip.databaseType));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Herkese açık, kimlik doğrulama gerektirmez — sayfa yüklenirken (title,
@@ -25,10 +36,12 @@ r.get('/', async (req, res, next) => {
       }
     }
 
+    const geoipAttribution = await isDbIpGeoIpInUse();
+
     res.set('Cache-Control', 'public, max-age=30');
     // Ayarlanmamış site adı: sunucuyla aynı nötr yedek (kiracı adı, sonra boş).
     if (!values.siteName) values.siteName = (await getSiteName()) || null;
-    res.json({ values, legalEntity, tenantName });
+    res.json({ values, legalEntity, tenantName, geoipAttribution });
   } catch (e) { next(e); }
 });
 
