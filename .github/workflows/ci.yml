@@ -5,11 +5,30 @@ on:
     branches: [main, 'program/**']
   push:
     branches: [main, 'program/**']
+  schedule:
+    - cron: '23 2 * * *' # nightly 02:23 UTC: full-history secret scan, dependency audit, regression run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a PR cancels that PR's older run. Push, nightly and manual runs each keep their own group.
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 
 jobs:
   leak-scan:
     name: leak scan
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,10 +41,130 @@ jobs:
       - name: Kiracı lint kuralları
         run: node --test scripts/lint-tenancy.test.mjs && node scripts/lint-tenancy.mjs
 
+  js-static:
+    name: js static analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: CI script tests
+        run: node --test scripts/ci/*.test.mjs
+      - name: node --check (syntax)
+        run: node scripts/ci/check-syntax.mjs
+      - name: ESLint (server and shared)
+        run: |
+          mkdir -p lint-out
+          npx --yes eslint@10.4.1 --config scripts/ci/eslint.server.config.mjs --format json --output-file lint-out/eslint-server.json server/src shared || true
+          node scripts/ci/eslint-summary.mjs lint-out/eslint-server.json 'ESLint: server and shared' --max-errors 0
+
+  # Official gitleaks CLI container (gitleaks-action requires a paid licence for organisations).
+  # PRs scan their commit range, pushes scan the pushed range, nightly and manual runs scan full history.
+  secrets:
+    name: secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          hex() { case "$1" in *[!0-9a-f]* | '') return 1 ;; esac; [ "${#1}" -eq 40 ]; }
+          range=''
+          if [ "$EVENT" = pull_request ] && hex "$PR_BASE" && hex "$PR_HEAD"; then
+            range="$PR_BASE..$PR_HEAD"
+          elif [ "$EVENT" = push ] && hex "$BEFORE" && hex "$AFTER" && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..$AFTER"
+          fi
+          scope="${range:-full history}"
+          echo "scope: $scope"
+          opts=()
+          if [ -n "$range" ]; then opts+=(--log-opts "$range"); fi
+          rm -f gitleaks.sarif
+          set +e
+          docker run --rm -v "$PWD:/repo" -w /repo --user "$(id -u):$(id -g)" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+            ghcr.io/gitleaks/gitleaks:v8.18.4 detect --source /repo --redact --no-banner \
+            --report-format sarif --report-path /repo/gitleaks.sarif --exit-code 2 "${opts[@]}"
+          status=$?
+          set -e
+          n='?'
+          if [ -s gitleaks.sarif ]; then n=$(jq '[.runs[].results[]] | length' gitleaks.sarif); fi
+          {
+            echo "### Secret scan (gitleaks, $scope)"
+            echo
+            case "$status" in
+              0) echo 'No leaks found.' ;;
+              2) echo "❌ $n finding(s); values are redacted:" ;;
+              *) echo "❌ gitleaks failed (exit $status); see the step log." ;;
+            esac
+            if [ "$status" -eq 2 ] && [ -s gitleaks.sarif ]; then
+              echo
+              echo '| Rule | File | Line | Commit |'
+              echo '|---|---|---|---|'
+              jq -r '.runs[].results[] | "| \(.ruleId) | `\(.locations[0].physicalLocation.artifactLocation.uri)` | \(.locations[0].physicalLocation.region.startLine) | \((.partialFingerprints.commitSha // "")[0:10]) |"' gitleaks.sarif | head -50
+            fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-sarif
+          path: gitleaks.sarif
+          retention-days: 30
+          if-no-files-found: ignore
+
+  # Runtime dependency audit across CORE packages (report only until advisories are triaged).
+  audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: npm audit --omit=dev (report only)
+        run: |
+          mkdir -p audit-out
+          {
+            echo '### npm audit (runtime dependencies, report only)'
+            echo
+            echo '| Package | Critical | High | Moderate | Low |'
+            echo '|---|---|---|---|---|'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for dir in . server client console; do
+            out="$GITHUB_WORKSPACE/audit-out/$(echo "$dir" | tr './' '_-').json"
+            (cd "$dir" && npm audit --omit=dev --json > "$out") || true
+            row=$(jq -r '.metadata.vulnerabilities // {} | "\(.critical // "?") | \(.high // "?") | \(.moderate // "?") | \(.low // "?")"' "$out" 2>/dev/null || echo '? | ? | ? | ?')
+            echo "| \`$dir\` | $row |" >> "$GITHUB_STEP_SUMMARY"
+            hc=$(jq -r '(.metadata.vulnerabilities.critical // 0) + (.metadata.vulnerabilities.high // 0)' "$out" 2>/dev/null || echo 0)
+            if [ "${hc:-0}" -gt 0 ] 2>/dev/null; then echo "::warning title=npm audit::$dir: $hc high or critical runtime advisories"; fi
+          done
+          echo >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit
+          path: audit-out
+          retention-days: 30
+          if-no-files-found: ignore
+
   changelog:
     name: changelog
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,6 +178,7 @@ jobs:
   test:
     name: test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       # A services block cannot initiate a replica set. The member is advertised as
@@ -67,8 +207,16 @@ jobs:
       - run: npm ci --prefix console
       # MONGODB_URI is deliberately not set: each test file falls back to its own
       # database on localhost; a shared URI makes parallel files wipe each other.
-      - name: Test
-        run: npm test
+      - name: Test (with coverage summary)
+        run: node scripts/ci/run-tests-with-coverage.mjs --out coverage-out/core
+      - name: Coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-core
+          path: coverage-out/core
+          retention-days: 14
+          if-no-files-found: ignore
 
   # Mandatory upgrade suite, synthetic rows (T10.7): L1 (pre-tenancy fixture) through U1, U3,
   # U6 (interrupted at several points and rerun), U6b and U7 with CORE's migrations only (no
@@ -78,6 +226,7 @@ jobs:
   upgrade:
     name: upgrade suite (synthetic)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:

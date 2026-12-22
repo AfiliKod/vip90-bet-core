@@ -77,3 +77,8 @@ test-results/
 # GeoIP databases (downloaded per install, never committed)
 *.mmdb
 *.mmdb.gz
+
+# CI output (scripts/ci/*)
+/coverage-out/
+/lint-out/
+/audit-out/

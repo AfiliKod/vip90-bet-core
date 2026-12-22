@@ -56,6 +56,31 @@ If this is your first contribution to this repository:
    response), the reason is stated in the closing comment. Ask before
    re-opening; a quick issue thread usually settles it.
 
+## Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pull requests and
+pushes to `main` and `program/**`, nightly at 02:23 UTC, and on manual dispatch
+(`workflow_dispatch`). Every job runs on `ubuntu-latest` with `contents: read`
+permissions, and a newer push to a pull request cancels its earlier run.
+
+| Job | Checks | Gate / Report |
+|---|---|---|
+| `leak-scan` | Public-repo leak scanner (`scripts/leak-scan.mjs`), tenant socket lint (`scripts/lint-tenant-sockets.mjs`), tenancy lint (`scripts/lint-tenancy.mjs`) | Gate |
+| `js-static` | CI script tests (`scripts/ci/*.test.mjs`), `node --check` syntax check across tracked Node files (`scripts/ci/check-syntax.mjs`), and ESLint correctness rules on `server/src` and `shared` (`scripts/ci/eslint.server.config.mjs`) | Gate (ESLint fails on errors; warnings are reported) |
+| `secrets` | Secret scan with gitleaks (PR/push commit range; full history nightly and on manual dispatch) | Gate |
+| `audit` | `npm audit --omit=dev` across root, `server`, `client` and `console` | Report only (warnings on high/critical advisories) |
+| `changelog` | Verifies a `CHANGELOG.md` entry under `[Yayınlanmadı]` on PRs (or `Changelog: none` for non-operator changes) | Gate (PR only) |
+| `test` | Full `npm test` suite against a MongoDB 7 replica set with Node built-in coverage (`scripts/ci/run-tests-with-coverage.mjs`), writing test count and line/branch/function coverage to the job summary and `coverage-core` artifact | Gate (coverage is reported) |
+| `upgrade` | Synthetic pre-tenancy upgrade suite (`npm run test:upgrade -- --synthetic-only`) | Gate |
+
+You can run the lightweight checks locally before pushing:
+
+```sh
+node scripts/leak-scan.mjs
+node scripts/ci/check-syntax.mjs
+node --test scripts/ci/*.test.mjs
+```
+
 ## License
 
 By contributing you agree that your contribution is licensed under the
