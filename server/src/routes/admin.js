@@ -268,6 +268,12 @@ r.get('/bank/stats',                 requirePermission('admin:transactions:read'
 r.get('/crypto/tx-detail/:id',       requirePermission('admin:transactions:read'), ctrl.getCryptoTxDetail);
 r.get('/crypto/tx-verify/:txHash',   requirePermission('admin:transactions:read'), ctrl.verifyCryptoTx);
 r.put('/crypto/settings',            requirePermission('admin:settings:write'), validate(updateCryptoSettingsSchema), ctrl.updateCryptoSettings);
+// Deposits held by wallet screening: list, release (credit as a normal deposit) or return (never credited).
+import * as screeningHoldsCtrl from '../controllers/cryptoScreeningHolds.js';
+import { releaseScreeningHoldSchema, returnScreeningHoldSchema } from '../validators/admin.js';
+r.get('/crypto/screening-holds', requirePermission('admin:transactions:read'), screeningHoldsCtrl.list);
+r.post('/crypto/screening-holds/:id/release', requirePermission('admin:transactions:write'), blockDemoAdmin, validate(releaseScreeningHoldSchema), auditLog('CRYPTO_SCREENING_HOLD_RELEASE', { captureAfter: true, resource: 'crypto-screening-hold' }), screeningHoldsCtrl.release);
+r.post('/crypto/screening-holds/:id/return', requirePermission('admin:transactions:write'), blockDemoAdmin, validate(returnScreeningHoldSchema), auditLog('CRYPTO_SCREENING_HOLD_RETURN', { captureAfter: true, resource: 'crypto-screening-hold' }), screeningHoldsCtrl.returnHold);
 r.post('/crypto/deposits/:id/approve', requirePermission('admin:transactions:write'), ctrl.approveCryptoDeposit);
 r.post('/crypto/deposits/:id/reject',  requirePermission('admin:transactions:write'), ctrl.rejectCryptoDeposit);
 r.post('/crypto/withdrawals/:id/approve', requirePermission('admin:transactions:write'), ctrl.approveCryptoWithdrawal);

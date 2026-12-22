@@ -221,7 +221,7 @@ Live game rooms (`t:<tenantId>:live:<gameId>`) and chat rooms (`t:<tenantId>:cha
 - draft → published → finished → settled, or cancelled. Once published or joined, only title, description, image, end time and capacity can change.
 - Money moves only at three points, each in one Mongo transaction with an idempotency key: a paid join (`tournament_entry`), **Pay prizes** (`tournament_prize`, one per winner), **Cancel and refund** (`tournament_refund`). At the end time the job marks winners `pending`; nothing is paid until an admin presses **Pay prizes**.
 - Joins respect responsible-gaming limits and the player's balance.
-- **Noncustodial operators** (a product module sets the tenant's mode to `noncustodial`): prizes and refunds are handed to the module's `rewardPayout` hook instead of the platform balance, with the same idempotency key ([Reward payouts](13-product-module-api.md#reward-payouts)); **Pay prizes** answers `payouts: { delivered, failed }`, and a failed delivery is retried every minute and listed at `GET /api/admin/reward-payouts`. Paid entries are refused there (`409 PAID_ENTRY_UNAVAILABLE`): only free-roll tournaments can be joined until a dedicated design exists. Scores read custodial casino rounds and bets only, so a noncustodial player's own play does not score yet (see [Known limitations](09-bilinen-kisitlar.md#rewards-on-noncustodial-operators)).
+- **Noncustodial operators** (a product module sets the tenant's mode to `noncustodial`): prizes and refunds are handed to the module's `rewardPayout` hook instead of the platform balance, with the same idempotency key ([Reward payouts](13-product-module-api.md#reward-payouts)); **Pay prizes** answers `payouts: { delivered, failed }`, and a failed delivery is retried every minute and listed at `GET /api/admin/reward-payouts` (Engagement → Reward payouts). Paid entries are refused there (`409 PAID_ENTRY_UNAVAILABLE`): only free-roll tournaments can be joined until a dedicated design exists. Scores read custodial casino rounds and bets only, so a noncustodial player's own play does not score yet (see [Known limitations](09-bilinen-kisitlar.md#rewards-on-noncustodial-operators)).
 
 ### Demo mode
 With `DEMO_DATA=true`, the page shows a demo panel. Demo tournaments take seed users as players (**Add demo players**), simulate their play every minute and, at the end time, assign winners and losers automatically without writing any ledger row. Real players join demo tournaments for free. **Demo autopilot** keeps one running and two upcoming demo tournaments. Load demo users first (Demo Data → Users).
@@ -229,6 +229,27 @@ With `DEMO_DATA=true`, the page shows a demo panel. Demo tournaments take seed u
 ### Endpoints
 Player: `GET /api/tournaments?phase=running|upcoming|finished`, `GET /api/tournaments/:id`, `GET /api/tournaments/:id/me`, `POST /api/tournaments/:id/join`.
 Admin (`admin:settings:*`): `GET|POST /api/admin/tournaments`, `GET|PATCH|DELETE /api/admin/tournaments/:id`, `POST /api/admin/tournaments/:id/{publish,end,refresh,settle,cancel,demo-players}`, `POST /api/admin/tournaments/demo/autopilot`.
+
+## Reward payouts
+
+Engagement → **Reward payouts** (`/admin/reward-payouts`, shown in the menu only when the tenant's product mode is
+`noncustodial`) lists the rewards CORE handed to the product module's `rewardPayout` hook: tournament prizes and
+refunds and promotion bonuses ([Reward payouts](13-product-module-api.md#reward-payouts)). A status filter (all,
+failed, pending, delivering, paid) with a count per status, the last error and the next automatic attempt of a
+failed payout, and a **Retry now** action for pending and failed payouts (`POST /api/admin/reward-payouts/:id/retry`).
+Reading needs `admin:transactions:read`, retrying `admin:transactions:write`.
+
+## Wallet screening holds
+
+Wallet → **Screening holds** (`/admin/wallet?tab=screening`) lists the crypto deposits whose source wallet was
+screened out (`screening_held`, [Wallet screening](14-compliance-policy.md#wallet-screening)), with the released
+and returned ones under their own filters. **Release** (optional note) credits the deposit as a normal deposit;
+**Return** (reason required) records that it is refused and never credits it; sending the USDT back on chain is
+the operator's own step. Both actions are idempotent, need `admin:transactions:write` and are written to the audit
+log (`CRYPTO_SCREENING_HOLD_RELEASE`, `CRYPTO_SCREENING_HOLD_RETURN`).
+
+**Noncustodial operators:** the manual balance form of the user slide-over is replaced by a notice, and the server
+refuses manual balance changes and bonus forfeits there (`410 CUSTODIAL_DISABLED`): the player's money is on chain.
 
 ## Emergency staff recovery — `scripts/staff-recover.mjs`
 

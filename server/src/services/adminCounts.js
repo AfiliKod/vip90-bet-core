@@ -41,7 +41,8 @@ export async function getAdminCounts({ tenantId = getCurrentTenantId() } = {}) {
     // bank: yatırım + çekim talepleri birlikte (Dashboard'da tek "bank" kartı)
     BankDepositRequest.countDocuments({ ...scope, status: 'pending' }),
     Promise.all([
-      CryptoDeposit.countDocuments({ ...scope, status: 'pending_approval' }),
+      // A deposit held by wallet screening waits for staff too (release or return).
+      CryptoDeposit.countDocuments({ ...scope, status: { $in: ['pending_approval', 'screening_held'] } }),
       Transaction.countDocuments({ ...scope, type: 'crypto_withdraw', status: 'pending' }),
     ]).then(([dep, wd]) => dep + wd),
     // Ticket: "açık" iş = henüz çözülmemiş olanlar. in_progress ve resolved

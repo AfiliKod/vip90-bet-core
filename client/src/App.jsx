@@ -48,6 +48,7 @@ const AdminRoles = lazy(() => import('./pages/admin/Roles'));
 const AdminVip = lazy(() => import('./pages/admin/Vip'));
 const AdminPromotions = lazy(() => import('./pages/admin/Promotions'));
 const AdminTournaments = lazy(() => import('./pages/admin/Tournaments'));
+const AdminRewardPayouts = lazy(() => import('./pages/admin/RewardPayouts'));
 const AdminCommunications = lazy(() => import('./pages/admin/Communications'));
 const AdminBots = lazy(() => import('./pages/admin/Bots'));
 const AdminTickets = lazy(() => import('./pages/admin/Tickets'));
@@ -244,6 +245,7 @@ export default function App() {
           <Route path="vip" element={<Suspense fallback={<PageLoader />}><AdminVip /></Suspense>} />
           <Route path="promotions" element={<Suspense fallback={<PageLoader />}><AdminPromotions /></Suspense>} />
           <Route path="tournaments" element={<Suspense fallback={<PageLoader />}><AdminTournaments /></Suspense>} />
+          <Route path="reward-payouts" element={<Suspense fallback={<PageLoader />}><AdminRewardPayouts /></Suspense>} />
           <Route path="communications" element={<Suspense fallback={<PageLoader />}><AdminCommunications /></Suspense>} />
           {/* Eski yer imleri — tek iletişim sayfasına taşındı (2026-10-03). */}
           <Route path="sms-templates" element={<Navigate to="/admin/communications?channel=sms" replace />} />

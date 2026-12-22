@@ -18,6 +18,22 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Tarama tutmalı kripto yatırımlar için personel akışı, noncustodial operatörde elle bakiye değişikliği yok
+
+**Eklendi**
+- Cüzdan taramasıyla tutulan (`screening_held`) kripto yatırımlar için admin uçları: `GET /api/admin/crypto/screening-holds?state=held|released|returned` (`admin:transactions:read`; durum başına sayılarla), `POST /api/admin/crypto/screening-holds/:id/release` (`{ note? }`; yatırımı normal yatırım olarak bakiyeye ekler) ve `POST /api/admin/crypto/screening-holds/:id/return` (`{ reason }` zorunlu; `returned` olarak işaretler, hiç eklenmez). İkisi de `admin:transactions:write` ister, demo admin'e kapalıdır, idempotenttir (tekrar ilk sonucu `duplicate: true` ile döner, karşıt işlem `409 SCREENING_HOLD_RESOLVED`), kiracıya kapsamlıdır ve admin denetim kaydına yazılır (`CRYPTO_SCREENING_HOLD_RELEASE` / `CRYPTO_SCREENING_HOLD_RETURN`). Karar yatırımın üzerinde saklanır (`CryptoDeposit.screeningReview`); `status` değerlerine `returned` eklendi.
+- Admin paneli: Wallet → **Screening holds** sekmesi (serbest bırak / iade et) ve Engagement → **Reward payouts** sayfası (`/api/admin/reward-payouts` listesi, durum filtresi, başarısız ödemeyi yeniden deneme; menüde yalnız ürün modu `noncustodial` iken görünür).
+
+**Değişti**
+- Kripto yatırımın defter yazımı tek fonksiyondur (`server/src/services/cryptoDeposits.js` `creditCryptoDeposit`, anahtar `crypto_deposit_<txHash>`): `check-deposit`'in otomatik eklemesi ve tutmanın serbest bırakılması aynı yolu kullanır; bir transfer en çok bir kez eklenir.
+- Admin kripto kuyruk sayısı (rozet) tarama tutmalarını da sayar.
+- Noncustodial kiracıda promosyon talebinin başarı mesajı ödülün bakiyeye eklendiğini değil, zincir üstü ödül havuzuna sıraya alındığını söyler (`promotions.claimQueuedRewardPool`, sekiz dil).
+
+**Güvenlik**
+- Ürün modu `noncustodial` olan kiracıda elle bakiye değişikliği (`PATCH /api/admin/users/:id/balance`: `credit`, `debit`, `bonus`) ve bonus iptali (`POST /api/admin/users/:id/bonuses/:wageringId/forfeit`) artık `410 CUSTODIAL_DISABLED` ile reddedilir: oyuncunun parası zincirdedir, platform bakiyesine yazılan tutarı hiçbir sözleşme bilmez. Kullanıcı panelindeki bakiye formu bu modda bir uyarıyla değişir. Custodial kiracılar etkilenmez.
+
+**Operatör için:** göç gerekmez. Tutulan yatırımı iade etmek yalnız kararı kaydeder; USDT'nin zincirde geri gönderimi operatörün kendi adımıdır. Ayrıntı: `docs/product/14-compliance-policy.md` § Wallet screening, `docs/product/11-admin-araclari.md`.
+
 ### In-house: debit katmanları yalnız imzalı geri çağrıda çalışır, reddedilen başlatma oturum bırakmaz
 
 **Güvenlik**
