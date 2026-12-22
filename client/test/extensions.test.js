@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createClientExtensionRegistry } from '../src/extensions/registry.js';
 import { isFeatureDisabled, productModeState, registerCustodialFeatures } from '../src/utils/custodialFeatures.js';
-import { ADMIN_NAV_GROUPS, filterNavGroups } from '../src/components/admin/adminNav.config.js';
+import { ADMIN_NAV_GROUPS, filterNavGroups, hiddenByProductMode } from '../src/components/admin/adminNav.config.js';
 
 // Use Vite's own JSX transform while keeping browser-only dependencies out of node:test.
 import { registerHooks } from 'node:module';
@@ -49,6 +49,21 @@ test('known noncustodial response hides only features under disabled prefixes an
   assert.equal(groups.some(g => g.id === 'finance'), false);
   assert.equal(groups.flatMap(g => g.items).some(i => i.id === 'igames'), false);
   assert.equal(groups.flatMap(g => g.items).some(i => i.id === 'users'), true);
+});
+
+test('hiddenByProductMode: custodial features hide in noncustodial mode, nonCustodialOnly items show only there', () => {
+  const modeOf = (data) => {
+    const state = productModeState(data);
+    return { productMode: state.productMode, isDisabled: (f) => isFeatureDisabled(f, state.disabledApiPrefixes) };
+  };
+  const ids = (mode) => filterNavGroups(ADMIN_NAV_GROUPS, item => hiddenByProductMode(item, mode)).flatMap(g => g.items).map(i => i.id);
+  for (const data of [null, { productMode: 'custodial', disabledApiPrefixes: [] }]) {
+    assert.equal(ids(modeOf(data)).includes('reward-payouts'), false, 'custodial / unknown: no reward payouts entry');
+    assert.equal(ids(modeOf(data)).includes('wallet'), true);
+  }
+  const nc = ids(modeOf({ productMode: 'noncustodial', disabledApiPrefixes: ['/api/bank', '/api/crypto', '/api/slikair'] }));
+  assert.equal(nc.includes('reward-payouts'), true);
+  assert.equal(nc.includes('wallet'), false);
 });
 
 test('empty client registry preserves the app, CORE routes, chrome and navigation', () => {

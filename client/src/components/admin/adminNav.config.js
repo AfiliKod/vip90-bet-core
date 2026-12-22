@@ -98,6 +98,8 @@ export const ADMIN_NAV_GROUPS = [
     items: [
       { id: 'promotions', labelKey: 'admin.nav.promotions', to: '/admin/promotions', icon: 'redeem' },
       { id: 'tournaments', labelKey: 'admin.nav.tournaments', to: '/admin/tournaments', icon: 'emoji_events' },
+      // Rewards handed to a noncustodial product module (custodial tenants credit the balance: nothing to list).
+      { id: 'reward-payouts', labelKey: 'admin.nav.rewardPayouts', to: '/admin/reward-payouts', icon: 'payments', nonCustodialOnly: true },
       { id: 'vip', labelKey: 'admin.nav.vip', to: '/admin/vip', icon: 'workspace_premium' },
       // Tek iletişim yüzeyi: e-posta + SMS + kampanya/otomasyon/segment.
       // Eski `sms-templates` + `mail-templates` öğeleri buraya taşındı.
@@ -133,6 +135,16 @@ export const ADMIN_NAV_GROUPS = [
     ],
   },
 ];
+
+/**
+ * Product-mode visibility of a nav item (`mode`: store/productMode.js useProductMode()): a
+ * `custodialFeature` item is hidden once the server says the feature is disabled, a
+ * `nonCustodialOnly` item is shown only when the mode is known to be noncustodial.
+ */
+export function hiddenByProductMode(item, mode) {
+  if (item.custodialFeature && mode?.isDisabled?.(item.custodialFeature)) return true;
+  return Boolean(item.nonCustodialOnly) && mode?.productMode !== 'noncustodial';
+}
 
 /** Preserve groups unless the supplied predicate hides an item. */
 export function filterNavGroups(groups, isHidden) {

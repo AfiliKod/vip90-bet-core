@@ -11,7 +11,7 @@ import { useTranslation } from '../../i18n';
 import { useAuthStore } from '../../store/authStore';
 import { formatMoney } from '../../utils/money.js';
 import LanguageSwitcher from '../../i18n/LanguageSwitcher.jsx';
-import { ADMIN_NAV_GROUPS, filterNavGroups } from './adminNav.config.js';
+import { ADMIN_NAV_GROUPS, filterNavGroups, hiddenByProductMode } from './adminNav.config.js';
 import { useAdminCount } from '../../hooks/useAdminCounts.js';
 import { useDemoFlags } from '../../hooks/useDemoFlags.js';
 import { filterNavByDemoFlags } from '../../utils/demoFlags.js';
@@ -40,7 +40,7 @@ export default function AdminTopbar({ onMenuOpen }) {
     const needle = q.trim().toLocaleLowerCase('tr');
     if (!needle) return [];
     const rows = [];
-    filterNavGroups(filterNavByDemoFlags(ADMIN_NAV_GROUPS, demoFlags), item => (Boolean(item.custodialFeature) && isDisabled(item.custodialFeature)) || !extensions.isNavVisible(item, mode)).forEach(g => {
+    filterNavGroups(filterNavByDemoFlags(ADMIN_NAV_GROUPS, demoFlags), item => hiddenByProductMode(item, mode) || !extensions.isNavVisible(item, mode)).forEach(g => {
       g.items.forEach(item => {
         const label = t(item.labelKey);
         if (
