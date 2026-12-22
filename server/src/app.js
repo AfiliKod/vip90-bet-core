@@ -31,6 +31,7 @@ import { enforceAgeGate } from './middleware/ageGate.js';
 import { enforceInhouseSessionLimit } from './middleware/inhouseSessionLimit.js';
 import { enforceInhouseRoundLimits } from './middleware/inhouseRoundLimits.js';
 import { geoBlockRoutes, GAME_LAUNCH_ROUTES } from './middleware/geoBlock.js';
+import { authenticateRoutes } from './middleware/routeAuth.js';
 import { requireAuth } from './middleware/auth.js';
 import { checkPlayerEligibility } from './services/responsibleGaming.js';
 import helpRoutes from './routes/help.js';
@@ -186,7 +187,16 @@ export function parseTrustProxy(raw) {
   return value.split(',').map((part) => part.trim()).filter(Boolean);
 }
 
-export function createApp({ extensionRegistry = extensions } = {}) {
+/**
+ * @param {object} [opts]
+ * @param {object} [opts.gameRouters] tests: stand-ins for the optional game routers CORE mounts behind
+ *   its player layers (`igames`: the casino aggregator router, `inhouseProvider`: the in-house provider
+ *   proxy router). Defaults to the installed add-ons (null when not installed → 503).
+ */
+export function createApp({
+  extensionRegistry = extensions,
+  gameRouters: { igames: igamesRouter = igamesRoutes, inhouseProvider: inhouseProviderRouter = inhouseProviderProxyRoutes } = {},
+} = {}) {
   const app = express();
   // Reverse proxy arkasında req.protocol / req.ip / req.hostname doğru olsun. TRUST_PROXY boşsa
   // eskisi gibi 1 sekme; origin doğrudan erişilebiliyorsa gerçek proxy adresi verilmelidir (T9.1 F-7).
@@ -354,13 +364,20 @@ export function createApp({ extensionRegistry = extensions } = {}) {
   app.use('/api/promotions', promotionsRoutes);
   app.use('/api/tournaments', tournamentsRoutes);
   app.use('/api/admin', adminRoutes);
-  // Geo-block (compliance policy `geoBlock`, action `play`) on every player game launch CORE mounts:
-  // the casino aggregator (igames) launch and the in-house provider launch, which is where the in-house
-  // provider session is created (its launch token is issued only here). Closing a game is never gated.
+  // Player layers in front of the game routers CORE mounts (the casino aggregator and the in-house
+  // provider). Those routers authenticate inside, per route, so a CORE layer in front of them saw an
+  // anonymous request and skipped: until this was fixed the 18+ gate never ran on a launch and the
+  // in-house session ceiling never began a session there. `launchAuth` authenticates the launch routes
+  // (GAME_LAUNCH_ROUTES) first, once per request (an anonymous launch still answers 401, never 403);
+  // every other route under the mounts passes untouched to the router: the provider's HMAC-signed
+  // callback (no session), closing a game (never blocked), catalogue and staff routes.
+  // Geo-block (compliance policy `geoBlock`, action `play`) on the same launches; the in-house launch
+  // is where the in-house provider session is created (its launch token is issued only here).
+  const launchAuth = (mount) => authenticateRoutes({ paths: GAME_LAUNCH_ROUTES[mount], authenticate: requireAuth });
   const geoBlockLaunch = (mount) => geoBlockRoutes('play', { paths: GAME_LAUNCH_ROUTES[mount], authenticate: requireAuth });
-  if (igamesRoutes) {
-    // 18+ kapısı, Igames (Slikair) launch ucunda da geçerli (2026-10-08).
-    app.use('/api/igames', enforceAgeGate(), geoBlockLaunch('/api/igames'), igamesRoutes);
+  if (igamesRouter) {
+    // 18+ gate on the Igames launch (2026-10-08; enforced since the launch is authenticated first).
+    app.use('/api/igames', launchAuth('/api/igames'), enforceAgeGate(), geoBlockLaunch('/api/igames'), igamesRouter);
   } else {
     app.use('/api/igames', (req, res) => res.status(503).json({ error: 'MODULE_NOT_INSTALLED', message: 'Igames Casino entegrasyonu bu kurulumda mevcut değil.' }));
   }
@@ -411,17 +428,24 @@ export function createApp({ extensionRegistry = extensions } = {}) {
   app.use('/api/events', requireBetting, eventsRoutes);
   app.use('/api/bets', requireBetting, betsRoutes);
   app.use('/api/casino', requireCasinoContent, casinoRoutes);
-  if (inhouseProviderProxyRoutes) {
-    // Katman sırası önemli:
-    //  1. enforceAgeGate            18+ onay kaydı yoksa oyun açılmaz
-    //                              (oturumsuz /callback HMAC'ten geçer → atlanır)
-    //  2. enforceInhouseSessionLimit her turda oturum tavanı + tur sayacı
-    //  3. enforceInhouseRoundLimits her turda sorumlu oyuncu limitleri
-    //                              (daha önce YALNIZCA launch'ta ölçülüyordu)
+  if (inhouseProviderRouter) {
+    // Layer order matters (refusals before side effects):
+    //  0. launchAuth                 authenticates /launch once, so the layers below see the player
+    //                                (anonymous /launch → 401; the HMAC /callback is not authenticated)
+    //  1. enforceAgeGate             no 18+ consent record → the game does not open (403
+    //                                AGE_CONFIRMATION_REQUIRED); requests without a player pass
+    //  2. geoBlockLaunch             `play` geo-block on /launch (reuses the authentication above)
+    //  3. enforceInhouseSessionLimit begins/continues the session at /launch; on every debit
+    //                                callback checks the ceiling and counts the round
+    //  4. enforceInhouseRoundLimits  responsible-gaming limits on every debit callback
+    //                                (previously measured ONLY at launch)
+    // The geo-block runs before the session limit so a refused launch begins no session.
     app.use(
       '/api/inhouse-provider',
       requireInhouseGames,
+      launchAuth('/api/inhouse-provider'),
       enforceAgeGate(),
+      geoBlockLaunch('/api/inhouse-provider'),
       enforceInhouseSessionLimit(),
       enforceInhouseRoundLimits({
         checkEligibility: checkPlayerEligibility,
@@ -429,9 +453,7 @@ export function createApp({ extensionRegistry = extensions } = {}) {
           $or: [{ _id: externalPlayerId }, { username: externalPlayerId }],
         }).select('_id').lean(),
       }),
-      // Last, so the layers above see the request exactly as before (it authenticates /launch).
-      geoBlockLaunch('/api/inhouse-provider'),
-      inhouseProviderProxyRoutes,
+      inhouseProviderRouter,
     );
   } else {
     app.use('/api/inhouse-provider', (req, res) => res.status(503).json({ error: 'MODULE_NOT_INSTALLED', message: 'In-house oyun provider\'ı bu kurulumda mevcut değil.' }));

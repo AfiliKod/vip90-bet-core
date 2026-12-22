@@ -24,6 +24,9 @@ export function enforceAgeGate({ findUser = (id) => User.findById(id).select('ag
   return async function ageGate(req, res, next) {
     try {
       // Oturumsuz uçlar (ör. provider'ın imzalı /callback'i) bu kapıdan geçmez.
+      // A request without `req.user` passes: the gate needs the player authenticated IN FRONT of it.
+      // On the game mounts app.js does that for the launch routes (middleware/routeAuth.js); before
+      // 2026-12-22 the mounted routers authenticated only inside and this gate never ran on a launch.
       if (!req.user?.id) return next();
 
       let user;

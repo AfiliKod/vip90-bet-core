@@ -18,6 +18,16 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### 18+ kapısı ve in-house oturum tavanı oyun başlatmada gerçekten çalışır
+
+**Güvenlik**
+- 18+ onay kapısı (`enforceAgeGate`) oyun başlatmada hiç uygulanmıyordu. Kapı `/api/igames` ve `/api/inhouse-provider` bağlantılarında yönlendiricilerden önce çalışıyordu, ama kimlik doğrulama yönlendiricilerin içinde yapıldığı için kapı oturumu görmüyor ve her isteği geçiriyordu: yaş onayı kaydı olmayan oturumlu bir oyuncu `POST /api/igames/game/launch` ve `POST /api/inhouse-provider/launch` ile oyun açabiliyordu. CORE artık bu başlatma uçlarında (`GAME_LAUNCH_ROUTES`) kimliği kapıdan önce, istek başına bir kez doğrular (`server/src/middleware/routeAuth.js`, `authenticateRoutes`); onay kaydı olmayan oyuncu `403 AGE_CONFIRMATION_REQUIRED` alır, oturumsuz başlatma eskisi gibi `401` alır. Yalnız başlatma kapılıdır: oyun kapatma (`/game/close`), açık oturumu okuma, katalog ve sağlayıcının HMAC imzalı `/callback`'i değişmedi. Onay kaydı olan oyuncular etkilenmez; kaydı olmayanlar istemcideki tek tıklık onay ekranını (`POST /api/auth/age-confirm`) görür.
+
+**Düzeltildi**
+- In-house oturum tavanı (`enforceInhouseSessionLimit`) aynı nedenle `/launch`'ta oturumu hiç başlatmıyordu; tavan yalnız debit geri çağrılarında denetleniyordu. Artık oturum başlatmada açılır/devam ettirilir. Katman sırası: kimlik doğrulama → 18+ kapısı → coğrafi engel → oturum tavanı → tur limitleri; reddedilen başlatma oturum açmaz. `/launch` eşleşmesi büyük/küçük harf ve sondaki `/` farkını yönlendirici gibi yok sayar.
+- `geoBlockRoutes(..., { authenticate })` önceki bir katmanın doğruladığı isteği yeniden doğrulamaz.
+- Test: `createApp({ gameRouters })` isteğe bağlı oyun yönlendiricilerinin yerine test yönlendiricisi bağlamayı sağlar.
+
 ### Coğrafi engel: GeoIP yedeği; sosyal/cüzdan kaydı ve oyun başlatma kapılı
 
 **Kırılan Değişiklikler**
