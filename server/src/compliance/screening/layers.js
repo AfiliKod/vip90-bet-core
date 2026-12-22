@@ -33,6 +33,8 @@ function createLayer({ load, configFor, deps, scope }) {
     current,
     async screen(wallet) { return (await current()).screen(wallet); },
     async assess(wallet) { return (await current()).assess(wallet); },
+    /** Whether the current provider can screen addresses of `kind` ('evm' | 'tron'). */
+    async supports(kind) { return (await current()).supports(kind); },
   };
 }
 

@@ -26,6 +26,7 @@ Every evaluation is written to an append-only, tenant-scoped **decision log** to
 | `geoBlock.unknownCountry` | `allow` or `deny` when the request's country is unknown | `deny` wins; no level: `deny` |
 | `geoBlock.unknownRegion` | `allow` or `deny` when the country has blocked regions but the request's region is unknown | `deny` wins; no level: `deny` |
 | `walletScreening.mode` | Wallet screening of crypto addresses ([below](#wallet-screening)): `off`, `report` or `enforce` | strictest (`enforce` > `report` > `off`) |
+| `walletScreening.tron` | A TRON (TRC20) address whose provider cannot screen TRON ([below](#tron-trc20)): `monitor` or `enforce`; `enforce` only on an operator level with a TRON-capable provider | stated `enforce` wins, then a legacy `enforce`; no level: `monitor` |
 
 A missing value means "no opinion at this level". Because every merge is monotonic (union, maximum, minimum, intersection, OR), the order of levels does not matter and an operator value that is looser than the platform or a jurisdiction simply has no effect.
 
@@ -70,7 +71,7 @@ No personal data beyond ids is stored: no date of birth, country, amount or docu
 
 Evaluation fails closed: if the policy cannot be read or the decision cannot be logged, the action is refused (`503 COMPLIANCE_POLICY_UNAVAILABLE` or the database error). Before the default tenant exists (a fresh single install during setup) there is nowhere to log, and the decision is returned unlogged with one warning line.
 
-Reason codes: `COUNTRY_BLOCKED`, `REGION_BLOCKED`, `REGION_UNKNOWN`, `COUNTRY_UNKNOWN` (geo-block), `WALLET_SCREENED_OUT`, `WALLET_SCREENING_UNAVAILABLE` (wallet screening), `AGE_BELOW_MINIMUM`, `KYC_REQUIRED`, `CURRENCY_NOT_ALLOWED`, `PRODUCT_BLOCKED`, `DEPOSIT_LIMIT_EXCEEDED`. Gate errors returned to players: `403 AGE_NOT_ELIGIBLE` (`422` at registration and age confirmation, as before), `403 KYC_REQUIRED`, `403 LIMIT_EXCEEDED`, otherwise `403 COMPLIANCE_BLOCKED`; `details.reasons` and `details.decisionId` identify the logged decision.
+Reason codes: `COUNTRY_BLOCKED`, `REGION_BLOCKED`, `REGION_UNKNOWN`, `COUNTRY_UNKNOWN` (geo-block), `WALLET_SCREENED_OUT`, `WALLET_SCREENING_UNAVAILABLE`, `SCREENING_UNSUPPORTED_CHAIN` (wallet screening), `AGE_BELOW_MINIMUM`, `KYC_REQUIRED`, `CURRENCY_NOT_ALLOWED`, `PRODUCT_BLOCKED`, `DEPOSIT_LIMIT_EXCEEDED`. Gate errors returned to players: `403 AGE_NOT_ELIGIBLE` (`422` at registration and age confirmation, as before), `403 KYC_REQUIRED`, `403 LIMIT_EXCEEDED`, otherwise `403 COMPLIANCE_BLOCKED`; `details.reasons` and `details.decisionId` identify the logged decision.
 
 ## Geo-block
 
@@ -130,18 +131,58 @@ CORE's custodial crypto routes and available to product modules through their CO
   decision, the reason or note and the amount). The decision is stored on the deposit (`screeningReview`:
   `decision`, `reason`, `by`, `at`, `transactionId`). A noncustodial tenant's release answers
   `410 CUSTODIAL_DISABLED`. Held deposits count in the admin crypto queue badge.
-- **Addresses.** EVM (`0x` + 40 hex digits) and TRON (`T` + 33 base58 characters). Which provider can screen
-  which kind is the provider's: the Sanctions Oracle answers EVM addresses only, so a TRON (TRC20) address with
-  the oracle is `SCREENING_UNAVAILABLE` in `enforce`. An operator screening TRC20 withdrawals or deposits needs a
-  provider that covers TRON (Chainalysis API, TRM with `chain` `tron` chosen automatically, Elliptic).
+- **Addresses.** EVM (`0x` + 40 hex digits) and TRON (`T` + 33 base58 characters). Each provider declares the
+  kinds it can screen (`PROVIDER_ADDRESS_KINDS` in `config.js`): the Sanctions Oracle EVM only; Chainalysis
+  (both APIs), TRM (`chain` `tron` chosen automatically), Elliptic and the mock EVM and TRON. A layer asked about
+  an address its provider cannot screen answers `SCREENING_UNSUPPORTED_CHAIN` without calling the vendor; what
+  happens next is [TRON (TRC20)](#tron-trc20).
 - **Log.** A refusal (enforce) or would-be refusal (report) is a decision-log row (`source: screening.<action>`,
-  reason `WALLET_SCREENED_OUT` or `WALLET_SCREENING_UNAVAILABLE`, rule `walletScreening.<platform|operator>.<provider>`,
-  ` (report)` appended in report mode) with the policy versions, and one server log line with the tenant, the
-  action, the layer, the provider and the account id. Provider credentials are never logged.
+  reason `WALLET_SCREENED_OUT`, `WALLET_SCREENING_UNAVAILABLE` or `SCREENING_UNSUPPORTED_CHAIN`, rule
+  `walletScreening.<platform|operator>.<provider>`, ` (report)` appended in report mode) with the policy versions,
+  and one server log line with the tenant, the action, the layer, the provider and the account id. Provider
+  credentials are never logged. The decision log is read through `GET /api/admin/compliance/decisions`.
 - **Fail closed.** A provider error, a timeout (`SCREENING_TIMEOUT_MS`, default 5000), a non-2xx status, an answer in
   an unexpected shape or a misconfigured layer refuses (`SCREENING_UNAVAILABLE`). `SCREENING_FAIL_MODE=open`
   exists for local development and is ignored with `NODE_ENV=production`. Answers are cached per layer
   (`SCREENING_CACHE_TTL_SECONDS`, default 900; `SCREENING_CACHE_MAX`, default 10 000); errors are not cached.
+
+### TRON (TRC20)
+
+CORE's custody is TRC20, and the production default provider (the Sanctions Oracle) cannot screen TRON. The policy
+rule `walletScreening.tron` decides what a TRON address does at a layer whose provider cannot screen it (only
+when `walletScreening.mode` is not `off`):
+
+- **`monitor`** (the default): that layer is skipped. The decision log gets a row with reason
+  `SCREENING_UNSUPPORTED_CHAIN`, `allowed: true`, rule `walletScreening.<layer>.<provider>.tron (monitor)`, and the
+  deposit or withdrawal goes on. A layer that can screen TRON still screens it (a refusal by it is a refusal). The
+  guard's answer for such a request is `outcome: unsupported_chain`.
+- **`enforce`**: the missing answer counts like an outage: `503 SCREENING_UNAVAILABLE` in `mode: enforce`
+  (logged `SCREENING_UNSUPPORTED_CHAIN`), logged and let through in `report`.
+
+Who may choose `enforce`:
+
+- Only an **operator** policy (`PUT /api/admin/compliance/policy`): the platform and jurisdiction levels answer
+  `400 SCREENING_TRON_ENFORCE_OPERATOR_ONLY`, because each operator's own provider decides whether TRON can be
+  screened.
+- Only while that operator's layer has a TRON-capable provider that is fully configured (a TRM provider without
+  its key does not count) and the platform layer is off (`none`) or TRON-capable. Otherwise the write is refused
+  with `409 SCREENING_TRON_VENDOR_REQUIRED` and nothing is stored, so no operator ends up with every TRON deposit
+  answering 503.
+- The reverse move is refused too: a screening settings `PUT` (operator or platform) that would turn a
+  TRON-capable layer into one that is not, while an affected operator's effective policy is `mode: enforce` with
+  `tron: enforce`, answers `409 SCREENING_TRON_VENDOR_REQUIRED`.
+
+A policy write that states `mode: enforce` and no `tron` stores `tron: monitor`. **Legacy:** a level stored
+before the rule existed (`mode: enforce`, no `tron`) reads as `enforce` and keeps its behaviour: with no
+TRON-capable provider every TRON deposit and withdrawal answers 503, as before. Re-saving that level without a
+`tron` value keeps it legacy (an unrelated edit never changes how TRON is screened); stating `tron: monitor` (or
+configuring a TRON-capable provider) ends it. Nothing is migrated.
+
+The operator's screening settings view (`GET /api/admin/compliance/screening`) answers `status.tron`:
+`{ capable, reason, mode, rule, source: policy|legacy|default, warning }`. `warning` is set (and repeated in
+`status.warnings`) when TRON is enforced without a TRON-capable provider (every TRON request refused) or when
+TRON addresses are only recorded as `SCREENING_UNSUPPORTED_CHAIN`. The platform view answers
+`status.tron: { capable, reason }` for the platform layer.
 
 ### Providers
 

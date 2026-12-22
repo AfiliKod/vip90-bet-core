@@ -19,7 +19,8 @@ import { createError } from '../middleware/error.js';
 import { getTenancyMode } from '../config/tenancy.js';
 import { getCurrentTenantId, runWithTenant } from '../tenancy/context.js';
 import { getDefaultTenantId } from '../tenancy/defaultTenantId.js';
-import { evaluatePolicy, mergeRules, normalizeRules, POLICY_LEVELS } from './rules.js';
+import { evaluatePolicy, mergeRules, normalizeRules, normalizeWalletScreening, isLegacyTronEnforce, POLICY_LEVELS } from './rules.js';
+import { assertTronEnforceAllowed } from './screening/tron.js';
 import { loadJurisdictionPolicies, loadPlatformDefault } from './data.js';
 
 export const PLATFORM_SCOPE_KEY = 'platform';
@@ -192,8 +193,23 @@ function toStoredRules(rules) {
     selfExclusionRequired: rules?.selfExclusionRequired === true ? true : null,
     // Stored only when the level states something about the geo-block.
     geoBlock: hasGeoOpinion(n.geoBlock) ? n.geoBlock : undefined,
-    walletScreening: n.walletScreening.mode ? n.walletScreening : undefined,
+    walletScreening: n.walletScreening.mode || n.walletScreening.tron ? n.walletScreening : undefined,
   };
+}
+
+/**
+ * The TRON rule of a write (compliance/rules.js `walletScreening.tron`):
+ * - stated: kept (`enforce` is checked by the caller);
+ * - not stated with `mode: enforce`: `monitor` (the default) is stored, unless the level's current version
+ *   is a legacy enforce (stored before the rule existed); then the write keeps it legacy, so re-saving a
+ *   policy for another reason never changes how its TRON deposits are screened.
+ */
+function walletScreeningToStore(rules, latest) {
+  const ws = normalizeWalletScreening(rules?.walletScreening);
+  if (ws.mode === 'enforce' && !ws.tron && !isLegacyTronEnforce(normalizeWalletScreening(latest?.rules?.walletScreening))) {
+    ws.tron = 'monitor';
+  }
+  return ws;
 }
 
 const hasGeoOpinion = (g) => Boolean(g.mode || g.unknownCountry || g.unknownRegion || g.blockedRegions.length);
@@ -203,10 +219,11 @@ const hasGeoOpinion = (g) => Boolean(g.mode || g.unknownCountry || g.unknownRegi
  * @param {{ level: 'platform'|'jurisdiction'|'operator', jurisdictionId?: any, tenantId?: any,
  *   rules: object, note?: string, expectedVersion?: number, createdVia?: string, createdBy?: any }} input
  *   expectedVersion  optimistic lock: the version the writer last read (0 = none yet)
+ *   tronDeps         tests: stores/env for the `walletScreening.tron: enforce` check (screening/tron.js)
  */
 export async function writePolicy({
   level, jurisdictionId = null, tenantId = null, rules = {}, note = '',
-  expectedVersion, createdVia = 'system', createdBy = null,
+  expectedVersion, createdVia = 'system', createdBy = null, tronDeps,
 }) {
   assertConnected();
   if (!POLICY_LEVELS.includes(level)) throw createError(400, 'INVALID_POLICY_LEVEL', 'Invalid policy level');
@@ -228,10 +245,12 @@ export async function writePolicy({
   if (expectedVersion !== undefined && expectedVersion !== null && Number(expectedVersion) !== current) {
     throw createError(409, 'POLICY_VERSION_CONFLICT', 'Policy changed since it was read', { currentVersion: current });
   }
+  const walletScreening = walletScreeningToStore(rules, latest);
+  if (walletScreening.tron === 'enforce') await assertTronEnforceAllowed({ level, tenantId: tId, deps: tronDeps });
   try {
     const doc = await CompliancePolicy.create({
       scopeKey, level, jurisdictionId: jId, tenantId: tId, version: current + 1,
-      rules: toStoredRules(rules), note, createdVia, createdBy: createdBy || null,
+      rules: toStoredRules({ ...rules, walletScreening }), note, createdVia, createdBy: createdBy || null,
     });
     invalidatePolicyCache();
     return doc.toObject();

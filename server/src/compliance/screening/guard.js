@@ -12,12 +12,19 @@
  * decision log with the policy versions (`source: screening.<action>`, rule
  * `walletScreening.<layer>.<provider>`, `(report)` appended in report mode) and to the server log with the
  * account id, never the provider's credentials.
+ *
+ * A layer whose provider cannot screen the address's chain (`SCREENING_UNSUPPORTED_CHAIN`, e.g. the EVM-only
+ * Sanctions Oracle and a TRC20 address) follows `rules.walletScreening.tron` for TRON addresses (./tron.js):
+ * `monitor` (default) skips that layer, logs `SCREENING_UNSUPPORTED_CHAIN` (allowed, rule
+ * `walletScreening.<layer>.<provider>.tron (monitor)`) and lets the request go on; `enforce` treats the
+ * missing answer as an outage (503 in enforce mode). Other address kinds have no such rule: enforce.
  */
 import { createError } from '../../middleware/error.js';
 import { currentComplianceTenantId, logDecision as coreLogDecision, resolvePolicy as coreResolvePolicy } from '../service.js';
 import { REASONS } from '../rules.js';
 import { createOperatorScreening, createPlatformScreening } from './layers.js';
-import { SCREENING_DENIED, SCREENING_UNAVAILABLE } from './index.js';
+import { SCREENING_DENIED, SCREENING_UNAVAILABLE, SCREENING_UNSUPPORTED_CHAIN } from './index.js';
+import { addressKind } from './address.js';
 
 /** Actions a CORE path screens for (both are compliance actions of the decision log). */
 export const SCREENING_ACTIONS = Object.freeze(['deposit', 'withdraw']);
@@ -48,13 +55,15 @@ export function createWalletScreeningGuard({
   let platform = platformLayer;
   const platformFor = () => (platform === undefined ? (platform = createPlatformScreening()) : platform);
 
-  async function record(policy, action, { code, rule }, mode, { tenantId, userId }) {
+  async function record(policy, action, { code, rule }, mode, { tenantId, userId }, { monitor = false } = {}) {
     if (!logDecision) return;
+    let suffixed = mode === 'enforce' ? rule : `${rule} (report)`;
+    if (monitor) suffixed = `${rule} (monitor)`;
     try {
       await logDecision({
         action,
-        allowed: mode !== 'enforce',
-        reasons: [{ code, rule: mode === 'enforce' ? rule : `${rule} (report)` }],
+        allowed: monitor || mode !== 'enforce',
+        reasons: [{ code, rule: suffixed }],
         policyVersions: policy.policyVersions,
       }, { tenantId, subjectId: userId, source: `screening.${action}` });
     } catch (e) {
@@ -67,9 +76,11 @@ export function createWalletScreeningGuard({
    * @param {{ address: string|null, action: 'deposit'|'withdraw', userId?: string|null, unscreenable?: boolean }} input
    *   `unscreenable`: the caller has no address it can screen (e.g. a deposit without a valid source
    *   address); treated like an answer nobody could give (`unavailable`)
-   * @returns {Promise<{ mode: string, allow: boolean, outcome: 'off'|'clear'|'screened_out'|'unavailable', result: object|null, layer: string|null }>}
-   *   `allow` already applies the mode (report → true). Throws only on a malformed address (400) or an
-   *   unreadable policy.
+   * @returns {Promise<{ mode: string, allow: boolean, outcome: 'off'|'clear'|'unsupported_chain'|'screened_out'|'unavailable',
+   *   result: object|null, layer: string|null, unsupported: string[] }>}
+   *   `allow` already applies the mode (report → true). `unsupported_chain`: every layer that could screen the
+   *   address cleared it and at least one could not screen its chain (monitor; `unsupported` names them).
+   *   Throws only on a malformed address (400) or an unreadable policy.
    */
   async function check({ address, action, userId = null, unscreenable = false }) {
     if (!SCREENING_ACTIONS.includes(action)) throw new Error(`unknown screening action ${action}`);
@@ -85,17 +96,35 @@ export function createWalletScreeningGuard({
       return { mode, allow: mode !== 'enforce', outcome: 'unavailable', result: null, layer: null };
     }
     const layers = [['platform', platformFor()], ['operator', operatorFor(tenantId)]].filter(([, l]) => l);
+    const kind = addressKind(address);
+    const chainRule = kind === 'tron' ? (policy.rules?.walletScreening?.tron || 'monitor') : 'enforce';
+    const unsupported = [];
     let last = null;
     for (const [layer, svc] of layers) {
       let verdict;
       try {
         verdict = await svc.assess(address);
       } catch (e) {
+        if (e?.code === SCREENING_UNSUPPORTED_CHAIN) {
+          const rule = `walletScreening.${layer}.${e.provider ?? 'unknown'}.${e.kind ?? kind}`;
+          const user = who.userId ? ` user=${who.userId}` : '';
+          if (chainRule === 'monitor') {
+            log.warn(`[screening] (monitor) ${e.provider ?? 'provider'} cannot screen ${e.kind ?? kind} addresses, layer skipped `
+              + `tenant=${tenantId ?? '-'} action=${action} layer=${layer}${user}`);
+            await record(policy, action, { code: REASONS.SCREENING_UNSUPPORTED_CHAIN, rule }, mode, who, { monitor: true });
+            unsupported.push(layer);
+            continue;
+          }
+          log.warn(`[screening] ${mode === 'enforce' ? 'refused' : '(report only) would refuse'}: ${e.provider ?? 'provider'} cannot screen `
+            + `${e.kind ?? kind} addresses (walletScreening.tron enforce) tenant=${tenantId ?? '-'} action=${action} layer=${layer}${user}`);
+          await record(policy, action, { code: REASONS.SCREENING_UNSUPPORTED_CHAIN, rule }, mode, who);
+          return { mode, allow: mode !== 'enforce', outcome: 'unavailable', result: null, layer, unsupported };
+        }
         if (e?.code !== SCREENING_UNAVAILABLE) throw e;
         const prefix = mode === 'enforce' ? '[screening] refused, provider unavailable' : '[screening] (report only) provider unavailable';
         log.warn(`${prefix} tenant=${tenantId ?? '-'} action=${action} layer=${layer}${who.userId ? ` user=${who.userId}` : ''}`);
         await record(policy, action, { code: REASONS.WALLET_SCREENING_UNAVAILABLE, rule: `walletScreening.${layer}` }, mode, who);
-        return { mode, allow: mode !== 'enforce', outcome: 'unavailable', result: null, layer };
+        return { mode, allow: mode !== 'enforce', outcome: 'unavailable', result: null, layer, unsupported };
       }
       last = verdict.result;
       if (!verdict.allow) {
@@ -104,10 +133,10 @@ export function createWalletScreeningGuard({
         log.warn(`${prefix} tenant=${tenantId ?? '-'} action=${action} layer=${layer} provider=${provider} `
           + `decision=${verdict.result?.decision ?? '-'}${who.userId ? ` user=${who.userId}` : ''}`);
         await record(policy, action, { code: REASONS.WALLET_SCREENED_OUT, rule: `walletScreening.${layer}.${provider}` }, mode, who);
-        return { mode, allow: mode !== 'enforce', outcome: 'screened_out', result: verdict.result, layer };
+        return { mode, allow: mode !== 'enforce', outcome: 'screened_out', result: verdict.result, layer, unsupported };
       }
     }
-    return { mode, allow: true, outcome: 'clear', result: last, layer: null };
+    return { mode, allow: true, outcome: unsupported.length ? 'unsupported_chain' : 'clear', result: last, layer: null, unsupported };
   }
 
   /** `check`, throwing the API error when the request may not go on. */

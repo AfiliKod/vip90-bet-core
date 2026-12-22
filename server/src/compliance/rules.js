@@ -34,6 +34,8 @@ export const REASONS = Object.freeze({
   // Wallet screening (compliance/screening/): the wallet's provider answer, or no answer.
   WALLET_SCREENED_OUT: 'WALLET_SCREENED_OUT',
   WALLET_SCREENING_UNAVAILABLE: 'WALLET_SCREENING_UNAVAILABLE',
+  // The layer's provider cannot screen the address's chain (e.g. an EVM-only provider and a TRON address).
+  SCREENING_UNSUPPORTED_CHAIN: 'SCREENING_UNSUPPORTED_CHAIN',
 });
 
 /**
@@ -46,6 +48,17 @@ export const GEO_UNKNOWN_ACTIONS = Object.freeze(['allow', 'deny']);
 const REGION_CODE = /^[A-Z]{2}-[A-Z0-9]{1,3}$/;
 /** Wallet screening modes, least to most strict (same meaning as the geo-block's). */
 export const WALLET_SCREENING_MODES = GEO_BLOCK_MODES;
+/**
+ * What wallet screening does with a TRON address (CORE's TRC20 custody) when a layer's provider cannot screen
+ * TRON, least to most strict:
+ *   monitor  that layer is skipped: `SCREENING_UNSUPPORTED_CHAIN` is written to the decision log and the
+ *            request goes on (the default);
+ *   enforce  the missing answer counts like an outage: refused with 503 in `mode: enforce`. Only an operator
+ *            level with a TRON-capable provider may choose it (compliance/screening/tron.js).
+ * A level written before this rule existed that says `mode: enforce` and nothing about TRON reads as
+ * `enforce` (legacy: it keeps its behaviour, the admin settings view warns).
+ */
+export const WALLET_SCREENING_TRON_MODES = Object.freeze(['monitor', 'enforce']);
 
 const upperList = (list) => [...new Set((Array.isArray(list) ? list : [])
   .map((v) => String(v).trim().toUpperCase()).filter(Boolean))].sort();
@@ -100,9 +113,25 @@ function mergeGeoBlock(list) {
   };
 }
 
-/** Canonical wallet screening rule of one level: `{ mode }`, null = no opinion. */
+/** Canonical wallet screening rule of one level: `{ mode, tron }`, null = no opinion. */
 export function normalizeWalletScreening(ws = {}) {
-  return { mode: oneOfOrNull((ws || {}).mode, WALLET_SCREENING_MODES) };
+  const w = ws || {};
+  return { mode: oneOfOrNull(w.mode, WALLET_SCREENING_MODES), tron: oneOfOrNull(w.tron, WALLET_SCREENING_TRON_MODES) };
+}
+
+/** A level that enforces screening and says nothing about TRON: stored before `tron` existed (legacy). */
+export const isLegacyTronEnforce = (ws) => ws?.mode === 'enforce' && !ws?.tron;
+
+/**
+ * The effective TRON rule of several (normalised) levels: an explicit `enforce` wins, then a legacy level,
+ * then `monitor` (stated or by default).
+ * @returns {{ tron: 'monitor'|'enforce', tronSource: 'policy'|'legacy'|'default' }}
+ */
+function mergeTron(list) {
+  if (list.some((w) => w.tron === 'enforce')) return { tron: 'enforce', tronSource: 'policy' };
+  if (list.some(isLegacyTronEnforce)) return { tron: 'enforce', tronSource: 'legacy' };
+  if (list.some((w) => w.tron === 'monitor')) return { tron: 'monitor', tronSource: 'policy' };
+  return { tron: 'monitor', tronSource: 'default' };
 }
 
 /**
@@ -141,6 +170,7 @@ export function emptyRules() {
  *   selfExclusionRequired                             → OR
  *   geoBlock                                          → strictest mode, region union, deny wins
  *   walletScreening.mode                              → strictest mode
+ *   walletScreening.tron                              → enforce (stated, then legacy) wins, else monitor
  * Order does not matter (commutative and associative), so "operator only
  * tightens" holds by construction.
  * @param {object[]} levels
@@ -169,7 +199,10 @@ export function mergeRules(levels) {
     depositLimits,
     selfExclusionRequired: all.some((r) => r.selfExclusionRequired),
     geoBlock: mergeGeoBlock(all.map((r) => r.geoBlock)),
-    walletScreening: { mode: strictestMode(all.map((r) => r.walletScreening.mode), WALLET_SCREENING_MODES) },
+    walletScreening: {
+      mode: strictestMode(all.map((r) => r.walletScreening.mode), WALLET_SCREENING_MODES),
+      ...mergeTron(all.map((r) => r.walletScreening)),
+    },
   };
 }
 

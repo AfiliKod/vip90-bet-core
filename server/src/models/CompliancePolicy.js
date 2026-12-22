@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
-import { POLICY_LEVELS, KYC_ACTIONS, GEO_BLOCK_MODES, GEO_UNKNOWN_ACTIONS, WALLET_SCREENING_MODES } from '../compliance/rules.js';
+import {
+  POLICY_LEVELS, KYC_ACTIONS, GEO_BLOCK_MODES, GEO_UNKNOWN_ACTIONS, WALLET_SCREENING_MODES, WALLET_SCREENING_TRON_MODES,
+} from '../compliance/rules.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -35,9 +37,11 @@ const rulesSchema = new mongoose.Schema({
     default: undefined,
   },
   // Wallet screening (compliance/screening/): off | report | enforce. Missing = no opinion.
+  // `tron`: monitor | enforce, a TRON address whose provider cannot screen TRON (compliance/rules.js).
   walletScreening: {
     type: new mongoose.Schema({
       mode: { type: String, enum: [...WALLET_SCREENING_MODES, null], default: null },
+      tron: { type: String, enum: [...WALLET_SCREENING_TRON_MODES, null], default: null },
     }, { _id: false }),
     default: undefined,
   },
