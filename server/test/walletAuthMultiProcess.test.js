@@ -13,6 +13,11 @@ import WalletAuthMessage from '../src/models/WalletAuthMessage.js';
 import User from '../src/models/User.js';
 
 const INSTANCE = fileURLToPath(new URL('./helpers/walletAuthInstance.mjs', import.meta.url));
+// How long an instance may take to listen. Loading the whole app (with the add-ons installed) in two
+// fresh processes while the rest of the suite runs took 60 s under load, past the former 30 s limit.
+// The bound only covers a slow start: an instance that crashes fails at once (exit handler below),
+// and one that never listens still fails, with its output and the elapsed time.
+const START_TIMEOUT_MS = Number(process.env.WALLET_INSTANCE_START_TIMEOUT_MS) || 180_000;
 const instances = [];
 let a;
 let b;
@@ -28,15 +33,21 @@ function startInstance(dbUri) {
   instances.push(child);
   let stderr = '';
   child.stderr.on('data', (chunk) => { stderr += chunk; });
+  const startedAt = Date.now();
   return new Promise((resolve, reject) => {
     let out = '';
-    const timer = setTimeout(() => reject(new Error(`instance did not start: ${stderr}`)), 30_000);
+    const timer = setTimeout(() => {
+      reject(new Error(`instance did not listen within ${START_TIMEOUT_MS} ms\nstdout: ${out}\nstderr: ${stderr}`));
+    }, START_TIMEOUT_MS);
     child.stdout.on('data', (chunk) => {
       out += chunk;
       const match = out.match(/PORT (\d+)/);
       if (match) { clearTimeout(timer); resolve(`http://127.0.0.1:${match[1]}`); }
     });
-    child.once('exit', (code) => { clearTimeout(timer); reject(new Error(`instance exited ${code}: ${stderr}`)); });
+    child.once('exit', (code, signal) => {
+      clearTimeout(timer);
+      reject(new Error(`instance exited (${code ?? signal}) after ${Date.now() - startedAt} ms before listening\nstdout: ${out}\nstderr: ${stderr}`));
+    });
   });
 }
 
@@ -56,11 +67,20 @@ before(async () => {
   await WalletAuthMessage.init();
   const shared = `mongodb://127.0.0.1:27017/${mongoose.connection.db.databaseName}`;
   [a, b] = await Promise.all([startInstance(shared), startInstance(shared)]);
-});
+  // Both instances listen: the routes are mounted (createApp ran before listen). One request each
+  // confirms they answer before the tests start.
+  for (const base of [a, b]) assert.equal((await fetch(`${base}/api/health`)).ok, true, `${base} does not answer /api/health`);
+}, { timeout: START_TIMEOUT_MS + 30_000 });
 
 after(async () => {
   for (const child of instances) child.kill('SIGTERM');
-  await Promise.all(instances.map(child => (child.exitCode === null ? new Promise(r => child.once('exit', r)) : null)));
+  // An instance that ignores SIGTERM (still starting, or stuck) is killed rather than holding the run.
+  await Promise.all(instances.map(child => (child.exitCode === null && child.signalCode === null
+    ? new Promise((resolve) => {
+      const force = setTimeout(() => child.kill('SIGKILL'), 10_000);
+      child.once('exit', () => { clearTimeout(force); resolve(); });
+    })
+    : null)));
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
 });
