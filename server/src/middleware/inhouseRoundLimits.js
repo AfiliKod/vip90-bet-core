@@ -1,3 +1,5 @@
+import { isInhouseCallbackVerified } from './inhouseCallbackSignature.js';
+
 /**
  * In-house round başına sorumlu oyuncu denetimi (2026-10-08).
  *
@@ -17,6 +19,10 @@
  * `settle`/`balance` gövdeleri ve kimlik doğrulanamayan istekler geçer:
  * kabul/ödemeye dokunulmaz, sadece yeni bahis engellenir.
  *
+ * Only a callback whose signature CORE has verified (`verifyInhouseCallback`, mounted before this
+ * layer) is examined: an unsigned or badly signed debit goes on untouched and the in-house router
+ * refuses it (401 INVALID_SIGNATURE).
+ *
  * @param {Function} checkEligibility - DI: (userId, action, ctx) => ALLOW|RESTRICT|BLOCK
  * @param {Function} findUser       - DI: (externalPlayerId) => lean kullanıcı | null
  */
@@ -28,6 +34,8 @@ export function enforceInhouseRoundLimits({
     try {
       // Yalnız debit gövdesi bir para hareketidir; diğerleri geçer.
       if (req.body?.type !== 'debit') return next();
+      // Unsigned or badly signed: not a provider callback; the router refuses it.
+      if (!isInhouseCallbackVerified(req)) return next();
 
       const externalPlayerId = req.body?.externalPlayerId;
       const amount = Number(req.body?.amount ?? 0);

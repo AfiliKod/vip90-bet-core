@@ -30,6 +30,7 @@ import User from './models/User.js';
 import { enforceAgeGate } from './middleware/ageGate.js';
 import { enforceInhouseSessionLimit } from './middleware/inhouseSessionLimit.js';
 import { enforceInhouseRoundLimits } from './middleware/inhouseRoundLimits.js';
+import { verifyInhouseCallback, createInhouseCallbackVerifier } from './middleware/inhouseCallbackSignature.js';
 import { geoBlockRoutes, GAME_LAUNCH_ROUTES } from './middleware/geoBlock.js';
 import { authenticateRoutes } from './middleware/routeAuth.js';
 import { requireAuth } from './middleware/auth.js';
@@ -97,10 +98,21 @@ try {
 let providerRoutes = null;
 let inhouseProviderProxyRoutes = null;
 let getAllOperatorOrigins = async () => new Set();
+// The wallet-callback signature check CORE runs before its debit layers: the in-house package's own
+// HMAC verifier and Operator model, the same lookup the in-house router runs on its callback route.
+let inhouseCallbackVerifier = null;
 try {
   ({ default: providerRoutes } = await import('./premium/inhouse-provider/engine/routes/index.js'));
   ({ default: inhouseProviderProxyRoutes } = await import('./premium/inhouse-provider/inhouseProviderProxy.js'));
   ({ getAllOperatorOrigins } = await import('./premium/inhouse-provider/engine/services/operatorOriginCache.js'));
+  const { verifySignature } = await import('./premium/inhouse-provider/engine/services/hmacSign.js');
+  const { default: ProviderOperator } = await import('./premium/inhouse-provider/engine/models/Operator.js');
+  inhouseCallbackVerifier = createInhouseCallbackVerifier({
+    verifySignature,
+    findOperator: (operatorKey) => ProviderOperator.findOne({ operatorKey }).select('+walletCallbackSecret').lean(),
+    // The in-house router's operator for `/callback` without a key (inhouseProviderProxy.js).
+    defaultOperatorKey: 'vip90',
+  });
 
   // Modül yüklendi ama zorunlu env değişkenleri eksikse oyunlar sessizce
   // bozuk kalabilir (bkz. PROVIDER_SESSION_SECRET eksikliğinin 20 gün fark
@@ -192,10 +204,14 @@ export function parseTrustProxy(raw) {
  * @param {object} [opts.gameRouters] tests: stand-ins for the optional game routers CORE mounts behind
  *   its player layers (`igames`: the casino aggregator router, `inhouseProvider`: the in-house provider
  *   proxy router). Defaults to the installed add-ons (null when not installed → 503).
+ * @param {Function|null} [opts.inhouseCallbackVerifier] tests: stand-in for the in-house wallet-callback
+ *   signature check (`(req, { operatorKey }) => boolean`). Defaults to the installed add-on's verifier;
+ *   without one no callback counts as signed, so the CORE debit layers never act.
  */
 export function createApp({
   extensionRegistry = extensions,
   gameRouters: { igames: igamesRouter = igamesRoutes, inhouseProvider: inhouseProviderRouter = inhouseProviderProxyRoutes } = {},
+  inhouseCallbackVerifier: callbackVerifier = inhouseCallbackVerifier,
 } = {}) {
   const app = express();
   // Reverse proxy arkasında req.protocol / req.ip / req.hostname doğru olsun. TRUST_PROXY boşsa
@@ -436,17 +452,22 @@ export function createApp({
     //  1. enforceAgeGate             no 18+ consent record → the game does not open (403
     //                                AGE_CONFIRMATION_REQUIRED); requests without a player pass
     //  2. geoBlockLaunch             `play` geo-block on /launch (reuses the authentication above)
-    //  3. enforceInhouseSessionLimit begins/continues the session at /launch; on every debit
-    //                                callback checks the ceiling and counts the round
-    //  4. enforceInhouseRoundLimits  responsible-gaming limits on every debit callback
+    //  3. verifyInhouseCallback      checks the wallet callback's HMAC signature (the add-on's own
+    //                                verifier) and marks a signed callback; never answers itself
+    //  4. enforceInhouseSessionLimit begins/continues the session when /launch succeeds; on every
+    //                                SIGNED debit callback checks the ceiling and counts the round
+    //  5. enforceInhouseRoundLimits  responsible-gaming limits on every SIGNED debit callback
     //                                (previously measured ONLY at launch)
-    // The geo-block runs before the session limit so a refused launch begins no session.
+    // The debit layers act only on a callback marked by 3: an unsigned request naming another
+    // player must not touch that player's session. The session begin waits for the router's
+    // success response, so a launch refused anywhere (here or in the router) begins no session.
     app.use(
       '/api/inhouse-provider',
       requireInhouseGames,
       launchAuth('/api/inhouse-provider'),
       enforceAgeGate(),
       geoBlockLaunch('/api/inhouse-provider'),
+      verifyInhouseCallback({ verify: callbackVerifier }),
       enforceInhouseSessionLimit(),
       enforceInhouseRoundLimits({
         checkEligibility: checkPlayerEligibility,

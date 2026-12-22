@@ -18,6 +18,15 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### In-house: debit katmanları yalnız imzalı geri çağrıda çalışır, reddedilen başlatma oturum bırakmaz
+
+**Güvenlik**
+- In-house oturum tavanı (`enforceInhouseSessionLimit`, debit kolu) ve tur limitleri (`enforceInhouseRoundLimits`) `/api/inhouse-provider` bağlantısında, in-house yönlendiricisinin HMAC imza denetiminden önce, gövdesinde `type: 'debit'` olan her POST'a uygulanıyordu. İmzasız bir istek başka bir oyuncunun `externalPlayerId`'sini yazarak o oyuncunun oturum sayaçlarını artırabiliyor ya da tavanı geçmiş oturumunu kapatabiliyordu. CORE artık bu katmanlardan önce geri çağrının imzasını eklentinin kendi doğrulayıcısıyla (`hmacSign.verifySignature`, `Operator.walletCallbackSecret`; yönlendiricinin yaptığı aynı operatör araması) denetler (`server/src/middleware/inhouseCallbackSignature.js`, `verifyInhouseCallback`); debit katmanları yalnız imzası doğrulanmış geri çağrıda çalışır. İmzasız ya da hatalı imzalı istek dokunulmadan yönlendiriciye gider ve eskisi gibi `401 INVALID_SIGNATURE` alır. İmzalı debit eskisi gibi sayılır ve tavanda `403 SESSION_LIMIT_REACHED` ile reddedilir.
+
+**Düzeltildi**
+- In-house oturumu `/launch`'ta yönlendiricinin kendi başlatma denetimlerinden (risk, sorumlu oyun, sıfır bakiye) önce açılıyordu; orada reddedilen başlatma aktif bir oturum bırakıyordu. Oturum artık yalnız başlatma başarılı yanıt verdiğinde (`res.json`, durum < 400) ve yanıt gönderilmeden önce açılır; hata yanıtı oturum açmaz. Oturum defteri hatası yanıtı tutmaz (fail-open).
+- Test: `createApp({ inhouseCallbackVerifier })` eklentisiz testlerde geri çağrı imza doğrulayıcısının yerine test doğrulayıcısı bağlamayı sağlar.
+
 ### Çekirdek sır politikası, anahtar döndürme (keyring) ve çok kiracılı CSP/statik sayfa kapsamı
 
 **Kırılan Değişiklikler**
