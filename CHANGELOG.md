@@ -18,6 +18,18 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Turnuvalar ürün modülü turlarını da sayar (noncustodial oyuncular puan alır)
+
+**Eklendi**
+- `recordModuleCasinoRound` (`server/src/services/tournaments/moduleRounds.js`, `docs/product/13-product-module-api.md` § Module casino rounds): bir ürün modülü, platform bakiyesine hiç yazılmayan kesinleşmiş casino turunu (oyuncu, oyun, bahis, kazanç, para birimi, kesinleşme zamanı) CORE'a bildirir. Kayıt kiracıya kapsamlı `ModuleCasinoRound` satırıdır, para hareket ettirmez; `(module, roundId)` kiracı başına tekildir, aynı turun tekrar bildirimi hiçbir şey yazmaz (`{ recorded: false }`). Bozuk bildirim `400 INVALID_MODULE_ROUND`.
+- Turnuva puanlaması (`scope` `casino`/`all`, `scoring` `wager`/`wins`) bu turları CORE casino turlarıyla aynı kurallarla sayar: katılımdan sonra, pencere içinde, `minBet` üstü bahisler; turnuva para biriminde ya da platform modül para birimi tablosunda (`finance.moduleCurrency.<kod>`) ona eşlenmiş bir modül para biriminde (tablodaki kurla çevrilerek). Bir kiracının bildirdiği tur başka kiracının turnuvasında hiç sayılmaz.
+- Göç `0017_tenancy_compound_indexes_module_rounds.js` (`tenancy-011-compound-indexes-module-rounds`, iki modda): `ModuleCasinoRound` (`tenant_module_roundId_uniq`) ve `RewardPayout` (`tenant_idempotencyKey_uniq`) kiracı bileşik indekslerini, `0016`'yı daha önce kaydetmiş kurulumlarda da oluşturur. Çevrimiçi, hiçbir indeksi silmez, tekrar çalıştırılabilir.
+
+**Değişti**
+- Custodial turnuva puanları değişmez; modül turu olmayan kiracıda puanlama ek sorgu olarak yalnız bir varlık kontrolü yapar.
+
+**Operatör için:** `node server/scripts/migrate.js` `0017`'yi uygular. Noncustodial operatörde turnuva puanı için modülün turları bildirmesi gerekir (NC modülü bunu tur kesinleşince yapar). `docs/product/09-bilinen-kisitlar.md`'deki "noncustodial oyuncu puan almaz" kısıtı kaldırıldı.
+
 ### Tarama tutmalı kripto yatırımlar için personel akışı, noncustodial operatörde elle bakiye değişikliği yok
 
 **Eklendi**
