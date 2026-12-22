@@ -30,6 +30,13 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 **Operatör için:** `node server/scripts/migrate.js` `0017`'yi uygular. Noncustodial operatörde turnuva puanı için modülün turları bildirmesi gerekir (NC modülü bunu tur kesinleşince yapar). `docs/product/09-bilinen-kisitlar.md`'deki "noncustodial oyuncu puan almaz" kısıtı kaldırıldı.
 
+### Cüzdan taraması ayarı değişikliği her depoya hemen ulaşır
+
+**Değişti**
+- Tarama ayarı yazıldığında (`PUT /api/admin/compliance/screening`, `PUT /api/platform/compliance/screening-settings`) katmanın 30 sn'lik önbelleği yalnız yazan depoda değil, süreçteki her tarama deposunda hemen düşer (CORE'un fabrikalarıyla kurulan bir ürün modülünün depoları dahil; operatör katmanında yalnız o kiracınınki) ve değişiklik paylaşılan deponun `compliance:screening-settings:invalidate` kanalında yayımlanır; `REDIS_URL` ile her uygulama sunucusu da kendi kopyasını düşürür. Kaçan bir mesaj 30 sn'lik süreye geri düşer. `notifyScreeningSettingsChanged(layer, tenantId)` (`server/src/compliance/screening/settings.js`). (`docs/product/14-compliance-policy.md`)
+
+**Operatör için:** göç yok; yapılandırma değişmez.
+
 ### Tarama tutmalı kripto yatırımlar için personel akışı, noncustodial operatörde elle bakiye değişikliği yok
 
 **Eklendi**
