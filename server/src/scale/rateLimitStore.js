@@ -4,9 +4,10 @@
  * stays 5, not 15. Used only when `REDIS_URL` is set (middleware/rateLimit.js); without it the limiters
  * keep express-rate-limit's own in-process MemoryStore, unchanged.
  *
- * The counter key is the limiter's own key (the client IP, express-rate-limit's default key generator),
- * exactly as the in-process store counts it: a limit is per IP across the platform, not per operator, in
- * both modes. Only the store moves; what is counted does not change.
+ * The counter key is the limiter's own key, exactly as the in-process store counts it
+ * (middleware/rateLimit.js `buildLimiter`): in multi mode `t:<tenantId>|<ip>` for a tenant-scoped limiter
+ * plus the per-IP ceiling under `<name>-ip-ceiling`; the IP in single mode. Only the store moves; what is
+ * counted does not change.
  *
  * Fixed window per key: the first hit starts the window (`incr` with the window as TTL).
  * One instance per limiter (express-rate-limit refuses a store shared by two limiters); `name` keeps

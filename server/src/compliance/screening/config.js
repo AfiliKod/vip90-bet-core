@@ -43,6 +43,29 @@ export const TESTNET_CHAIN_IDS = Object.freeze([
 export const MOCK_OVERRIDE_VALUE = 'testnet-demo';
 
 export const PROVIDERS = Object.freeze(['mock', 'chainalysis-oracle', 'chainalysis-sanctions', 'chainalysis-risk', 'trm', 'elliptic']);
+/**
+ * The address kinds (./address.js) each provider can screen: the vendors' declared chain support. A layer
+ * asked about an address its provider cannot screen answers `SCREENING_UNSUPPORTED_CHAIN` instead of
+ * calling the vendor (./index.js); what that means for the request is the policy's `walletScreening.tron`
+ * (./guard.js). The Sanctions Oracle is an EVM contract and reads EVM addresses only. The keyed vendors
+ * screen TRON as well (TRM: `chain: tron`; Chainalysis and Elliptic take the address and detect the
+ * network): CONFIRM against each vendor's current coverage list before go-live. The mock checks any address
+ * against its red list.
+ */
+export const PROVIDER_ADDRESS_KINDS = Object.freeze({
+  mock: Object.freeze(['evm', 'tron']),
+  'chainalysis-oracle': Object.freeze(['evm']),
+  'chainalysis-sanctions': Object.freeze(['evm', 'tron']),
+  'chainalysis-risk': Object.freeze(['evm', 'tron']),
+  trm: Object.freeze(['evm', 'tron']),
+  elliptic: Object.freeze(['evm', 'tron']),
+});
+
+/** Whether `provider` declares support for addresses of `kind` (false for an unknown provider). */
+export function providerSupports(provider, kind) {
+  return Boolean(PROVIDER_ADDRESS_KINDS[provider]?.includes(kind));
+}
+
 /** A layer that may be switched off (the platform's optional layer) uses `none`. */
 export const NO_PROVIDER = 'none';
 /** The production default of an operator layer. */

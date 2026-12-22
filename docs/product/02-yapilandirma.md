@@ -72,7 +72,7 @@ Description of the keys in `server/.env.example`, checked against the code that 
 
 ### Rate limiting
 
-There are **no environment variables** for rate limiting. The limits are constants in `server/src/middleware/rateLimit.js` (global 1200 requests / 15 min per IP, stricter limits for registration, login, e-mail flows, financial endpoints, spin, admin 2FA). `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX` and `FINANCIAL_RATE_LIMIT_MAX` that appear in the root `.env.example` are not read by any code. The full table is in [05 — API Reference § Rate limiting](05-api-referansi.md). Changing a limit means editing the file. The counters live in the process; with `REDIS_URL` set they live in Redis and every app server counts against the same limit (see [Several app servers](#several-app-servers)). The key stays the client IP, across tenants, as before.
+There are **no environment variables** for rate limiting. The limits are constants in `server/src/middleware/rateLimit.js` (global 1200 requests / 15 min per IP, stricter limits for registration, login, e-mail flows, financial endpoints, spin, admin 2FA). `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX` and `FINANCIAL_RATE_LIMIT_MAX` that appear in the root `.env.example` are not read by any code. The full table is in [05 — API Reference § Rate limiting](05-api-referansi.md). Changing a limit means editing the file. The counters live in the process; with `REDIS_URL` set they live in Redis and every app server counts against the same limit (see [Several app servers](#several-app-servers)). In single mode the key is the client IP, as before. In multi mode the player-facing and operator-staff limiters count per tenant + IP, so one operator's traffic never uses up another operator's budget, behind a platform-wide per-IP ceiling of 4 × the limit (`IP_CEILING_MULTIPLIER`); details and the per-limiter scope in [05 — API Reference § Rate limiting](05-api-referansi.md#rate-limiting). Operators cannot change the limits.
 
 ### Icons and images (front-end weight)
 
@@ -314,7 +314,9 @@ Out of the box the server is one Node process (`ROLE=all`, no `REDIS_URL`): it s
 
 Logs: `[scale] role <role>, shared state <memory|redis>, platform schedulers <direct|leased>, process <host>:<pid>:<id>`, `[job-lease] platform:schedulers: … holds the lease (epoch N)` / `… lost the lease`. A load test for this setup (staging only) is in `tests/load/`.
 
-**Known limits.** The in-house Crash and Roulette round loops run in every web process that has the add-on; with several web processes each runs its own rounds. Live casino streams, provider proxy sessions and the chat's in-process state stay per process. Keep those add-ons on one web process until they are moved.
+**In-house Crash and Roulette tables.** With `REDIS_URL` set, the web processes that have the in-house add-on compete for one lease per game in the same `jobleases` collection (`inhouse:rounds:crash`, `inhouse:rounds:roulette`, `JOB_LEASE_*` timing); only the holder runs the shared round loops. Its broadcasts reach every process's players through the Redis adapter, and a player connected to another process has their bets and cash-outs forwarded to the holder, so every player of an operator sees the same round. When the holder stops or loses the lease, another web process takes over and starts the tables again: the round in play is abandoned as on a restart (open custodial bets are refunded by the add-on's open-round sweeper), and bets are refused with `BET_REJECTED` until a holder is back (at most `JOB_LEASE_TTL_MS` after a crash). Without `REDIS_URL` nothing changes. Log: `[job-lease] inhouse:rounds:crash: … holds the lease`.
+
+**Known limits.** Live casino streams, provider proxy sessions and the chat's in-process state stay per process. Keep those add-ons on one web process until they are moved.
 
 ## Multi-tenant settings resolution
 

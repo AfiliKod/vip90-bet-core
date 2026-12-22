@@ -13,13 +13,16 @@
  * that gate money let that error through: the request is refused until screening works again, and nothing
  * is revoked or reversed because of an outage.
  *
+ * or throws `503 SCREENING_UNSUPPORTED_CHAIN` when the layer's provider does not declare the address's kind
+ * (`PROVIDER_ADDRESS_KINDS`, ./config.js); the vendor is not called.
+ *
  * `assess(address)` → `{ allow, result }`: `blocked` denies; `review` denies unless the layer's
  * `reviewAction` is `allow`. A layer with no provider (`none`) allows without asking anyone.
  *
  * Addresses: EVM (`0x…`) and TRON (`T…`), see ./address.js; anything else is `400 BAD_REQUEST`.
  */
-import { NO_PROVIDER } from './config.js';
-import { normaliseAddress } from './address.js';
+import { NO_PROVIDER, PROVIDER_ADDRESS_KINDS } from './config.js';
+import { normaliseAddress, addressKind } from './address.js';
 import { createTtlCache } from './cache.js';
 import { createMockProvider } from './mockProvider.js';
 import { createChainalysisSanctionsProvider, createChainalysisRiskProvider } from './providers/chainalysis.js';
@@ -30,10 +33,22 @@ import { createEllipticProvider } from './providers/elliptic.js';
 export const DECISIONS = Object.freeze(['clear', 'review', 'blocked']);
 export const SCREENING_UNAVAILABLE = 'SCREENING_UNAVAILABLE';
 export const SCREENING_DENIED = 'SCREENING_DENIED';
+export const SCREENING_UNSUPPORTED_CHAIN = 'SCREENING_UNSUPPORTED_CHAIN';
 
 /** The error every gated path surfaces when screening cannot answer (fail closed). */
 export function screeningUnavailable(message = 'wallet screening is unavailable') {
   return Object.assign(new Error(message), { status: 503, code: SCREENING_UNAVAILABLE });
+}
+
+/**
+ * The layer's provider cannot screen addresses of this kind (e.g. the EVM-only Sanctions Oracle and a TRON
+ * address). Status 503 like `SCREENING_UNAVAILABLE`, so a caller that does not know the code fails closed;
+ * the guard (./guard.js) decides per policy whether the request goes on.
+ */
+export function screeningUnsupportedChain(provider, kind) {
+  return Object.assign(new Error(`screening provider ${provider} cannot screen ${kind} addresses`), {
+    status: 503, code: SCREENING_UNSUPPORTED_CHAIN, provider, kind,
+  });
 }
 
 /** The refusal of a screened-out wallet: `403 SCREENING_DENIED`, message `SCREENING_DENIED`, no details. */
@@ -109,6 +124,9 @@ export function createScreeningService(cfg, {
     log.error(`${tag} REFUSING ALL SCREENING: ${misconfigured} `
       + 'Every request gated by wallet screening is refused (503) until this is fixed.');
   }
+  // The kinds this layer's provider declares (an injected test adapter may declare its own).
+  const kinds = adapter?.addressKinds ?? PROVIDER_ADDRESS_KINDS[cfg.provider] ?? null;
+  const unsupported = (kind) => !disabled && Array.isArray(kinds) && !kinds.includes(kind);
   const cache = createTtlCache({ ttlSeconds: cfg.cacheTtlSeconds, max: cfg.cacheMax, now: nowMs });
   const inflight = new Map();
   let misconfiguredLoggedAt = 0;
@@ -148,6 +166,9 @@ export function createScreeningService(cfg, {
    */
   async function screen(address) {
     if (misconfigured) {
+      // A provider that could not screen this address anyway: the chain is the answer, not the configuration.
+      const k = addressKind(address);
+      if (k && unsupported(k)) throw screeningUnsupportedChain(cfg.provider, k);
       if (nowMs() - misconfiguredLoggedAt > 60_000) {
         misconfiguredLoggedAt = nowMs();
         log.error(`${tag} screening refused: ${misconfigured}`);
@@ -156,6 +177,7 @@ export function createScreeningService(cfg, {
     }
     const { kind, address: wallet } = normaliseAddress(address);
     if (disabled) return stamp({ decision: 'clear', reasons: ['NO_PROVIDER'], providerRef: null }, NO_PROVIDER);
+    if (unsupported(kind)) throw screeningUnsupportedChain(adapter?.name ?? cfg.provider, kind);
     const cached = cache.get(wallet);
     if (cached) return cached;
     if (inflight.has(wallet)) return inflight.get(wallet);
@@ -175,6 +197,8 @@ export function createScreeningService(cfg, {
     misconfigured,
     reviewAction: cfg.reviewAction,
     failMode: cfg.failMode,
+    /** Whether this layer can screen addresses of `kind` (a switched-off layer: every kind, it asks nobody). */
+    supports: (kind) => !unsupported(kind),
     screen,
     assess,
     /** Drops a cached result, e.g. after a manual review cleared the wallet. */
