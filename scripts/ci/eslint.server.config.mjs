@@ -78,12 +78,4 @@ export default [
       },
     },
   },
-  // Pre-existing unimported `createError` in unused helper `ageGateError` (line 63).
-  // Kept as a warning until that helper is fixed or removed, so the CI error gate starts green.
-  {
-    files: ['server/src/middleware/inhouseRoundLimits.js'],
-    rules: {
-      'no-undef': 'warn',
-    },
-  },
 ];
