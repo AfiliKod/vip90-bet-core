@@ -178,20 +178,26 @@ deposit from a screened-out source under `screeningHeld` (`{ txHash, usdtAmount 
 
 ## Rate limiting
 
-The following limiters are defined with `express-rate-limit` in `server/src/middleware/rateLimit.js` (disabled in test mode — `NODE_ENV=test` or `E2E_TEST=true`). **The values are constants in that file; no environment variable changes them.**
+The following limiters are defined with `express-rate-limit` in `server/src/middleware/rateLimit.js` (disabled in test mode — `NODE_ENV=test` or `E2E_TEST=true`). **The values are constants in that file; no environment variable changes them, and operators cannot change them.**
 
-| Limiter | Window | Limit | Applied to |
-|---|---|---|---|
-| `globalLimiter` | 15 min | 1200 requests/IP | All `/api/*` (except `/api/health` and `/api/health/status`) |
-| `registerLimiter` | 60 min | 5 successful registrations/IP (failed requests are not counted) | `/auth/register` |
-| `loginLimiter` | 15 min | 10 failed attempts/IP (successful logins are not counted) | `/auth/login`, `/auth/wallet/login` |
-| `emailFlowLimiter` | 15 min | 8 requests/IP | `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password` |
-| `authLimiter` | 15 min | 5 requests/IP | `/auth/wallet/nonce`, `/auth/google`, `/auth/telegram`, `/auth/telegram/widget-state` |
-| `financialLimiter` | 60 min | 10 requests/IP | not mounted on a route since the bank endpoints were removed (2026-12-15) |
-| `spinLimiter` | 60 sec | 60 requests/IP | `/casino/spin` |
-| `adminLimiter` | 15 min | 50 requests/IP | `/auth/2fa/setup`, `/auth/2fa/verify`, `/auth/2fa/disable` |
-| `emailTestLimiter` | 15 min | 5 requests/IP | `POST /admin/settings/email/test` |
-| `igamesCallbackLimiter`, `chatLimiter`, `bonusLimiter` | — | — | Defined but not currently connected to any route |
+**Key.** Single mode: the client IP (unchanged). Multi mode, scope `tenant`: the request's tenant (resolved from the verified host before any limiter runs; requests on the platform host count in one `platform` bucket) + the client IP, so two operators' players behind the same IP have separate budgets. In front of every `tenant`-scoped limiter sits a platform-wide **per-IP ceiling** with the same window and counting rules and **4 × the limit** (`IP_CEILING_MULTIPLIER`): one IP may use the full budget of up to four operators at once, and an IP spread over more operators is refused (`429`) whichever operator it reaches. Scope `ip`: the client IP across the platform. With `REDIS_URL` the counters (`rl:<limiter>:t:<tenantId>|<ip>`, `rl:<limiter>-ip-ceiling:<ip>`) are shared by every app server.
+
+| Limiter | Window | Limit (per tenant + IP in multi mode) | Per-IP ceiling (multi) | Scope | Applied to |
+|---|---|---|---|---|---|
+| `globalLimiter` | 15 min | 1200 requests | 4800 | tenant | All `/api/*` (except `/api/health` and `/api/health/status`), on tenant hosts and the platform host |
+| `registerLimiter` | 60 min | 5 successful registrations (failed requests are not counted) | 20 | tenant | `/auth/register` |
+| `loginLimiter` | 15 min | 10 failed attempts (successful logins are not counted) | 40 | tenant | `/auth/login`, `/auth/2fa/login`, `/auth/wallet/login` |
+| `emailFlowLimiter` | 15 min | 8 requests | 32 | tenant | `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password`, `/staff/auth/accept-invite` |
+| `authLimiter` | 15 min | 5 requests | 20 | tenant | `/auth/wallet/nonce`, `/auth/google`, `/auth/telegram`, `/auth/telegram/widget-state` |
+| `financialLimiter` | 60 min | 10 requests | 40 | tenant | not mounted on a route since the bank endpoints were removed (2026-12-15) |
+| `spinLimiter` | 60 sec | 60 requests | 240 | tenant | `/casino/spin` |
+| `staffLoginLimiter` | 15 min | 10 failed attempts (successful sign-ins are not counted) | 40 | tenant (staff; platform host: `platform` bucket) | `/staff/auth/login` |
+| `adminLimiter` | 15 min | 50 requests | 200 | tenant (operator staff) | `/auth/2fa/setup`, `/auth/2fa/verify`, `/auth/2fa/disable` |
+| `emailTestLimiter` | 15 min | 5 requests | 20 | tenant (operator staff) | `POST /admin/settings/email/test` |
+| `chatLimiter`, `bonusLimiter` | — | — | — | tenant | Defined but not currently connected to any route |
+| `igamesCallbackLimiter` | 60 sec | 1000 requests/IP | — | ip (provider servers, not an operator's users) | Defined but not currently connected to any route |
+
+Staff and platform-host decisions: operator staff limiters (`staffLoginLimiter`, `adminLimiter`, `emailTestLimiter`, the staff invite on `emailFlowLimiter`) are tenant-scoped like the player limiters, because an operator's staff belong to that operator. `staffLoginLimiter` has its own counters, so players' failed logins never lock staff out. The platform host (console, `/api/platform`, `/api/partner`, platform staff sign-in) counts in the `platform` bucket of `globalLimiter` and `staffLoginLimiter`, apart from every tenant, and still behind the per-IP ceiling. The staff 2FA challenge (`/staff/auth/2fa/challenge-verify`) is limited by its own failed-attempt count, not by an IP limiter.
 
 Additionally, `/auth/login` returns `429 TOO_MANY_ATTEMPTS` after 5 failed attempts for the same account within 15 minutes (per-user login lockout, constants `LOGIN_LOCKOUT_THRESHOLD`/`LOGIN_LOCKOUT_MINUTES` in `controllers/auth.js` — not configurable by env, independent of the IP limiters).
 

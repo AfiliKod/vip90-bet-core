@@ -328,13 +328,18 @@ items remain "still open" and require an operator decision.
   database when `GEOIP_DB_PATH` is set, and is unknown otherwise; the country
   database has no regions. No blocked-country list ships: it is a legal decision
   and must not be invented.
-- **Wallet screening of TRC20 crypto needs a TRON-capable provider.** Wallet
-  screening ([14 — Compliance Policy](14-compliance-policy.md#wallet-screening),
+- **Wallet screening of TRC20 crypto needs a TRON-capable provider to
+  actually screen.** Wallet screening ([14 — Compliance Policy](14-compliance-policy.md#tron-trc20),
   off by default) defaults in production to the Chainalysis Sanctions Oracle,
-  which answers EVM addresses only; CORE's crypto routes are TRC20, so an
-  operator that enforces screening there must choose a provider that covers
-  TRON (Chainalysis API, TRM, Elliptic), or every screening is
-  `503 SCREENING_UNAVAILABLE`. A deposit held by screening
+  which answers EVM addresses only; CORE's crypto routes are TRC20. Without a
+  TRON-capable provider (Chainalysis API, TRM, Elliptic) TRON addresses are not
+  screened: by default (`walletScreening.tron: monitor`) each is recorded as
+  `SCREENING_UNSUPPORTED_CHAIN` and let through. `tron: enforce` can only be
+  chosen with a TRON-capable provider; a policy stored before that rule existed
+  that enforces screening without one still answers
+  `503 SCREENING_UNAVAILABLE` for every TRON request (the admin screening
+  settings view warns). The vendors' TRON coverage is declared from their
+  documentation and must be confirmed before go-live. A deposit held by screening
   (`screening_held`) is released or returned by finance staff (Wallet →
   Screening holds); returning it records the decision only, sending the USDT
   back on chain is the operator's own step.

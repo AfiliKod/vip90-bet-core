@@ -18,6 +18,21 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### TRON (TRC20) cüzdan taraması varsayılan olarak `monitor`; hız sınırları kiracı + IP başına
+
+**Eklendi**
+- Tarama sağlayıcıları tarayabildikleri adres türlerini bildirir (`server/src/compliance/screening/config.js` `PROVIDER_ADDRESS_KINDS`): Sanctions Oracle yalnız EVM; Chainalysis (iki API), TRM, Elliptic ve mock EVM + TRON. Sağlayıcısı adresin zincirini tarayamayan katman sağlayıcıyı çağırmadan `503 SCREENING_UNSUPPORTED_CHAIN` döner.
+- Uyum politikasına `walletScreening.tron` kuralı (`monitor` | `enforce`). `monitor` (varsayılan): TRON adresini tarayamayan katman atlanır, kiracının karar kaydına `SCREENING_UNSUPPORTED_CHAIN` (`allowed: true`, kural `walletScreening.<katman>.<sağlayıcı>.tron (monitor)`) yazılır ve yatırım/çekim geçer; TRON tarayabilen katman taramaya devam eder. `enforce`: eksik cevap kesinti sayılır (`mode: enforce` iken 503). `enforce` yalnız operatör seviyesinde ve operatörün TRON tarayabilen, tam yapılandırılmış bir sağlayıcısı varken (platform katmanı kapalı ya da TRON tarayabilir) yazılabilir; aksi halde `409 SCREENING_TRON_VENDOR_REQUIRED`, platform/yargı bölgesi seviyesinde `400 SCREENING_TRON_ENFORCE_OPERATOR_ONLY`. TRON'u zorlayan bir operatörü (ya da platform katmanını) EVM-only sağlayıcıya geçiren tarama ayarı `PUT`'u da aynı `409` ile reddedilir.
+- Operatör tarama ayarları görünümü (`GET /api/admin/compliance/screening`) `status.tron` döner (`capable`, `reason`, `mode`, `rule`, `source: policy|legacy|default`, `warning`); platform görünümü platform katmanı için `status.tron: { capable, reason }`.
+- `staffLoginLimiter`: `POST /api/staff/auth/login` başarısız denemeleri 15 dakikada 10 (kiracı + IP; platform alanında `platform` kovası), oyuncu girişinden ayrı sayaçla. Önceden personel girişinin yalnız genel API sınırı vardı.
+
+**Değişti**
+- `walletScreening.mode: enforce` yazıp `tron` belirtmeyen yeni politika yazımı `tron: monitor` saklar: TRON sağlayıcısı olmayan operatörde TRON yatırımları artık 503 almaz, kayda geçip ilerler. Bu kural yokken saklanmış seviye (`mode: enforce`, `tron` yok) eski davranışını korur (TRON sağlayıcısı yoksa her TRON isteği 503), `tron` belirtilmeden yeniden kaydedildiğinde de eski haliyle kalır; ayarlar görünümü uyarır. Göç yoktur.
+- `report` modunda TRON adresini tarayamayan sağlayıcı artık `WALLET_SCREENING_UNAVAILABLE` yerine `SCREENING_UNSUPPORTED_CHAIN` olarak kaydedilir. Tarama servisini doğrudan kullanan kod TRON adresi için EVM-only sağlayıcıda `SCREENING_UNAVAILABLE` yerine `SCREENING_UNSUPPORTED_CHAIN` (yine `status: 503`) alır.
+- Multi modda oyuncuya ve operatör personeline dönük hız sınırları (`globalLimiter`, `registerLimiter`, `loginLimiter`, `emailFlowLimiter`, `authLimiter`, `spinLimiter`, `adminLimiter`, `emailTestLimiter`, bağlı olmayan `financialLimiter`/`chatLimiter`/`bonusLimiter`) kiracı + IP başına sayılır: bir operatörün trafiği başka operatörün bütçesini tüketmez. Önlerinde aynı pencere ve sayma kurallarıyla, sınırın 4 katı (`IP_CEILING_MULTIPLIER`) platform genelinde IP başına tavan durur. Platform alanındaki istekler ayrı `platform` kovasında sayılır. `igamesCallbackLimiter` IP başına kalır. Single modda anahtar eskisi gibi IP'dir, tavan yoktur. Sınırlar platformundur; operatör değiştiremez.
+
+**Operatör için:** göç gerekmez. TRC20 yatırımlarını gerçekten taramak için operatöre TRON tarayabilen bir sağlayıcı (Chainalysis API, TRM, Elliptic) tanımlayın; sağlayıcıların TRON kapsamı canlıya çıkmadan teyit edilmeli. `REDIS_URL` ile hız sınırı anahtarları `rl:<sınır>:t:<kiracı>|<ip>` ve `rl:<sınır>-ip-ceiling:<ip>` olur (eski anahtarlar pencere bitince düşer). Ayrıntı: `docs/product/14-compliance-policy.md` § TRON (TRC20), `docs/product/05-api-referansi.md` § Rate limiting.
+
 ### Tarama tutmalı kripto yatırımlar için personel akışı, noncustodial operatörde elle bakiye değişikliği yok
 
 **Eklendi**
