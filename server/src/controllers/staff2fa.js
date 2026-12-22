@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import qrcode from 'qrcode';
 import speakeasy from 'speakeasy';
 import StaffAccount from '../models/StaffAccount.js';
@@ -20,7 +21,7 @@ const challengeKeyOf = (jti, field) => `staff2fa:${jti}:${field}`;
 
 function staffChallengeKey() {
   return crypto.createHash('sha256')
-    .update(`${process.env.JWT_STAFF_SECRET}:staff-2fa-challenge`)
+    .update(`${readSecretSync('JWT_STAFF_SECRET')}:staff-2fa-challenge`)
     .digest();
 }
 

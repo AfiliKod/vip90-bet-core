@@ -10,6 +10,7 @@
  * warn'lar kurulumu bloke etmez, operatörü bilgilendirir.
  */
 import { getTenancyMode } from '../config/tenancy.js';
+import { readSecretSync } from '../config/secrets.js';
 
 const REQUIRED_ENV = [
   { key: 'MONGODB_URI', minLen: 1 },
@@ -59,11 +60,15 @@ export async function runHealthChecks({ dbState, env = {}, pendingMigrations, se
     detail: connected ? 'MongoDB bağlantısı kuruldu' : 'MongoDB bağlantısı YOK',
   });
 
-  // 2. Zorunlu env değişkenleri (CLIENT_URL yalnız single modda zorunlu)
+  // 2. Zorunlu env değişkenleri (CLIENT_URL yalnız single modda zorunlu; JWT_* credential dosyasından da okunabilir)
   const mode = getTenancyMode(env);
   for (const { key, minLen, singleModeOnly } of REQUIRED_ENV) {
     if (singleModeOnly && mode !== 'single') continue;
-    const v = String(env[key] ?? '');
+    let raw = env[key];
+    if (key === 'JWT_SECRET' || key === 'JWT_REFRESH_SECRET') {
+      try { raw = readSecretSync(key, env); } catch { raw = ''; }
+    }
+    const v = String(raw ?? '');
     const bad = v.length < minLen;
     checks.push({
       name: `env:${key}`,

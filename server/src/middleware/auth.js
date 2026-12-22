@@ -1,5 +1,6 @@
 import { extensions } from '../extensions/index.js';
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import mongoose from 'mongoose';
 import { createError } from './error.js';
 import { enforceAdminIp } from './adminIpAllowlist.js';
@@ -114,7 +115,7 @@ export async function requireAuth(req, res, next) {
     return next(createError(401, 'UNAUTHORIZED', 'Token gerekli'));
   }
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    const payload = jwt.verify(token, readSecretSync('JWT_SECRET'));
 
     // purpose taşıyan token (örn. 2FA challenge) bir oturum değildir.
     if (payload.purpose) return next(createError(401, 'INVALID_TOKEN', 'Token geçersiz'));

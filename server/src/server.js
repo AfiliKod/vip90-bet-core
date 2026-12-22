@@ -1,4 +1,7 @@
 import 'dotenv/config';
+// Secrets policy first: multi-source conflicts, bad credential file permissions, malformed keyring,
+// or plaintext wallet secrets in production stop the boot here (`config/secretBoot.js`).
+import './bootSecrets.js';
 import { extensions } from './extensions/index.js';
 
 // Global console timing patch
