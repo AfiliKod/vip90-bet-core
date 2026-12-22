@@ -149,10 +149,25 @@ export async function resolveSecretEnv(env = process.env, names = [], deps = {})
  * or if the credential file has invalid permissions.
  */
 export function readSecretSync(name, env = process.env, deps = {}) {
+  // Hot path (JWT verify on every request): a value read from a credential file is cached per
+  // process, so a request does no synchronous file I/O. Only for the real environment and file
+  // system; a credential file changes only on a restart (systemd LoadCredential=).
+  const cacheable = env === process.env && !deps.fs;
+  const key = cacheable ? `${name}\0${credentialsDir(env) || ''}\0${isSet(env[name]) ? 'env' : ''}` : null;
+  if (key && fileSecretCache.has(key)) return fileSecretCache.get(key);
   const source = oneSource(name, locateSecret(name, env, deps));
   if (!source) return undefined;
   if (source === 'env') return String(env[name]).trim();
-  return readCredentialFile(credentialsDir(env), name, deps);
+  const value = readCredentialFile(credentialsDir(env), name, deps);
+  if (key && value !== undefined) fileSecretCache.set(key, value);
+  return value;
+}
+
+const fileSecretCache = new Map();
+
+/** Tests: forget values cached by `readSecretSync`. */
+export function clearSecretCache() {
+  fileSecretCache.clear();
 }
 
 /** Where each of `names` comes from (no values): `{ NAME: 'env'|'file'|null|'conflict'|'unreadable' }`. */
