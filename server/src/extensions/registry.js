@@ -193,6 +193,9 @@ export function createExtensionRegistry({ findTenant = async () => null, current
     if (manifest.cspDirectives !== undefined && typeof manifest.cspDirectives !== 'function') {
       throw new TypeError(`Invalid cspDirectives for extension ${manifest.key}: expected a function`);
     }
+    if (manifest.rewardPayout !== undefined && typeof manifest.rewardPayout !== 'function') {
+      throw new TypeError(`Invalid rewardPayout for extension ${manifest.key}: expected a function`);
+    }
     modules.set(manifest.key, manifest);
   }
 
@@ -265,6 +268,29 @@ export function createExtensionRegistry({ findTenant = async () => null, current
     if (![...modules.values()].some(m => m.productMode)) return;
     const tenant = tenantId ? await findTenant(tenantId) : null;
     if ((await productMode(tenant)).mode === 'noncustodial') throw disabledError();
+  }
+
+  /**
+   * Where a reward credit of a tenant goes (`services/rewardPayout.js`). `custodial`: CORE credits the
+   * platform balance as always. `noncustodial`: the tenant's product mode is noncustodial; `rewardPayout`
+   * is the hook of the first installed module (registration order) the tenant is entitled to that
+   * declares one, or `null` when none does (CORE then refuses the credit instead of filling a platform
+   * balance the player cannot use). Without an installed `productMode` provider no tenant lookup happens.
+   * @param {string|null} [tenantId] default: the current tenant (the default tenant in single mode)
+   * @returns {Promise<{ mode: 'custodial' } | { mode: 'noncustodial', tenantId: string|null, module: string|null,
+   *   rewardPayout: Function|null }>}
+   */
+  async function rewardPayoutRoute(tenantId = currentTenantId()) {
+    if (![...modules.values()].some(m => m.productMode)) return { mode: 'custodial' };
+    const tenant = tenantId ? await findTenant(String(tenantId)) : null;
+    if ((await productMode(tenant)).mode !== 'noncustodial') return { mode: 'custodial' };
+    const id = tenant?._id ? String(tenant._id) : (tenantId ? String(tenantId) : null);
+    for (const [key, manifest] of modules) {
+      if (manifest.rewardPayout && entitled(tenant, key)) {
+        return { mode: 'noncustodial', tenantId: id, module: key, rewardPayout: manifest.rewardPayout };
+      }
+    }
+    return { mode: 'noncustodial', tenantId: id, module: null, rewardPayout: null };
   }
 
   function mount(app, hook) {
@@ -412,5 +438,5 @@ export function createExtensionRegistry({ findTenant = async () => null, current
 
   return { register, discover, productMode, productModeInfo, custodialGate, assertCustodialMoney,
     mount, startJobs, stopJobs, keys: () => [...modules.keys()], migrationDirs, financeSources, platformBodyLimits,
-    windDownRoute, goLiveGates, cspDirectives };
+    windDownRoute, goLiveGates, cspDirectives, rewardPayoutRoute };
 }

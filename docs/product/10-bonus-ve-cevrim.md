@@ -120,6 +120,10 @@ Expiry is processed:
 - before every lock / withdrawable calculation (`getLockedAmount`, `getSpendableBreakdown` — so the withdrawal gate never works from a stale balance),
 - hourly for everyone by `server/src/jobs/bonusExpiry.js` (players who never bet again).
 
+## Noncustodial operators
+
+For a tenant whose product mode is `noncustodial` the player has no platform balance, so a promotion claim does not credit one and writes no `BonusWagering`: the bonus and its terms (`wagering: { multiplier, required, deadline, gameWeights }`) are handed to the product module's `rewardPayout` hook ([Reward payouts](13-product-module-api.md#reward-payouts)), which holds the bonus until the player's own settled play covers `required` and then pays it. The claim answers `payout: { id, status }` instead of `balance`. Deposit-match promotions (`welcome`) are refused there (`409 DEPOSIT_MATCH_UNAVAILABLE`): their amount comes from the first deposit in the platform ledger. The admin forfeit and convert actions above apply to custodial bonuses only.
+
 ## Known gaps
 
 - The admin bonus path uses a fixed ×35 / 30-day rule that cannot be configured from the panel.

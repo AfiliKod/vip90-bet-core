@@ -105,6 +105,7 @@ are optional:
 | `windDownRoutes` | `['/api/…', …]` path prefixes | Kept served for a `suspended` or `closed` tenant entitled to the module (obligations owed to players, e.g. withdrawals and exits); everything else of that tenant stays `503 TENANT_SUSPENDED` / `404 TENANT_CLOSED`. CORE binds such a request with `req.tenant.status`; the module decides what it still serves. See [Tenant lifecycle hooks](#tenant-lifecycle-hooks). |
 | `goLiveGates` | `[{ key, evaluate(tenant) }]` | Gates the module adds to the tenant go-live checklist (provisioning → active and suspended → active), reported as `<module>.<key>`. Called only for tenants entitled to the module. See [Tenant lifecycle hooks](#tenant-lifecycle-hooks). |
 | `cspDirectives` | `(tenant) => { <directive>: [source, …] } \| null`, optionally async | Content-Security-Policy sources the module's browser code needs (sign-in, wallet, RPC origins). Called only for tenants entitled to the module, per page request. See [Module CSP sources](#module-csp-sources). |
+| `rewardPayout` | `(payout) => { ref? } \| void`, optionally async | Takes the rewards CORE would credit to a platform balance (tournament prizes and refunds, promotion bonuses) for a tenant whose product mode is `noncustodial` and that is entitled to the module. Must be idempotent on `payout.idempotencyKey`. See [Reward payouts](#reward-payouts). |
 
 Product providers receive a lean Tenant projection (`_id`, `key`, `entitlements`), not a process-wide
 product setting. No provider, absent module, absent tenant, or no matching entitlement yields
@@ -142,6 +143,7 @@ CORE owns the following runtime methods on `extensions` from `server/src/extensi
 - `extensions.windDownRoute(path, tenant): boolean` — whether a path stays served for a suspended or closed tenant (a `windDownRoutes` prefix of a module the tenant is entitled to).
 - `extensions.goLiveGates(tenant): { module, key, gate, evaluate }[]` — go-live gates of the modules the tenant is entitled to.
 - `extensions.cspDirectives(req): Promise<{ <directive>: string[] }>` — CSP sources of the modules the request's tenant is entitled to, merged without duplicates; empty (and no tenant lookup) when no installed module declares the hook.
+- `extensions.rewardPayoutRoute(tenantId?): Promise<{ mode: 'custodial' } | { mode: 'noncustodial', tenantId, module, rewardPayout }>` — where a reward credit of the tenant goes (default: the current tenant); `module`/`rewardPayout` are `null` for a noncustodial tenant without the hook. No tenant lookup when no installed module declares `productMode`.
 
 `GET /api/modules` retains its `modules` list and additionally publishes `productMode` and
 `disabledApiPrefixes`. Mode is still returned if the legacy module listing fails. Responses use `no-store`.
@@ -279,6 +281,62 @@ cspDirectives: async (tenant) => ({
   with the lean tenant. The answer may differ per tenant (each tenant's own RPC origin). `null` adds nothing.
 - **Scope.** Page (non-`/api`) responses in production. Without a contribution the policy is exactly CORE's;
   development sends no CSP. Responses CORE refuses before the tenant is known keep the base policy.
+
+## Reward payouts
+
+CORE credits rewards to the platform balance: tournament prizes (`tournament_prize`), entry-fee refunds of a
+cancelled tournament (`tournament_refund`) and promotion bonuses (`bonus`, with a CORE wagering lock). A player
+of a `noncustodial` tenant has no platform-held balance, so every one of these credits goes through one CORE
+function, `creditReward` (`server/src/services/rewardPayout.js`):
+
+- **Custodial tenant** (no noncustodial product mode): unchanged. The balance is credited and the same ledger
+  row, with the same idempotency key, is written in the caller's Mongo transaction.
+- **Noncustodial tenant, module declares `rewardPayout`:** the balance is never touched and no ledger row or
+  CORE wagering lock is written. A `RewardPayout` row (tenant-scoped) is written in the caller's transaction
+  (prize claimed, promotion claimed) and delivered to the hook after the commit.
+- **Noncustodial tenant without the hook:** the credit is refused with `409 REWARD_PAYOUT_UNAVAILABLE`; the
+  caller's transaction rolls back (a prize stays `pending`, a promotion stays unclaimed).
+
+The hook receives one plain object per payout:
+
+| Field | Meaning |
+| --- | --- |
+| `idempotencyKey` | Stable per payout: the key the custodial ledger row uses (`tournament_prize_<tournament>_<user>`, `tournament_refund_<tournament>_<user>`, `promo_claim_<promotion>_<user>`). Unique per tenant; the same value on every retry. |
+| `payoutId`, `tenantId`, `userId` | Hex ids (strings). |
+| `kind` | `tournament_prize`, `tournament_refund` or `promotion_bonus`. |
+| `amount`, `currency` | Major units of the tenant's CORE currency (the tournament currency; the active currency for a promotion). The module converts to its own unit and refuses a currency it cannot map. |
+| `reason`, `source` | Display text and what earned it: `{ type: 'tournament' \| 'promotion', id }`. |
+| `wagering` | `null`, or for a promotion bonus `{ multiplier, required, deadline, gameWeights }`: the module must hold the bonus until the player wagered `required` (in `currency`) on its own play, and may drop it after `deadline` (`null`: the module's default lifetime). |
+| `metadata`, `createdAt` | Extra source details (`{ rank, score }` for a prize). |
+
+The hook resolves (optionally with `{ ref }`, the module's own reference, stored as `moduleRef`) once it has
+durably recorded the payout, or throws. **Delivery contract:**
+
+- A payout is claimed (`pending`/`failed` → `delivering`, 2-minute lease) before the hook is called, then
+  marked `paid` or `failed` (`lastError: { code, message }`, `attempts`, `nextAttemptAt`: back-off 1 minute,
+  doubling, at most 1 hour). A hook that refuses throws an error with a `code`; refusing and throwing are the
+  same to CORE: visible, retried, never lost.
+- The reward-payout job (every minute, platform schedulers, every active, suspended and closed tenant in its own
+  tenant context) delivers due `failed` rows, `pending` rows left by a crash between the commit and the
+  delivery and `delivering` rows whose lease ran out. An admin can list them and retry one now:
+  `GET /api/admin/reward-payouts?status=failed` (`admin:transactions:read`),
+  `POST /api/admin/reward-payouts/:id/retry` (`admin:transactions:write`).
+- CORE never writes two rows for one key, and the event that earns the reward is claimed once (a prize entry
+  `pending → paid`, the promotion's `claimedBy`). A lease that expires while the hook is still working can make
+  CORE call the hook twice with the same key, so **the hook must treat a repeated key as a no-op**.
+- A payout is a cost in the tenant's daily figures on the day it became `paid` (see
+  [Multi-operator installation](12-cok-operator.md#reward-costs-in-the-daily-figures)); the module must not
+  report the same reward again through its finance source.
+
+**Debits from the platform balance are refused on a noncustodial tenant** until a dedicated design exists:
+joining a paid tournament answers `409 PAID_ENTRY_UNAVAILABLE` (free-roll tournaments work), and claiming a
+deposit-match promotion (type `welcome`, which reads the first deposit from the platform ledger) answers
+`409 DEPOSIT_MATCH_UNAVAILABLE`. Fixed-amount promotions are paid through the hook.
+
+CORE rewards that never reach a noncustodial tenant and therefore do not use the hook: VIP cashback, VIP
+level-up rewards and referral commissions are triggered by custodial bets and casino rounds (a noncustodial
+module pays its own VIP rewards); tips and rain are refused by `assertCustodialMoney`; an admin manual balance
+adjustment (including its `bonus` type) is an operator action on the platform balance, not a reward.
 
 ## Tenant lifecycle hooks
 

@@ -18,6 +18,21 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Ödüller noncustodial operatörlerde: `rewardPayout` kancası ve günlük ödül maliyetleri
+
+**Kırılan Değişiklikler**
+- `TenantDailyStat.bonusCost` artık net ödül maliyetidir: verilen bonuslar + turnuva ödülleri − iptal edilen (forfeit) bonuslar − (turnuva giriş ücretleri − iadeleri). Önce yalnız `bonus` defter satırlarını sayıyordu; bu alanı NGR'de `stat_field: bonusCost` ile düşen tanımların ve partner metriklerinin rakamları değişir (giriş ücreti olup ödül ödenmeyen bir gün negatif olabilir). Günlük iş dün ve bugünü yeniden hesaplar; daha eski satırlar yeniden hesaplanana kadar eski değerini korur.
+
+**Eklendi**
+- Ürün modülü kancası `rewardPayout` (`docs/product/13-product-module-api.md` § Reward payouts) ve tek ödül yolu `server/src/services/rewardPayout.js`: turnuva ödülü, turnuva iadesi ve promosyon bonusu, ürün modu `noncustodial` olan ve kancayı bildiren modüle yetkili kiracıda platform bakiyesine değil kancaya gider (kancasız noncustodial kiracıda `409 REWARD_PAYOUT_UNAVAILABLE`). Ödeme `RewardPayout` satırı olarak aynı Mongo işleminde yazılır (custodial defter satırının idempotency anahtarıyla), commit sonrası teslim edilir; başarısız teslim `failed` + hata + geri çekilmeli yeniden deneme olarak görünür kalır, hiçbir anahtar iki kez yazılmaz.
+- Dakikalık `reward-payout` işi (platform zamanlayıcıları; aktif, askıda ve kapalı kiracılar) ve admin uçları `GET /api/admin/reward-payouts`, `POST /api/admin/reward-payouts/:id/retry`.
+- `TenantDailyStat` alanları `bonusGranted`, `bonusForfeited`, `tournamentPrizes`, `tournamentEntryFees`, `tournamentRefunds`, `rewardPayouts`; noncustodial kiracıda kancaya teslim edilen ödüller teslim günü bu sütunlara ve `bonusCost`'a girer (faturalama noncustodial ödülleri de görür).
+
+**Değişti**
+- Noncustodial kiracıda ücretli turnuvaya katılım `409 PAID_ENTRY_UNAVAILABLE`, depozito eşleşmeli (`welcome`) promosyon `409 DEPOSIT_MATCH_UNAVAILABLE` ile reddedilir (platform bakiyesinden borç/depozito gerektirir); ücretsiz turnuvalar ve sabit tutarlı promosyonlar çalışır. Noncustodial promosyon claim yanıtı `balance` yerine `payout: { id, status }` taşır. Custodial kiracıların davranışı değişmez.
+
+**Operatör için:** göç gerekmez; `RewardPayout` koleksiyonu ilk ödemede oluşur. Bilinen eksikler: `docs/product/09-bilinen-kisitlar.md` § Rewards on noncustodial operators.
+
 ### Birden çok uygulama sunucusu: Redis paylaşılan durum, web/worker rolleri ve kiralı zamanlayıcılar
 
 **Eklendi**
