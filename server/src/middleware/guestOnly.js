@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import User from '../models/User.js';
 import { createError } from './error.js';
 
@@ -52,10 +53,10 @@ export function makeGuestOnly(deps) {
 /** Aktif oturumu olan isteği misafir uçlarına sokmayan middleware. */
 export const guestOnly = makeGuestOnly({
   verifyAccess: (token) => {
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    const payload = jwt.verify(token, readSecretSync('JWT_SECRET'));
     if (payload.purpose) throw new Error('not a session token');
     return payload;
   },
-  verifyRefresh: token => jwt.verify(token, process.env.JWT_REFRESH_SECRET),
+  verifyRefresh: token => jwt.verify(token, readSecretSync('JWT_REFRESH_SECRET')),
   findUser: id => User.findById(id).select('tokenVersion'),
 });

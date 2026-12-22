@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import { getAuthState } from '../middleware/auth.js';
 import { getTenancyMode } from '../config/tenancy.js';
 import { getStaffAuthState, verifyStaffAccess } from './staffSession.js';
@@ -35,7 +36,7 @@ function matchesHandshakeTenant(payload, tenantId) {
 export async function verifySocketUser(token) {
   if (typeof token !== 'string' || !token) return null;
   let payload;
-  try { payload = jwt.verify(token, process.env.JWT_SECRET); } catch { return null; }
+  try { payload = jwt.verify(token, readSecretSync('JWT_SECRET')); } catch { return null; }
   if (!playerPayloadIsValid(payload)) return null;
   try {
     const state = await getAuthState(payload.id, { minVersion: payload.tokenVersion ?? 0 });
