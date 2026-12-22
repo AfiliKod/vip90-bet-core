@@ -182,8 +182,12 @@ Fields: `provider`, `apiKey`, `apiSecret`, `rpcUrl` (these three encrypted with 
 answered masked), `baseUrl`, `chain`, `reviewAction` (`deny` | `allow`), `ellipticReviewScore`, `ellipticBlockScore`,
 `oracleChainId`. A `PUT` body carries any of them; an empty or missing secret leaves the stored one, `clear:
 ['apiKey'|'apiSecret'|'rpcUrl']` removes it. Both answers include `status.provider` and `status.misconfigured`. A
-change takes effect on the next screening (the store caches for 30 s) without a restart; each layer has its own
-cache.
+change takes effect on the next screening without a restart: the stores cache for 30 s, but a `PUT` drops the
+layer's copy (the operator layer for that tenant only) in every store of the process at once, a product module's
+stores built with CORE's factories included, and publishes the change on the shared store's channel
+`compliance:screening-settings:invalidate` (Redis with `REDIS_URL`) so every other app server drops it too
+(`notifyScreeningSettingsChanged`, `server/src/compliance/screening/settings.js`). A missed message falls back to the
+30 s expiry. Each layer has its own cache.
 
 ## Shipped policy data
 
