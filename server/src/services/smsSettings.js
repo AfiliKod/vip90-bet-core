@@ -1,4 +1,4 @@
-import { decryptSecret, decryptSensitive, encryptSensitive, isEncryptedSecret } from '../utils/secretCrypto.js';
+import { decryptSecret, decryptSensitive, encryptSensitive, hasEncryptionKey, isEncryptedSecret } from '../utils/secretCrypto.js';
 import { mongoLoad, mongoSave } from '../config/secretSettingsStore.js';
 import { getTenancyMode } from '../config/tenancy.js';
 import { getDefaultTenantId } from '../tenancy/defaultTenantId.js';
@@ -201,7 +201,7 @@ export async function getSmsSettingsStatus() {
     trialSignUpCountrySource: sources['sms.trialSignUpCountry'],
     configured: cfg.configured,
     missing: cfg.missing ?? configMissing(cfg),
-    encryptionKeyAvailable: Boolean(process.env.OPERATOR_SECRET_ENCRYPTION_KEY),
+    encryptionKeyAvailable: hasEncryptionKey(),
   };
 }
 
@@ -227,7 +227,7 @@ export async function saveSmsSettings(patch, adminId = null) {
   }
   if (patch.trialSignUpCountry) writes['sms.trialSignUpCountry'] = String(patch.trialSignUpCountry).trim().toUpperCase();
   if (patch.authToken) {
-    if (!process.env.OPERATOR_SECRET_ENCRYPTION_KEY) {
+    if (!hasEncryptionKey()) {
       throw new SmsCredentialError('OPERATOR_SECRET_ENCRYPTION_KEY tanımlı değil; Auth Token şifrelenerek saklanamaz. Anahtarı .env\'e ekleyin veya token\'ı TWILIO_AUTH_TOKEN ile sunucuya verin.', 'SMS_ENCRYPTION_KEY_MISSING');
     }
     writes['sms.twilio.authToken'] = String(patch.authToken);

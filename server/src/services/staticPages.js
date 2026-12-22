@@ -45,7 +45,7 @@ export async function togglePage(slug, isEnabled, adminId) {
 // (dinamik formatMoney() çağrısı) Mongo'da saklanamadığı için o anki
 // hesaplanmış değerle düz metne "baked" edildi — artık admin'den
 // düzenlenebilir ama otomatik para birimi hesaplaması yapmıyor.
-const DEFAULT_PAGES = [
+export const DEFAULT_PAGES = [
   {
     slug: 'about', category: 'company', route: '/about', footerColumn: 'brand', footerOrder: 1,
     title: 'Hakkımızda', intro: '',

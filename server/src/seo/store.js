@@ -5,8 +5,11 @@
  * `isConfigured()` = hiç kayıt yok → DB SEO alanı yoktur; SPA fallback yine de
  * kiracı markası etiketlerini enjekte eder (marka, SEO ayarına bağlı değildir).
  */
+import mongoose from 'mongoose';
+import Setting from '../models/Setting.js';
 import { SEO_DEFAULTS, sanitizeStored } from './schema.js';
 import { mongoLoad } from '../config/secretSettingsStore.js';
+import { getTenancyMode } from '../config/tenancy.js';
 import { saveScopedSetting, createTenantStoreFacade } from '../services/settings.js';
 
 export const SEO_DB_KEY = 'seo.config';
@@ -41,13 +44,35 @@ export function createSeoStore({ load, save, now = Date.now, ttlMs = TTL_MS } = 
   };
 }
 
-// Tenant-keyed instances (İP-4 Task 4): the factory cache is per instance.
-const stores = createTenantStoreFacade(({ tenantId, brandId }) => createSeoStore({
-  load: async () => {
+function toObjectId(id) {
+  if (!id) return null;
+  if (id instanceof mongoose.Types.ObjectId) return id;
+  if (typeof id === 'string' && /^[0-9a-f]{24}$/i.test(id)) return new mongoose.Types.ObjectId(id);
+  return id;
+}
+
+async function loadScopedSeo({ tenantId, brandId }) {
+  if (getTenancyMode() !== 'multi') {
     const value = (await mongoLoad([SEO_DB_KEY], { tenantId, brandId }))[SEO_DB_KEY];
     if (!value) return null;
     try { return JSON.parse(value); } catch { return null; }
-  },
+  }
+  // Multi mode: SEO config (site title, GA4/GTM/Pixel IDs) belongs strictly to the
+  // resolved tenant/brand — never inherit a platform or legacy unscoped row.
+  if (!tenantId || mongoose.connection.readyState !== 1) return null;
+  const tid = toObjectId(tenantId);
+  const bid = toObjectId(brandId);
+  const or = [{ key: SEO_DB_KEY, scope: 'tenant', tenantId: tid }];
+  if (bid) or.push({ key: SEO_DB_KEY, scope: 'brand', tenantId: tid, brandId: bid });
+  const rows = await Setting.find({ $or: or }).lean();
+  const row = (bid && rows.find((r) => r.scope === 'brand')) || rows.find((r) => r.scope === 'tenant');
+  if (!row?.value) return null;
+  try { return JSON.parse(row.value); } catch { return null; }
+}
+
+// Tenant-keyed instances (İP-4 Task 4): the factory cache is per instance.
+const stores = createTenantStoreFacade(({ tenantId, brandId }) => createSeoStore({
+  load: () => loadScopedSeo({ tenantId, brandId }),
   save: async (values, updatedBy) => {
     await saveScopedSetting(SEO_DB_KEY, JSON.stringify(values), updatedBy);
   },
