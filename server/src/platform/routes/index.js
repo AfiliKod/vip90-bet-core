@@ -60,6 +60,7 @@ import {
   putGeoTrustSettings,
 } from '../controllers/platformComplianceController.js';
 import { validate } from '../../middleware/validate.js';
+import { getPlatformScreeningSettings, putPlatformScreeningSettings } from '../controllers/platformScreeningController.js';
 import { writePolicySchema, tenantJurisdictionsSchema, geoTrustSettingsSchema } from '../../validators/compliance.js';
 
 const TENANTS_MANAGE = 'platform:tenants:manage';
@@ -125,6 +126,9 @@ export function createPlatformRouter(extensionRegistry) {
   // Geo-block platform setting: is the country header trusted (the mode and the lists are policy rules).
   router.get('/compliance/geo-settings', requireStaffPermission(TENANTS_MANAGE), getGeoTrustSettings);
   router.put('/compliance/geo-settings', requireStaffPermission(TENANTS_MANAGE), validate(geoTrustSettingsSchema), putGeoTrustSettings);
+  // Wallet screening: the platform's own optional provider (the mode is the policy rule walletScreening).
+  router.get('/compliance/screening-settings', requireStaffPermission(TENANTS_MANAGE), getPlatformScreeningSettings);
+  router.put('/compliance/screening-settings', requireStaffPermission(TENANTS_MANAGE), putPlatformScreeningSettings);
 
   router.get('/reports/cross-tenant', requireStaffPermission(REPORTS_READ), getCrossTenantReportHandler);
   router.get('/reports/sportsbook-odds', requireStaffPermission(REPORTS_READ), getSportsbookReportHandler);

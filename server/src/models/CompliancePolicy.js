@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { POLICY_LEVELS, KYC_ACTIONS, GEO_BLOCK_MODES, GEO_UNKNOWN_ACTIONS } from '../compliance/rules.js';
+import { POLICY_LEVELS, KYC_ACTIONS, GEO_BLOCK_MODES, GEO_UNKNOWN_ACTIONS, WALLET_SCREENING_MODES } from '../compliance/rules.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -31,6 +31,13 @@ const rulesSchema = new mongoose.Schema({
       blockedRegions: { type: [String], default: undefined },
       unknownCountry: { type: String, enum: [...GEO_UNKNOWN_ACTIONS, null], default: null },
       unknownRegion: { type: String, enum: [...GEO_UNKNOWN_ACTIONS, null], default: null },
+    }, { _id: false }),
+    default: undefined,
+  },
+  // Wallet screening (compliance/screening/): off | report | enforce. Missing = no opinion.
+  walletScreening: {
+    type: new mongoose.Schema({
+      mode: { type: String, enum: [...WALLET_SCREENING_MODES, null], default: null },
     }, { _id: false }),
     default: undefined,
   },

@@ -12,7 +12,8 @@ const schema = new mongoose.Schema({
   usdtAmount:   { type: Number, required: true },   // 6 decimal USDT
   creditedTRY:  { type: Number, required: true },   // balance'a eklenen miktar
   currency:     { type: String, default: DEFAULT_CURRENCY_CODE, uppercase: true, trim: true },
-  status:       { type: String, enum: ['confirmed', 'credited', 'pending_approval', 'rejected'], default: 'confirmed' },
+  status:       { type: String, enum: ['confirmed', 'credited', 'pending_approval', 'rejected', 'screening_held'], default: 'confirmed' },
+  // screening_held: the source wallet was screened out (compliance/screening/); recorded, never credited.
   creditedAt:   { type: Date, default: null },
   isSeed:       { type: Boolean, default: false, index: true },
 }, { timestamps: true });

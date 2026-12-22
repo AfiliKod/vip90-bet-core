@@ -305,6 +305,14 @@ items remain "still open" and require an operator decision.
   sign-up are not geo-gated. Without a trusted Cloudflare header the country is
   unknown (the GeoIP lookup is a stub). No blocked-country list ships: it is a
   legal decision and must not be invented.
+- **Wallet screening of TRC20 crypto needs a TRON-capable provider.** Wallet
+  screening ([14 — Compliance Policy](14-compliance-policy.md#wallet-screening),
+  off by default) defaults in production to the Chainalysis Sanctions Oracle,
+  which answers EVM addresses only; CORE's crypto routes are TRC20, so an
+  operator that enforces screening there must choose a provider that covers
+  TRON (Chainalysis API, TRM, Elliptic), or every screening is
+  `503 SCREENING_UNAVAILABLE`. A deposit held by screening
+  (`screening_held`) has no staff release/return flow yet.
 - **Modulo bias in the RNG (submodule).** `engine/provablyFair.js` samples its
   HMAC output with `hash % n` → modulo bias. The correct method is **rejection
   sampling** (draw again if outside the remaining range). The same fix must be

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { KYC_ACTIONS, GEO_BLOCK_MODES, GEO_UNKNOWN_ACTIONS } from '../compliance/rules.js';
+import { KYC_ACTIONS, GEO_BLOCK_MODES, GEO_UNKNOWN_ACTIONS, WALLET_SCREENING_MODES } from '../compliance/rules.js';
 
 const limit = z.number().positive().max(1e12).nullable().optional();
 
@@ -22,6 +22,8 @@ export const policyRulesSchema = z.object({
   depositLimits: z.object({ daily: limit, weekly: limit, monthly: limit }).strict().optional(),
   selfExclusionRequired: z.boolean().nullable().optional(),
   geoBlock: geoBlockSchema.nullable().optional(),
+  // Wallet screening (compliance/screening/): the mode only; providers are settings, not policy.
+  walletScreening: z.object({ mode: z.enum(WALLET_SCREENING_MODES).nullable().optional() }).strict().nullable().optional(),
 }).strict();
 
 export const writePolicySchema = z.object({
