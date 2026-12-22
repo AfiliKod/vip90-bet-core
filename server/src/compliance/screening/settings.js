@@ -11,9 +11,17 @@
  *
  * Fields: provider, apiKey (secret), apiSecret (secret), baseUrl, chain, reviewAction,
  * ellipticReviewScore, ellipticBlockScore, oracleChainId, rpcUrl (secret).
+ *
+ * Every store caches for 30 s, and more than one store reads the same rows: CORE's own, a product module's
+ * (built with these factories, e.g. with its own environment shim), and the same stores in every other app
+ * server. A write (`notifyScreeningSettingsChanged`, called by the settings API) therefore drops the layer's
+ * cache in every live store of this process at once, and publishes the change on the shared store's channel
+ * (`scale/sharedStore.js`; Redis with `REDIS_URL`) so every other process drops it too. A missed message only
+ * falls back to the 30 s expiry.
  */
 import Setting from '../../models/Setting.js';
 import { createSecretSettingsStore } from '../../config/secretSettingsStore.js';
+import { getSharedStore } from '../../scale/sharedStore.js';
 import { PROVIDERS, NO_PROVIDER } from './config.js';
 
 const FIELDS = Object.freeze([
@@ -37,9 +45,66 @@ export const PLATFORM_SCREENING_PREFIX = 'platformScreening';
 
 const fieldsFor = (envPrefix, scope) => FIELDS.map(([name, env, secret]) => ({ name, env: `${envPrefix}${env}`, secret, scope }));
 
+/** Shared-store channel of screening settings changes (`{ layer, tenantId }` JSON). */
+export const SCREENING_SETTINGS_CHANNEL = 'compliance:screening-settings:invalidate';
+export const SCREENING_LAYERS = Object.freeze(['operator', 'platform']);
+
+// Live stores of this process per layer, held weakly: a store nobody uses any more is collected.
+const liveStores = { operator: new Set(), platform: new Set() };
+let subscription = null;
+
+function dropLocal(layer, tenantId) {
+  for (const ref of liveStores[layer]) {
+    const store = ref.deref();
+    if (!store) { liveStores[layer].delete(ref); continue; }
+    // The operator layer per tenant (every brand of it); the platform layer has one set.
+    if (layer === 'operator' && tenantId) store.invalidate(String(tenantId));
+    else store.invalidate();
+  }
+}
+
+function subscribeChanges() {
+  if (subscription) return;
+  subscription = Promise.resolve()
+    .then(() => getSharedStore().subscribe(SCREENING_SETTINGS_CHANNEL, (message) => {
+      let change;
+      try { change = JSON.parse(message); } catch { return; }
+      if (SCREENING_LAYERS.includes(change?.layer)) dropLocal(change.layer, change.tenantId ?? null);
+    }))
+    .catch((e) => {
+      subscription = null; // retried when the next store is made or the next change is written
+      console.warn(`[screening] settings change channel unavailable: ${e?.message || e}`);
+    });
+}
+
+function track(layer, store) {
+  liveStores[layer].add(new WeakRef(store));
+  subscribeChanges();
+  return Object.assign(store, { screeningLayer: layer });
+}
+
+/**
+ * A layer's settings changed: drop them from every live store of this process now and tell the other
+ * processes. Never throws (a failed publish leaves the 30 s expiry).
+ * @param {'operator'|'platform'} layer
+ * @param {any} [tenantId] the operator's tenant (operator layer); without one every tenant's copy is dropped
+ */
+export function notifyScreeningSettingsChanged(layer, tenantId = null) {
+  if (!SCREENING_LAYERS.includes(layer)) throw new TypeError(`unknown screening layer: ${layer}`);
+  const tid = tenantId ? String(tenantId) : null;
+  dropLocal(layer, tid);
+  subscribeChanges();
+  try {
+    Promise.resolve(getSharedStore().publish(SCREENING_SETTINGS_CHANNEL, JSON.stringify({ layer, tenantId: tid })))
+      .catch((e) => console.warn(`[screening] settings change not published: ${e?.message || e}`));
+  } catch (e) {
+    console.warn(`[screening] settings change not published: ${e?.message || e}`);
+  }
+}
+
 /** The operator layer's store (per tenant). */
 export function createOperatorScreeningStore({ env = process.env, ttlMs } = {}) {
-  return createSecretSettingsStore({
+  return track('operator', createSecretSettingsStore({
     prefix: OPERATOR_SCREENING_PREFIX,
     fields: fieldsFor('SCREENING_', 'tenant'),
     env,
@@ -58,12 +123,12 @@ export function createOperatorScreeningStore({ env = process.env, ttlMs } = {}) 
       if (value == null) return Setting.deleteOne(filter);
       return Setting.updateOne(filter, { $set: { value, updatedBy: adminId ?? null } }, { upsert: true });
     },
-  });
+  }));
 }
 
 /** The platform layer's store. */
 export function createPlatformScreeningStore({ env = process.env, ttlMs } = {}) {
-  return createSecretSettingsStore({
+  return track('platform', createSecretSettingsStore({
     prefix: PLATFORM_SCREENING_PREFIX,
     scope: 'platform',
     fields: fieldsFor('PLATFORM_SCREENING_', 'platform'),
@@ -79,7 +144,7 @@ export function createPlatformScreeningStore({ env = process.env, ttlMs } = {}) 
       if (value == null) return Setting.deleteOne(filter);
       return Setting.updateOne(filter, { $set: { value, updatedBy: adminId ?? null } }, { upsert: true });
     },
-  });
+  }));
 }
 
 let operatorStore = null;
