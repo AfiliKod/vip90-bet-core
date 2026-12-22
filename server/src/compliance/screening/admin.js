@@ -17,7 +17,9 @@
  */
 import { createError } from '../../middleware/error.js';
 import { loadScreeningConfig } from './config.js';
-import { operatorScreeningStore, platformScreeningStore, parseScreeningSettings } from './settings.js';
+import {
+  operatorScreeningStore, platformScreeningStore, parseScreeningSettings, notifyScreeningSettingsChanged,
+} from './settings.js';
 
 /**
  * The masked settings and the effective status of one layer. The status is the chain-independent part (a
@@ -46,6 +48,8 @@ export async function writeScreeningSettings(store, scope, req, { optional }) {
   }
   await store.update(parsed.patch, { clear: parsed.clear, adminId: req.staff?.id ?? req.user?.id ?? null, ...scope });
   store.invalidate();
+  // Every other store of the layer (a product module's, other app servers') drops its 30 s copy now.
+  notifyScreeningSettingsChanged(store.screeningLayer ?? (optional ? 'platform' : 'operator'), optional ? null : scope.tenantId);
   const out = await screeningSettingsView(store, { tenantId: scope.tenantId, brandId: scope.brandId }, { optional });
   req.auditAfter = { settings: out.settings.map(({ key, value, source }) => ({ key, value, source })) };
   return out;

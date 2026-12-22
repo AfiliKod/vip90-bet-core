@@ -18,6 +18,13 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Cüzdan taraması ayarı değişikliği her depoya hemen ulaşır
+
+**Değişti**
+- Tarama ayarı yazıldığında (`PUT /api/admin/compliance/screening`, `PUT /api/platform/compliance/screening-settings`) katmanın 30 sn'lik önbelleği yalnız yazan depoda değil, süreçteki her tarama deposunda hemen düşer (CORE'un fabrikalarıyla kurulan bir ürün modülünün depoları dahil; operatör katmanında yalnız o kiracınınki) ve değişiklik paylaşılan deponun `compliance:screening-settings:invalidate` kanalında yayımlanır; `REDIS_URL` ile her uygulama sunucusu da kendi kopyasını düşürür. Kaçan bir mesaj 30 sn'lik süreye geri düşer. `notifyScreeningSettingsChanged(layer, tenantId)` (`server/src/compliance/screening/settings.js`). (`docs/product/14-compliance-policy.md`)
+
+**Operatör için:** göç yok; yapılandırma değişmez.
+
 ### Ödüller noncustodial operatörlerde: `rewardPayout` kancası ve günlük ödül maliyetleri
 
 **Kırılan Değişiklikler**
