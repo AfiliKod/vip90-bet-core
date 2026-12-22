@@ -36,6 +36,7 @@ export default {
   'auth.walletNotFound': 'In Ihrem Browser wurde kein Web3-Wallet (MetaMask usw.) gefunden',
   'auth.walletLoginFailed': 'Wallet-Anmeldung fehlgeschlagen',
   'auth.googleLinkRequired': 'Für diese E-Mail existiert bereits ein Konto mit Passwort. Melde dich mit dem Passwort an und verknüpfe Google dann in deinem Profil.',
+  'auth.geoBlocked': 'In deinem Land oder deiner Region ist keine Registrierung möglich.',
   'auth.googleEmailUnverified': 'Deine Google-E-Mail-Adresse ist nicht verifiziert. Verifiziere sie bei Google und versuche es erneut.',
   'auth.resetPassword': 'Passwort zurücksetzen',
   'auth.verifyEmail': 'E-Mail verifizieren',

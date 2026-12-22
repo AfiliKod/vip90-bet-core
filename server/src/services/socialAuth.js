@@ -217,10 +217,20 @@ export function getTelegramUserInfo(queryParams) {
 }
 
 /**
+ * Geo-block on sign-up: `canCreate` (the route passes the request's geo-block decision for `register`)
+ * is asked only when a provider login would create a new account. Signing in to an existing account,
+ * or linking an existing verified account, is a login and is never geo-blocked (as for email login).
+ */
+async function assertMayCreate(canCreate) {
+  if (typeof canCreate !== 'function') return;
+  if (!(await canCreate())) throw createError(403, 'GEO_BLOCKED', 'this service is not available in your jurisdiction');
+}
+
+/**
  * Find or create user from Google profile
  */
 export async function findOrCreateGoogleUser(profile, options = {}) {
-  const { session = null } = options;
+  const { session = null, canCreate = null } = options;
   if (!profile || typeof profile.sub !== 'string' || !profile.sub) {
     throw createError(502, 'GOOGLE_PROFILE_INVALID', 'Google profilinde kimlik yok');
   }
@@ -237,6 +247,7 @@ export async function findOrCreateGoogleUser(profile, options = {}) {
   let user = await User.findOne({ email }).session(session);
   
   if (!user) {
+    await assertMayCreate(canCreate);
     // F1: the base name may be taken (a local account, or another Google
     // identity with the same sub prefix): bounded candidates like Telegram's.
     const { user: created } = await createProviderUser(
@@ -282,7 +293,7 @@ export async function findOrCreateGoogleUser(profile, options = {}) {
  * Find or create user from Telegram profile
  */
 export async function findOrCreateTelegramUser(profile, options = {}) {
-  const { session = null } = options;
+  const { session = null, canCreate = null } = options;
 
   const telegramId = String(profile.id);
 
@@ -300,6 +311,7 @@ export async function findOrCreateTelegramUser(profile, options = {}) {
     return user;
   }
 
+  await assertMayCreate(canCreate);
   const base = profile.username ? `tg_${profile.username}` : `tg_${telegramId.slice(0, 10)}`;
   const { user: created } = await createProviderUser(
     providerUsernameCandidates(base, telegramId),
@@ -328,7 +340,7 @@ export async function findOrCreateTelegramUser(profile, options = {}) {
  * Handle Google OAuth callback
  */
 export async function handleGoogleCallback(code, state, options = {}) {
-  const { session = null } = options;
+  const { session = null, canCreate = null } = options;
   
   // Verify state
   const stateData = consumeOAuthState(state);
@@ -343,7 +355,7 @@ export async function handleGoogleCallback(code, state, options = {}) {
   const profile = await getGoogleUserInfo(tokens.access_token);
   
   // Find or create user
-  const user = await findOrCreateGoogleUser(profile, { session });
+  const user = await findOrCreateGoogleUser(profile, { session, canCreate });
   
   // Generate tokens
   const sessionResult = await issueSession(user, { method: 'google' });
@@ -355,7 +367,7 @@ export async function handleGoogleCallback(code, state, options = {}) {
  * Handle Telegram OAuth callback
  */
 export async function handleTelegramCallback(queryParams, state, options = {}) {
-  const { session = null } = options;
+  const { session = null, canCreate = null } = options;
   
   // Verify state
   const stateData = consumeOAuthState(state);
@@ -375,7 +387,7 @@ export async function handleTelegramCallback(queryParams, state, options = {}) {
   const profile = getTelegramUserInfo(queryParams);
   
   // Find or create user
-  const user = await findOrCreateTelegramUser(profile, { session });
+  const user = await findOrCreateTelegramUser(profile, { session, canCreate });
   
   // Generate tokens
   const sessionResult = await issueSession(user, { method: 'telegram' });

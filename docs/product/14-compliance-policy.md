@@ -78,10 +78,26 @@ Reason codes: `COUNTRY_BLOCKED`, `REGION_BLOCKED`, `REGION_UNKNOWN`, `COUNTRY_UN
 
 - **Mode** (`geoBlock.mode`): `off` checks nothing (the default: no level says otherwise, which keeps the platform default's behaviour); `report` logs what would be refused and lets it through; `enforce` refuses with `403 GEO_BLOCKED` in the platform error envelope. A jurisdiction or operator can switch it on or tighten it; an operator cannot switch off what a higher level enforces.
 - **Lists**: the policy's `blockedCountries` and `geoBlock.blockedRegions`. With `geoBlock.unknownRegion: deny` (the default once the geo-block is on) a visitor from a country that has blocked regions is refused when the region is unknown. Cloudflare's `XX` (no data) and `T1` (Tor) count as unknown. No list ships enforced: which jurisdictions to exclude is for the operator's licensing counsel, recorded as a policy version.
-- **Country source**: Cloudflare's `CF-IPCountry` (and `cf-region-code`, which needs Cloudflare's "Add visitor location headers" managed transform) is used only when the **platform** trusts it, a platform-level setting because it is a fact about the infrastructure: `trustCountryHeader` and an optional `trustedProxyCidrs` list (the header counts only when the direct TCP peer of the Node process is on it). Stored as platform `Setting` rows `geo.*` and written through `PUT /api/platform/compliance/geo-settings`; the server environment (`GEO_TRUST_CF_HEADER`, `GEO_TRUSTED_PROXY_CIDRS`) is the fallback; tenant rows with the same key are never read. Trust the header only when the origin can be reached through Cloudflare alone (firewall to Cloudflare's ranges, authenticated origin pulls or a tunnel): anyone who reaches the origin directly can send any header. Without a trusted header a local GeoIP lookup is asked (`geoipLookup.js`, a stub that answers "unknown": no database ships), so `geoBlock.unknownCountry` decides.
+- **Country source**: Cloudflare's `CF-IPCountry` (and `cf-region-code`, which needs Cloudflare's "Add visitor location headers" managed transform) is used only when the **platform** trusts it, a platform-level setting because it is a fact about the infrastructure: `trustCountryHeader` and an optional `trustedProxyCidrs` list (the header counts only when the direct TCP peer of the Node process is on it). Stored as platform `Setting` rows `geo.*` and written through `PUT /api/platform/compliance/geo-settings`; the server environment (`GEO_TRUST_CF_HEADER`, `GEO_TRUSTED_PROXY_CIDRS`) is the fallback; tenant rows with the same key are never read. Trust the header only when the origin can be reached through Cloudflare alone (firewall to Cloudflare's ranges, authenticated origin pulls or a tunnel): anyone who reaches the origin directly can send any header. Without a trusted header (not trusted, not from a trusted proxy, or simply absent) the local GeoIP database is asked; see [GeoIP fallback](#geoip-fallback). Without one the country is unknown and `geoBlock.unknownCountry` decides.
 - **Actions**: gated `register`, `deposit`, `play`, `bet`; exempt `login`, `withdraw`, `close`, `dispute`, `exit` (never checked, so a player in or travelling to a blocked jurisdiction can always take their money out; signing in stays open because withdrawals need a signed-in player).
 - **Log**: a refusal (enforce) or would-be refusal (report) is a decision-log row (`source: geo.<action>`, `allowed: false` in enforce, `allowed: true` with the rule suffixed ` (report)` in report mode) with the policy versions, and one server log line `[geo-block] blocked tenant=<id> action=<action> reason=<code> country=<cc> region=<code> source=<cf-header|…|none> user=<id>`. The IP address is not logged. An allowed request writes nothing.
 - **Fail closed**: an unreadable policy or a malformed platform setting refuses the gated request (`503`; `GEO_CONFIG_INVALID` for the setting).
+- **Where it is applied in CORE**: email registration (`POST /api/auth/register`), the sign-ups of the other login methods, `POST /api/transactions/deposit` and the player game launches; see [Enforcement points](#enforcement-points). A Google, Telegram or wallet login is checked only when it would **create** an account (`register`); signing in to an existing account, or the automatic link of an existing account whose e-mail both sides verified, is a login and is never geo-blocked, as for e-mail login. A refused provider sign-up returns to the client with `/auth/callback?error=geo_blocked` (Google, Telegram) or `403 GEO_BLOCKED` (wallet).
+
+### GeoIP fallback
+
+`GEOIP_DB_PATH` (server environment, optional) names a local MMDB **country** database. Unset, nothing changes: the country is unknown unless a trusted header gives it. Set, the database is read with the `mmdb-lib` reader (MIT, no dependencies) and looked up with the request's client address `req.ip`, which is what Express's `trust proxy` setting (`TRUST_PROXY`) accepts from `X-Forwarded-For`; the raw header is never read by the geo-block. A trusted country header always wins over the database. Behind a CDN, `req.ip` is the player's address only when `TRUST_PROXY` covers the CDN hop; otherwise use the CDN's country header.
+
+- **Reload**: the file's modification time and size are checked at most once a minute; a changed file is re-read without a restart. A file that is missing or does not open as a country database keeps the database already loaded (or "unknown" when none is) and is logged once per error.
+- **Data**: DB-IP's **IP to Country Lite** (monthly, CC BY 4.0). Attribution required: **"IP Geolocation by DB-IP"** with a link to https://db-ip.com, for example in the site's legal or privacy page. GeoLite2-Country or a commercial country database in the same format also works (`country.iso_code`). No database is in the repository or the image; each install downloads its own.
+- **Update**: `node scripts/geoip-update.mjs --out <file.mmdb> [--month YYYY-MM]` downloads the current month's file (the previous month's while the current one is not yet published), unpacks it, checks that it opens as a country database, writes it beside the target and renames it over the target (the server never reads a half-written file), and prints the build date. Nothing is replaced when a step fails (non-zero exit). Monthly cron example, a few days into the month:
+
+  ```
+  17 4 3 * *  cd /path/to/install && node scripts/geoip-update.mjs --out /path/to/geoip/country.mmdb
+  ```
+
+- **Status**: `GET /api/platform/compliance/geo-settings` also returns `geoip: { configured, loaded, databaseType, buildDate, error }` (never the path).
+- Why an environment variable and not a platform setting: the database path is a fact of the server's file system, decided at deployment; a path written through an API would let an account make the server read any file it names.
 
 ## Wallet screening
 
@@ -178,7 +194,7 @@ Platform-only (`/api/platform`, platform staff, permission `platform:tenants:man
 | PUT | `/compliance/jurisdictions/:jurisdictionId/policy` | `{ rules, note?, expectedVersion? }` | New jurisdiction version |
 | GET | `/compliance/tenants/:id/policy` | | A tenant's effective policy, levels and versions |
 | PUT | `/compliance/tenants/:id/jurisdictions` | `{ jurisdictionIds }` | Link a tenant to catalogue jurisdictions |
-| GET | `/compliance/geo-settings` | | Geo-block platform setting: is the country header trusted, the trusted proxy list, and where each value comes from (`db`, `env`, `unset`) |
+| GET | `/compliance/geo-settings` | | Geo-block platform setting: is the country header trusted, the trusted proxy list, and where each value comes from (`db`, `env`, `unset`); `geoip`: whether a GeoIP database is configured and loaded, its type and build date |
 | PUT | `/compliance/geo-settings` | `{ trustCountryHeader, trustedProxyCidrs? }` | Write it (a malformed CIDR is `400`); audited `GEO_TRUST_SETTINGS_UPDATED` |
 | GET, PUT | `/compliance/screening-settings` | see [Wallet screening](#settings) | The platform's own wallet screening provider |
 
@@ -200,6 +216,8 @@ Wired:
 | Point | Action | Rules evaluated |
 |---|---|---|
 | `POST /api/auth/register` | `register` | geo-block; minimum age (from the date of birth, when given) |
+| Google and Telegram callbacks (`GET /api/auth/google/callback`, `GET /api/auth/telegram/callback`), `POST /api/auth/wallet/login` | `register` | geo-block, only when the login would create an account |
+| Player game launch: `POST /api/igames/game/launch` (casino aggregator), `POST /api/inhouse-provider/launch` (in-house provider; the provider session is opened with the launch token issued only here) | `play` | geo-block (`GAME_LAUNCH_ROUTES` in `middleware/geoBlock.js`, mounted in `app.js` after authentication) |
 | `POST /api/auth/age-confirm` | `register` | minimum age (from the date of birth, when given) |
 | `POST /api/bank/deposit`, `POST /api/transactions/deposit` | `deposit` | minimum age, KYC, deposit caps (facts are loaded only when the policy needs them); geo-block on `/api/transactions/deposit` |
 | Product module routes (money in, play, a first sign-in that creates an account) | `register`, `deposit`, `play` | geo-block, through the module's CORE bridge |
@@ -208,8 +226,8 @@ Wired:
 
 Follow-up (not wired yet):
 
-- Game launch (`/api/igames`, `/api/inhouse`, in-house provider) and bet placement: `play`/`bet` with `blockedProducts` and KYC. The 18+ consent gate (`ageGate.js`) still checks only that a consent record exists; a minimum age above 18 is enforced only where a date of birth is known.
-- Geo-block on CORE's other money-in and play routes (`/api/bank/deposit`, Slikair and crypto deposits, game launch, bet placement) and on Google/Telegram sign-up: only email registration and `/api/transactions/deposit` are gated in CORE so far. A local GeoIP database adapter. A declared country on the account (CORE's `User` has none).
+- Game launch and bet placement: `play`/`bet` with `blockedProducts` and KYC (the geo-block is wired on game launch). The 18+ consent gate (`ageGate.js`) still checks only that a consent record exists; a minimum age above 18 is enforced only where a date of birth is known.
+- Geo-block on CORE's other money-in routes (`/api/bank/deposit`, Slikair and crypto deposits) and on bet placement. A declared country on the account (CORE's `User` has none). Region (ISO 3166-2) from the GeoIP database: the country database has no regions, so with `geoBlock.blockedRegions` set a GeoIP-resolved country with blocked regions counts as region unknown.
 - `allowedCurrencies` at wallet, deposit-currency and crypto-network selection.
 - Slikair and crypto deposit routes, and payment-method restrictions from the `Jurisdiction` catalogue (`allowedPaymentMethods`).
 - Cross-operator hard stops (self-exclusion across operators): T2.4. Shared sanctions screening is the platform

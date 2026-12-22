@@ -5,7 +5,7 @@
  * wins): the countries are the policy's `blockedCountries`, the rest is `rules.geoBlock` (mode, ISO
  * 3166-2 regions, what an unknown country or region means). Where the request comes from is read here:
  * Cloudflare's `CF-IPCountry` / `cf-region-code` headers when the platform trusts them (./trust.js), else
- * a local GeoIP lookup (./geoipLookup.js, a stub today).
+ * the local GeoIP database (./geoipLookup.js; `GEOIP_DB_PATH`, unknown when unset).
  *
  * Actions:
  *   gated  — `register` (a new account), `deposit` (money in, and the attestations that allow it),

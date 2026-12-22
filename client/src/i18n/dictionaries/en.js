@@ -31,6 +31,7 @@ export default {
   'auth.walletNotFound': 'No Web3 wallet (MetaMask, etc.) found in your browser',
   'auth.walletLoginFailed': 'Wallet login failed',
   'auth.googleLinkRequired': 'This email already has a password account. Sign in with your password, then link Google from your profile.',
+  'auth.geoBlocked': 'Sign-up is not available in your country or region.',
   'auth.googleEmailUnverified': 'Your Google e-mail address is not verified. Verify it with Google and try again.',
   'auth.resetPassword': 'Reset Password',
   'auth.verifyEmail': 'Verify Email',

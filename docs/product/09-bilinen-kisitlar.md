@@ -299,12 +299,15 @@ items remain "still open" and require an operator decision.
   that will never be run).
 - **The geo-block covers few CORE routes.** A configurable geo-block exists
   (compliance policy `geoBlock` + `blockedCountries`, [14 — Compliance
-  Policy](14-compliance-policy.md#geo-block)), but in CORE it gates only email
-  registration and `/api/transactions/deposit` (product modules gate their own
-  routes); casino game launch, bets, the other deposit routes and Google/Telegram
-  sign-up are not geo-gated. Without a trusted Cloudflare header the country is
-  unknown (the GeoIP lookup is a stub). No blocked-country list ships: it is a
-  legal decision and must not be invented.
+  Policy](14-compliance-policy.md#geo-block)). In CORE it gates sign-up (email,
+  Google, Telegram, wallet: only when an account would be created),
+  `/api/transactions/deposit` and the player game launches (casino aggregator,
+  in-house provider); product modules gate their own routes. Bets and the other
+  deposit routes (`/api/bank/deposit`, Slikair, crypto) are not geo-gated.
+  Without a trusted Cloudflare header the country comes from the local GeoIP
+  database when `GEOIP_DB_PATH` is set, and is unknown otherwise; the country
+  database has no regions. No blocked-country list ships: it is a legal decision
+  and must not be invented.
 - **Wallet screening of TRC20 crypto needs a TRON-capable provider.** Wallet
   screening ([14 — Compliance Policy](14-compliance-policy.md#wallet-screening),
   off by default) defaults in production to the Chainalysis Sanctions Oracle,

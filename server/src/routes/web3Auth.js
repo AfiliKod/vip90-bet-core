@@ -13,6 +13,7 @@ import {
   enrichWithIgamesBalance, enrichWithLockedBalance,
 } from '../controllers/auth.js';
 import { getSiteName } from '../branding/index.js';
+import { geoRegistrationAllowed } from '../middleware/geoBlock.js';
 
 const r = Router();
 const testMode = process.env.NODE_ENV === 'test' || process.env.E2E_TEST === 'true';
@@ -33,12 +34,13 @@ r.post('/nonce', conditionalAuthLimiter, validate(walletNonceSchema), async (req
   } catch (e) { next(e); }
 });
 
-// POST /api/auth/wallet/login — cüzdanla giriş (yeni kullanıcı ise otomatik oluşturur)
+// POST /api/auth/wallet/login — cüzdanla giriş (yeni kullanıcı ise otomatik oluşturur).
+// Geo-block (`register`): only when the wallet has no account yet; signing in is never geo-blocked.
 r.post('/login', guestOnly, testMode ? (req, res, next) => next() : loginLimiter, validate(walletAuthSchema), async (req, res, next) => {
   try {
     const { address, signature, message, walletType, chainId } = req.validated;
     const { user, requires2fa, challengeToken, accessToken, refreshToken, amr } = await authenticateWithWallet({
-      address, signature, message, options: { walletType, chainId },
+      address, signature, message, options: { walletType, chainId, canCreate: () => geoRegistrationAllowed(req) },
     });
     // 2FA'lı hesap: cookie/token yok, kullanıcı nesnesi yok — yalnız challenge.
     if (requires2fa) return res.json({ requires2fa: true, challengeToken });

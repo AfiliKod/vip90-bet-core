@@ -36,6 +36,7 @@ export default {
   'auth.walletNotFound': 'Nenhuma carteira Web3 (MetaMask etc.) foi encontrada no seu navegador',
   'auth.walletLoginFailed': 'Falha ao entrar com a carteira',
   'auth.googleLinkRequired': 'Este e-mail já tem uma conta com senha. Entre com a senha e vincule o Google pelo seu perfil.',
+  'auth.geoBlocked': 'O cadastro não está disponível no seu país ou região.',
   'auth.googleEmailUnverified': 'Seu e-mail do Google não está verificado. Verifique-o no Google e tente novamente.',
   'auth.resetPassword': 'Redefinir Senha',
   'auth.verifyEmail': 'Verificar E-mail',

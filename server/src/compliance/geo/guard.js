@@ -111,5 +111,12 @@ export function createGeoGuard({
     return (await evaluate(req, 'register')).allow;
   }
 
-  return { evaluate, middleware, registrationAllowed };
+  /** Whether a GeoIP database is configured and loaded (platform view; never the path). */
+  async function geoIpStatus() {
+    if (!lookup?.status) return { configured: false, loaded: false };
+    await lookup.reload?.(); // a stat; the file is re-read only when it changed
+    return lookup.status();
+  }
+
+  return { evaluate, middleware, registrationAllowed, geoIpStatus };
 }

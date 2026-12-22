@@ -30,6 +30,8 @@ import User from './models/User.js';
 import { enforceAgeGate } from './middleware/ageGate.js';
 import { enforceInhouseSessionLimit } from './middleware/inhouseSessionLimit.js';
 import { enforceInhouseRoundLimits } from './middleware/inhouseRoundLimits.js';
+import { geoBlockRoutes, GAME_LAUNCH_ROUTES } from './middleware/geoBlock.js';
+import { requireAuth } from './middleware/auth.js';
 import { checkPlayerEligibility } from './services/responsibleGaming.js';
 import helpRoutes from './routes/help.js';
 import inhouseRoutes from './routes/inhouse.js';
@@ -352,9 +354,13 @@ export function createApp({ extensionRegistry = extensions } = {}) {
   app.use('/api/promotions', promotionsRoutes);
   app.use('/api/tournaments', tournamentsRoutes);
   app.use('/api/admin', adminRoutes);
+  // Geo-block (compliance policy `geoBlock`, action `play`) on every player game launch CORE mounts:
+  // the casino aggregator (igames) launch and the in-house provider launch, which is where the in-house
+  // provider session is created (its launch token is issued only here). Closing a game is never gated.
+  const geoBlockLaunch = (mount) => geoBlockRoutes('play', { paths: GAME_LAUNCH_ROUTES[mount], authenticate: requireAuth });
   if (igamesRoutes) {
     // 18+ kapısı, Igames (Slikair) launch ucunda da geçerli (2026-10-08).
-    app.use('/api/igames', enforceAgeGate(), igamesRoutes);
+    app.use('/api/igames', enforceAgeGate(), geoBlockLaunch('/api/igames'), igamesRoutes);
   } else {
     app.use('/api/igames', (req, res) => res.status(503).json({ error: 'MODULE_NOT_INSTALLED', message: 'Igames Casino entegrasyonu bu kurulumda mevcut değil.' }));
   }
@@ -423,6 +429,8 @@ export function createApp({ extensionRegistry = extensions } = {}) {
           $or: [{ _id: externalPlayerId }, { username: externalPlayerId }],
         }).select('_id').lean(),
       }),
+      // Last, so the layers above see the request exactly as before (it authenticates /launch).
+      geoBlockLaunch('/api/inhouse-provider'),
       inhouseProviderProxyRoutes,
     );
   } else {

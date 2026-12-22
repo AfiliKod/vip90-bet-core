@@ -36,6 +36,7 @@ export default function AuthCallback() {
     if (error) {
       const key = error === 'google_link_required' ? 'auth.googleLinkRequired'
         : error === 'google_email_unverified' ? 'auth.googleEmailUnverified'
+        : error === 'geo_blocked' ? 'auth.geoBlocked'
         : 'auth.walletLoginFailed';
       addToast(t(key), 'error');
       navigate('/login', { replace: true });

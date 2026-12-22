@@ -36,6 +36,7 @@ export default {
   'auth.walletNotFound': 'ไม่พบกระเป๋าเงิน Web3 (MetaMask ฯลฯ) ในเบราว์เซอร์ของคุณ',
   'auth.walletLoginFailed': 'เข้าสู่ระบบด้วยกระเป๋าเงินล้มเหลว',
   'auth.googleLinkRequired': 'อีเมลนี้มีบัญชีที่ใช้รหัสผ่านอยู่แล้ว โปรดเข้าสู่ระบบด้วยรหัสผ่าน แล้วเชื่อมต่อ Google จากโปรไฟล์',
+  'auth.geoBlocked': 'ไม่สามารถสมัครสมาชิกได้ในประเทศหรือภูมิภาคของคุณ',
   'auth.googleEmailUnverified': 'อีเมล Google ของคุณยังไม่ได้รับการยืนยัน โปรดยืนยันกับ Google แล้วลองอีกครั้ง',
   'auth.resetPassword': 'รีเซ็ตรหัสผ่าน',
   'auth.verifyEmail': 'ยืนยันอีเมล',
