@@ -18,6 +18,13 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Belgeler: birden çok app sunucusunda in-house Crash/Roulette masaları
+
+**Değişti**
+- `docs/product/02-yapilandirma.md` § Several app servers: in-house eklentisi artık Crash ve Roulette tur döngülerini `REDIS_URL` varken tek bir web sürecinde, `jobleases` koleksiyonundaki oyun başına bir kira (`inhouse:rounds:crash`, `inhouse:rounds:roulette`) altında çalıştırır; diğer süreçlerdeki oyuncuların bahisleri kira sahibine iletilir. "Known limits" paragrafındaki "her web süreci kendi turlarını oynatır" sınırı kaldırıldı. CORE kodu değişmedi; davranış eklentinin kendi değişikliğidir.
+
+**Operatör için:** göç gerekmez; `REDIS_URL` olmadan hiçbir şey değişmez.
+
 ### Tarama tutmalı kripto yatırımlar için personel akışı, noncustodial operatörde elle bakiye değişikliği yok
 
 **Eklendi**
