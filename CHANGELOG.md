@@ -33,6 +33,13 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 **Operatör için:** göç gerekmez. TRC20 yatırımlarını gerçekten taramak için operatöre TRON tarayabilen bir sağlayıcı (Chainalysis API, TRM, Elliptic) tanımlayın; sağlayıcıların TRON kapsamı canlıya çıkmadan teyit edilmeli. `REDIS_URL` ile hız sınırı anahtarları `rl:<sınır>:t:<kiracı>|<ip>` ve `rl:<sınır>-ip-ceiling:<ip>` olur (eski anahtarlar pencere bitince düşer). Ayrıntı: `docs/product/14-compliance-policy.md` § TRON (TRC20), `docs/product/05-api-referansi.md` § Rate limiting.
 
+### Belgeler: birden çok app sunucusunda in-house Crash/Roulette masaları
+
+**Değişti**
+- `docs/product/02-yapilandirma.md` § Several app servers: in-house eklentisi artık Crash ve Roulette tur döngülerini `REDIS_URL` varken tek bir web sürecinde, `jobleases` koleksiyonundaki oyun başına bir kira (`inhouse:rounds:crash`, `inhouse:rounds:roulette`) altında çalıştırır; diğer süreçlerdeki oyuncuların bahisleri kira sahibine iletilir. "Known limits" paragrafındaki "her web süreci kendi turlarını oynatır" sınırı kaldırıldı. CORE kodu değişmedi; davranış eklentinin kendi değişikliğidir.
+
+**Operatör için:** göç gerekmez; `REDIS_URL` olmadan hiçbir şey değişmez.
+
 ### Cüzdan taraması ayarı değişikliği her depoya hemen ulaşır
 
 **Değişti**
