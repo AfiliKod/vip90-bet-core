@@ -1,5 +1,6 @@
 import CasinoRound from '../../models/CasinoRound.js';
 import Bet from '../../models/Bet.js';
+import { addModuleRoundScores } from './moduleRounds.js';
 
 /**
  * Tournament scores from recorded play (spec §3). Nothing is written here.
@@ -9,6 +10,10 @@ import Bet from '../../models/Bet.js';
  * count. Casino providers write the stake and the win as separate rounds, so
  * `wager` sums stakes and `wins` sums payouts; a cancelled casino stake (a round
  * noted `bet_cancel`, refund in `net`) is taken back off `wager`.
+ *
+ * Settled rounds of product modules (`ModuleCasinoRound`, reported through
+ * `recordModuleCasinoRound`) count as casino play of the same player under the
+ * same rules, by their settle time (`moduleRounds.js`).
  *
  * @param {object} t tournament
  * @param {Array<{userId:any, joinedAt:Date}>} entries
@@ -47,6 +52,7 @@ export async function computeScores(t, entries, { now = new Date() } = {}) {
           } },
         ]);
         for (const r of rows) add(r._id, t.scoring === 'wager' ? Math.max(0, r.staked - r.cancelled) : r.won);
+        await addModuleRoundScores(t, chunk.map((w) => ({ userId: w.userId, settledAt: { $gte: w.from, $lt: end } })), add);
       }
     }
 

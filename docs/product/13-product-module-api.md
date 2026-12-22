@@ -143,6 +143,7 @@ CORE owns the following runtime methods on `extensions` from `server/src/extensi
 - `extensions.windDownRoute(path, tenant): boolean` — whether a path stays served for a suspended or closed tenant (a `windDownRoutes` prefix of a module the tenant is entitled to).
 - `extensions.goLiveGates(tenant): { module, key, gate, evaluate }[]` — go-live gates of the modules the tenant is entitled to.
 - `extensions.cspDirectives(req): Promise<{ <directive>: string[] }>` — CSP sources of the modules the request's tenant is entitled to, merged without duplicates; empty (and no tenant lookup) when no installed module declares the hook.
+- `recordModuleCasinoRound(round)` (`server/src/services/tournaments/moduleRounds.js`, not on `extensions`) — reports one settled round of the module so CORE tournaments score it; see [Module casino rounds](#module-casino-rounds).
 - `extensions.rewardPayoutRoute(tenantId?): Promise<{ mode: 'custodial' } | { mode: 'noncustodial', tenantId, module, rewardPayout }>` — where a reward credit of the tenant goes (default: the current tenant); `module`/`rewardPayout` are `null` for a noncustodial tenant without the hook. No tenant lookup when no installed module declares `productMode`.
 
 `GET /api/modules` retains its `modules` list and additionally publishes `productMode` and
@@ -339,6 +340,37 @@ CORE rewards that never reach a noncustodial tenant and therefore do not use the
 level-up rewards and referral commissions are triggered by custodial bets and casino rounds (a noncustodial
 module pays its own VIP rewards); tips and rain are refused by `assertCustodialMoney`; an admin manual balance
 adjustment (including its `bonus` type) is an operator action on the platform balance, not a reward.
+
+## Module casino rounds
+
+CORE tournaments score recorded play (`server/src/services/tournaments/scoring.js`): CORE's own casino rounds
+(`CasinoRound`) and sports bets (`Bet`). A module whose rounds never reach `CasinoRound` (a noncustodial module
+settles them off the platform balance) reports each settled round to CORE, once it is final, with
+`recordModuleCasinoRound` from `server/src/services/tournaments/moduleRounds.js`:
+
+| Field | Meaning |
+| --- | --- |
+| `module` | The module key (the manifest `key`). |
+| `roundId` | The module's stable id of the round; the idempotency key. `(module, roundId)` is unique per tenant: a repeated report writes nothing and answers `{ recorded: false }`. |
+| `userId` | The CORE user who played the round. |
+| `gameId` | The module's game id or slug (informational). |
+| `stake`, `win` | Major units of `currency`, both `>= 0` (`win` is the gross payout, `0` for a loss). |
+| `currency` | The module's own currency code, for example its token symbol. |
+| `settledAt` | When the round settled (default: now). Tournament windows and join times are compared with it. |
+
+The call runs in the round's tenant context (a module calls it while it settles the round for that operator) and
+writes a tenant-scoped `ModuleCasinoRound` row; it moves no money. A malformed round throws
+`400 INVALID_MODULE_ROUND`. Call it only for settled rounds, and never fail the round because of it: it is
+bookkeeping after the money already moved.
+
+Scoring counts a module round as casino play of the same player (tournament scope `casino` or `all`, scoring
+`wager` or `wins`), under the rules of CORE's casino rounds: only after the player joined, inside the tournament
+window, `wager` sums stakes of at least `minBet`, `wins` sums wins. A row counts when its `currency` is the
+tournament currency, or when the platform module currency table (`finance.moduleCurrency.<code>`,
+`services/moduleCurrencyMap.js`) maps it to the tournament currency; its amounts are then converted at the table's
+rate (`amount × rate`, `minBet` compared after conversion). A currency that is neither never scores. Tenant
+isolation follows from the tenant context: a round reported for one operator never scores in another operator's
+tournament. Migration `0017` builds the tenant unique index on existing installs.
 
 ## Tenant lifecycle hooks
 

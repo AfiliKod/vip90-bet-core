@@ -15,10 +15,9 @@ This document lists features that are **defined but not end-to-end connected** o
 
 ## Rewards on noncustodial operators
 
-Tournament prizes and refunds and fixed-amount promotion bonuses reach a noncustodial operator's players through the product module's `rewardPayout` hook ([Reward payouts](13-product-module-api.md#reward-payouts)). Still missing there:
+Tournament prizes and refunds and fixed-amount promotion bonuses reach a noncustodial operator's players through the product module's `rewardPayout` hook ([Reward payouts](13-product-module-api.md#reward-payouts)), and a module player's settled rounds score in tournaments through `recordModuleCasinoRound` ([Module casino rounds](13-product-module-api.md#module-casino-rounds)). Still missing there:
 
 - **Paid tournament entries** are refused (`PAID_ENTRY_UNAVAILABLE`) and **deposit-match promotions** (`welcome`) are refused (`DEPOSIT_MATCH_UNAVAILABLE`): both need a debit or a deposit from the platform balance; a design that charges or reads the player's own wallet is open.
-- **Tournament scores** read custodial casino rounds and bets only; a noncustodial player's own play does not score yet (a scoring feed from the module is open).
 - **Cost timing:** a payout counts as a reward cost on the day it was handed to the module; a promotion bonus the module later drops (wagering not met before its deadline) is not subtracted again.
 
 ## Commercial scope: what is core and what is a paid add-on
