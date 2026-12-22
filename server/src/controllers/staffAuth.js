@@ -57,7 +57,7 @@ export async function login(req, res, next) {
     }
 
     if (staff.twoFactor?.enabled) {
-      return res.json({ requires2fa: true, challengeToken: createStaffChallengeToken(staff, 'pwd') });
+      return res.json({ requires2fa: true, challengeToken: await createStaffChallengeToken(staff, 'pwd') });
     }
     if (getTenancyMode() === 'multi') {
       return res.json({ requires2faSetup: true, setupToken: createSetupToken(staff) });

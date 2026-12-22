@@ -18,6 +18,21 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Birden çok uygulama sunucusu: Redis paylaşılan durum, web/worker rolleri ve kiralı zamanlayıcılar
+
+**Eklendi**
+- `REDIS_URL` (isteğe bağlı, `REDIS_KEY_PREFIX`, `REDIS_CONNECT_TIMEOUT_MS`): tanımlıysa Socket.IO yayınları (`@socket.io/redis-adapter`), OAuth `state` değerleri (kiracısıyla; tek kullanımlık, her sunucuda, yalnız kendi kiracısında), oyuncu ve personel 2FA challenge'ının tek kullanım işareti, hatalı deneme sayısı ve eşzamanlılık kilidi, tüm hız sınırlayıcıların sayaçları, token sürümü ve personel sürümü geçersizleştirmeleri (pub/sub) ve eklentilerin oturum kilitleri Redis'te tutulur (`server/src/scale/`). Boşken her şey eskisi gibi süreç içindedir. Online oyuncu sayısı sunucu başınadır (`io.local`).
+- `ROLE=all|web|worker` (varsayılan `all`) ve `npm run worker` (`server/src/worker.js`): `web` HTTP ve soket sunar, iş ve tohumlama çalıştırmaz; `worker` genel port açmadan işleri çalıştırır (`WORKER_HEALTH_PORT` / `WORKER_HEALTH_HOST` ile `GET /healthz`). `PLATFORM_JOBS=off` bir iş sürecini platform zamanlayıcılarının dışında tutar.
+- Platform zamanlayıcıları için MongoDB lider kirası (`jobleases`, `platform:schedulers`, `server/src/scale/jobLease.js`: `$$NOW`, epoch ile çitleme, yerel süre sınırı, temiz durdurmada bırakma; `JOB_LEASE_TTL_MS` / `JOB_LEASE_RENEW_MS` / `JOB_LEASE_MARGIN_MS`). Yalnız birden çok süreç olabilen kurulumda (`ROLE` `all` değilse ya da `REDIS_URL` tanımlıysa) kullanılır; kirayı kaybeden süreç kritik `job_lease_lost` uyarısı verip 1 koduyla çıkar, sahipsiz kira 2 dakikada `job_lease_orphaned` uyarısı üretir.
+- `tests/load/`: yalnız staging'e karşı çalışan k6 yük testi (`platform-load.js`, `issue-tokens.mjs`); üretim gibi görünen sunucuyu reddeder (`staging-guard.js`).
+- Bağımlılıklar: `redis` ^4, `@socket.io/redis-adapter` ^8 (`server/package.json`; `package-lock.json` artık `package.json`'da olmayan eski girdilerden de arındırıldı).
+
+**Değişti**
+- Ürün modüllerinin `jobs.start` kancası yalnız `ROLE=all|worker` süreçlerinde çağrılır; bağlama `role` eklendi (`docs/product/13-product-module-api.md`).
+- Bir token'ın sürümü önbellektekinden yeniyse oturum kontrolü veritabanını yeniden okur (başka sunucuda yenilenen token reddedilmez).
+
+**Operatör için:** göç gerekmez. `REDIS_URL` ve `ROLE` tanımlamayan kurulum değişmez. Ayrıntı: `docs/product/02-yapilandirma.md` § Several app servers.
+
 ### 18+ kapısı ve in-house oturum tavanı oyun başlatmada gerçekten çalışır
 
 **Güvenlik**

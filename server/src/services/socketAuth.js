@@ -38,7 +38,7 @@ export async function verifySocketUser(token) {
   try { payload = jwt.verify(token, process.env.JWT_SECRET); } catch { return null; }
   if (!playerPayloadIsValid(payload)) return null;
   try {
-    const state = await getAuthState(payload.id);
+    const state = await getAuthState(payload.id, { minVersion: payload.tokenVersion ?? 0 });
     if (state.isSeed || state.revoked) return null;
     if ((payload.tokenVersion ?? 0) !== state.version) return null;
   } catch {

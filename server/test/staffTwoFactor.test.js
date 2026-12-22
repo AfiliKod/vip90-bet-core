@@ -47,7 +47,7 @@ describe('Staff 2FA Lifecycle', () => {
 
   it('verifies login challenge with TOTP code', async () => {
     const updated = await StaffAccount.findById(staff._id);
-    const challenge = createStaffChallengeToken(updated, 'pwd');
+    const challenge = await createStaffChallengeToken(updated, 'pwd');
     const secret = speakeasy.generateSecret().base32; // dummy
     // Re-read staff with secret
     const fullStaff = await StaffAccount.findById(staff._id).select('+twoFactor.secretEnc');

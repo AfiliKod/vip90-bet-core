@@ -258,7 +258,7 @@ describe('Google sign-up is geo-blocked; Google sign-in is not', () => {
   after(() => { globalThis.fetch = realFetch; });
 
   const googleCallback = async (site) => {
-    const state = runWithTenant(TENANT[site], () => setOAuthState('google'));
+    const state = await runWithTenant(TENANT[site], () => setOAuthState('google'));
     return request(`/api/auth/google/callback?code=c&state=${state}`, HOST[site]);
   };
 

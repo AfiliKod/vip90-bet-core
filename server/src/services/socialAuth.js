@@ -6,6 +6,7 @@ import { getGoogleAuthSettings } from '../config/googleAuthConfig.js';
 import { createProviderUser, providerUsernameCandidates } from './providerUsername.js';
 import { clientUrlFallback } from '../tenancy/tenantBaseUrl.js';
 import { getCurrentTenantId } from '../tenancy/context.js';
+import { getSharedStore } from '../scale/sharedStore.js';
 
 /**
  * Telegram OAuth configuration — DÜZELTME: önceden aynı TELEGRAM_BOT_TOKEN
@@ -34,42 +35,44 @@ function generateState() {
 }
 
 /**
- * Store OAuth state with TTL
+ * OAuth state, single use, 10 minutes. Kept in the shared store (scale/sharedStore.js): in process memory on
+ * one server, in Redis with REDIS_URL, so the callback may land on another instance than the one that issued
+ * the state. Async since the store can be out of process.
+ *
+ * İP-6 (spec §8.4): state, üretildiği isteğin kiracısını taşır; callback başka bir kiracının alan adına gelirse
+ * state geçersiz sayılır (ve yine de tüketilir). Tek kiracılı kurulumda iki taraf da aynı (varsayılan ya da boş)
+ * kiracıdır, davranış değişmez. The key is the random state itself; the tenant is in the value and checked on use.
  */
-const oauthStateStore = new Map(); // state -> { provider, userId, tenantId, expiresAt }
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+const stateKey = (state) => `oauth:state:${state}`;
 
-// İP-6 (spec §8.4): state, üretildiği isteğin kiracısını taşır; callback başka
-// bir kiracının alan adına gelirse state geçersiz sayılır. Tek kiracılı kurulumda
-// iki taraf da aynı (varsayılan ya da boş) kiracıdır, davranış değişmez.
 function tenantKeyOf(tenantId) {
   return tenantId == null ? '' : String(tenantId);
 }
 
-export function setOAuthState(provider, userId = null) {
+const parseState = (raw) => {
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+};
+
+export async function setOAuthState(provider, userId = null) {
   const state = generateState();
-  oauthStateStore.set(state, {
-    provider,
-    userId,
-    tenantId: tenantKeyOf(getCurrentTenantId()),
-    expiresAt: Date.now() + 10 * 60 * 1000, // 10 minutes
-  });
+  const entry = { provider, userId: userId == null ? null : String(userId), tenantId: tenantKeyOf(getCurrentTenantId()) };
+  await getSharedStore().set(stateKey(state), JSON.stringify(entry), { ttlMs: OAUTH_STATE_TTL_MS });
   return state;
 }
 
-export function getOAuthState(state) {
-  const entry = oauthStateStore.get(state);
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
-    oauthStateStore.delete(state);
-    return null;
-  }
-  return entry;
+export async function getOAuthState(state) {
+  if (!state) return null;
+  return parseState(await getSharedStore().get(stateKey(state)));
 }
 
-export function consumeOAuthState(state) {
-  const entry = oauthStateStore.get(state);
-  if (entry) oauthStateStore.delete(state);
-  if (entry && entry.tenantId !== tenantKeyOf(getCurrentTenantId())) return null;
+/** Removes the state and returns it (null when unknown, expired or issued for another tenant): one callback per state. */
+export async function consumeOAuthState(state) {
+  if (!state) return null;
+  const tenant = tenantKeyOf(getCurrentTenantId());
+  const entry = parseState(await getSharedStore().take(stateKey(String(state))));
+  if (entry && entry.tenantId !== tenant) return null;
   return entry;
 }
 
@@ -78,7 +81,7 @@ export function consumeOAuthState(state) {
  */
 export async function getGoogleAuthUrl(userId = null) {
   const { clientId, redirectUri } = await getGoogleAuthSettings();
-  const state = setOAuthState('google', userId);
+  const state = await setOAuthState('google', userId);
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
@@ -146,8 +149,8 @@ export async function getGoogleUserInfo(accessToken) {
 /**
  * Telegram OAuth: Generate login widget URL
  */
-export function getTelegramAuthUrl(userId = null, origin = clientUrlFallback()) {
-  const state = setOAuthState('telegram', userId);
+export async function getTelegramAuthUrl(userId = null, origin = clientUrlFallback()) {
+  const state = await setOAuthState('telegram', userId);
   const params = new URLSearchParams({
     // Callers pass the tenant's primary-domain origin (getTenantBaseUrl);
     // the default keeps the single-mode CLIENT_URL behaviour.
@@ -343,7 +346,7 @@ export async function handleGoogleCallback(code, state, options = {}) {
   const { session = null, canCreate = null } = options;
   
   // Verify state
-  const stateData = consumeOAuthState(state);
+  const stateData = await consumeOAuthState(state);
   if (!stateData || stateData.provider !== 'google') {
     throw createError(400, 'INVALID_STATE', 'Geçersiz veya süresi dolmuş OAuth state');
   }
@@ -370,7 +373,7 @@ export async function handleTelegramCallback(queryParams, state, options = {}) {
   const { session = null, canCreate = null } = options;
   
   // Verify state
-  const stateData = consumeOAuthState(state);
+  const stateData = await consumeOAuthState(state);
   if (!stateData || stateData.provider !== 'telegram') {
     throw createError(400, 'INVALID_STATE', 'Geçersiz veya süresi dolmuş OAuth state');
   }
@@ -401,7 +404,7 @@ export async function handleTelegramCallback(queryParams, state, options = {}) {
 export async function linkGoogleAccount(userId, code, state, options = {}) {
   const { session = null } = options;
   
-  const stateData = consumeOAuthState(state);
+  const stateData = await consumeOAuthState(state);
   if (!stateData || stateData.provider !== 'google') {
     throw createError(400, 'INVALID_STATE', 'Geçersiz OAuth state');
   }
@@ -441,7 +444,7 @@ export async function linkGoogleAccount(userId, code, state, options = {}) {
 export async function linkTelegramAccount(userId, queryParams, state, options = {}) {
   const { session = null } = options;
   
-  const stateData = consumeOAuthState(state);
+  const stateData = await consumeOAuthState(state);
   if (!stateData || stateData.provider !== 'telegram') {
     throw createError(400, 'INVALID_STATE', 'Geçersiz OAuth state');
   }
