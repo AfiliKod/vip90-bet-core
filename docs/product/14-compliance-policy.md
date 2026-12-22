@@ -113,9 +113,23 @@ CORE's custodial crypto routes and available to product modules through their CO
 - **Where it applies** (CORE): the destination of `POST /api/crypto/withdraw-request` (`withdraw`, before anything
   is debited) and the source address of each new transfer found by `POST /api/crypto/check-deposit` (`deposit`).
   The money of a deposit is already on chain, so a screened-out source is not refused: the deposit is recorded
-  with status `screening_held` and never credited (listed under `screeningHeld` in the answer and in the admin
-  crypto deposit list); a transfer without a screenable source address is held the same way in `enforce`. A
-  provider outage stops the whole check (`503`) before anything is credited; the next check looks again.
+  with status `screening_held` and not credited (listed under `screeningHeld` in the answer); a transfer without
+  a screenable source address is held the same way in `enforce`. A provider outage stops the whole check (`503`)
+  before anything is credited; the next check looks again.
+- **Releasing or returning a held deposit** (finance staff, admin panel Wallet → Screening holds):
+  `GET /api/admin/crypto/screening-holds?state=held|released|returned` (`admin:transactions:read`) lists the
+  tenant's holds with a count per state. `POST /api/admin/crypto/screening-holds/:id/release` (`{ note? }`,
+  `admin:transactions:write`) credits the deposit as a normal deposit: the `held → credited` claim, the balance
+  credit and the `crypto_deposit` ledger row (key `crypto_deposit_<txHash>`, the same key the automatic credit
+  uses, so one transfer is credited at most once) commit together, and the responsible-gaming deposit counters
+  are updated. `POST /api/admin/crypto/screening-holds/:id/return` (`{ reason }`, required) marks it `returned`
+  and never credits it; sending the USDT back on chain is the operator's own step outside the platform. Both are
+  idempotent (a repeat answers the first outcome with `duplicate: true`; the opposite action answers
+  `409 SCREENING_HOLD_RESOLVED`), blocked for the demo admin, tenant-scoped (another tenant's id is `404`) and
+  written to the admin audit log (`CRYPTO_SCREENING_HOLD_RELEASE` / `CRYPTO_SCREENING_HOLD_RETURN`, with the
+  decision, the reason or note and the amount). The decision is stored on the deposit (`screeningReview`:
+  `decision`, `reason`, `by`, `at`, `transactionId`). A noncustodial tenant's release answers
+  `410 CUSTODIAL_DISABLED`. Held deposits count in the admin crypto queue badge.
 - **Addresses.** EVM (`0x` + 40 hex digits) and TRON (`T` + 33 base58 characters). Which provider can screen
   which kind is the provider's: the Sanctions Oracle answers EVM addresses only, so a TRON (TRC20) address with
   the oracle is `SCREENING_UNAVAILABLE` in `enforce`. An operator screening TRC20 withdrawals or deposits needs a
@@ -236,8 +250,6 @@ Follow-up (not wired yet):
 - Slikair and crypto deposit routes, and payment-method restrictions from the `Jurisdiction` catalogue (`allowedPaymentMethods`).
 - Cross-operator hard stops (self-exclusion across operators): T2.4. Shared sanctions screening is the platform
   wallet screening layer above.
-- A staff flow to release or return a `screening_held` crypto deposit (today it stays held; the admin crypto
-  deposit list shows it).
 - Go-live checklist item "jurisdiction policy set" and KYC module enabled where required: T8.3.
 - Retention and archiving of the decision log.
 - Console and admin-panel screens for the API above.

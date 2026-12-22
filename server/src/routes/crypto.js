@@ -19,6 +19,7 @@ import { formatMoney } from '../currency/index.js';
 import { CRYPTO_SETTINGS, shouldAutoCredit, shouldAutoProcessWithdraw } from '../config/crypto.js';
 import { updateDailyStats } from '../services/responsibleGaming.js';
 import { createTransaction, adjustBalance } from '../services/ledger.js';
+import { creditCryptoDeposit } from '../services/cryptoDeposits.js';
 import { withTransactionRetry } from '../utils/transactionRetry.js';
 import { hydrateCryptoSettings, nextDepositIndex } from '../services/cryptoSettings.js';
 import { getWalletScreeningGuard } from '../compliance/screening/guard.js';
@@ -150,10 +151,8 @@ r.post('/check-deposit', enforceRiskCheck('deposit'), async (req, res, next) => 
 
         if (autoCredit) {
           // Otomatik hesaba ekle (atomik; aynı txHash'in ikinci kez işlenmesini
-          // CryptoDeposit.txHash tekilliği ve işlem içi defter koruması engeller)
-          const adjusted = await adjustBalance(fresh._id, tryAmount, { session });
-          fresh.balance = adjusted.balanceAfter;
-
+          // CryptoDeposit.txHash tekilliği ve işlem içi defter koruması engeller).
+          // Defter yolu tek: services/cryptoDeposits.js (tarama tutması serbest bırakma da onu kullanır).
           const [dep] = await CryptoDeposit.create([{
             userId: fresh._id,
             txHash,
@@ -165,18 +164,10 @@ r.post('/check-deposit', enforceRiskCheck('deposit'), async (req, res, next) => 
             creditedAt: new Date(),
           }], { session });
 
-          await createTransaction({
-            userId: fresh._id,
-            type: 'crypto_deposit',
-            amount: tryAmount,
-            balanceBefore: balBefore,
-            balanceAfter: fresh.balance,
-            note: `USDT TRC20 ${usdtAmount.toFixed(2)} USDT (tx: ${txHash.slice(0, 12)}...)`,
-            status: 'completed',
-            cryptoDepositId: dep._id,
-            idempotencyKey: `crypto_deposit_${txHash}`,
-            source: 'system',
+          const creditedRow = await creditCryptoDeposit({
+            userId: fresh._id, txHash, usdtAmount, amount: tryAmount, depositId: dep._id,
           }, { session });
+          fresh.balance = creditedRow.balanceAfter;
 
           await session.commitTransaction();
           user.balance = fresh.balance;

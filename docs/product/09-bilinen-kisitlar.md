@@ -20,7 +20,6 @@ Tournament prizes and refunds and fixed-amount promotion bonuses reach a noncust
 - **Paid tournament entries** are refused (`PAID_ENTRY_UNAVAILABLE`) and **deposit-match promotions** (`welcome`) are refused (`DEPOSIT_MATCH_UNAVAILABLE`): both need a debit or a deposit from the platform balance; a design that charges or reads the player's own wallet is open.
 - **Tournament scores** read custodial casino rounds and bets only; a noncustodial player's own play does not score yet (a scoring feed from the module is open).
 - **Cost timing:** a payout counts as a reward cost on the day it was handed to the module; a promotion bonus the module later drops (wagering not met before its deadline) is not subtracted again.
-- **Admin manual balance adjustments** (`credit`, `debit`, `bonus`) still act on the platform balance of such a tenant's players.
 
 ## Commercial scope: what is core and what is a paid add-on
 
@@ -336,7 +335,9 @@ items remain "still open" and require an operator decision.
   operator that enforces screening there must choose a provider that covers
   TRON (Chainalysis API, TRM, Elliptic), or every screening is
   `503 SCREENING_UNAVAILABLE`. A deposit held by screening
-  (`screening_held`) has no staff release/return flow yet.
+  (`screening_held`) is released or returned by finance staff (Wallet →
+  Screening holds); returning it records the decision only, sending the USDT
+  back on chain is the operator's own step.
 - **Modulo bias in the RNG (submodule).** `engine/provablyFair.js` samples its
   HMAC output with `hash % n` → modulo bias. The correct method is **rejection
   sampling** (draw again if outside the remaining range). The same fix must be
