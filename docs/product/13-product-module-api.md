@@ -320,7 +320,9 @@ durably recorded the payout, or throws. **Delivery contract:**
   tenant context) delivers due `failed` rows, `pending` rows left by a crash between the commit and the
   delivery and `delivering` rows whose lease ran out. An admin can list them and retry one now:
   `GET /api/admin/reward-payouts?status=failed` (`admin:transactions:read`),
-  `POST /api/admin/reward-payouts/:id/retry` (`admin:transactions:write`).
+  `POST /api/admin/reward-payouts/:id/retry` (`admin:transactions:write`); the admin panel's
+  Engagement → Reward payouts page (shown when the tenant's product mode is `noncustodial`) lists them with a
+  status filter and a retry action for pending and failed payouts.
 - CORE never writes two rows for one key, and the event that earns the reward is claimed once (a prize entry
   `pending → paid`, the promotion's `claimedBy`). A lease that expires while the hook is still working can make
   CORE call the hook twice with the same key, so **the hook must treat a repeated key as a no-op**.
