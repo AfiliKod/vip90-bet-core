@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { getDb } from '../utils/db-helpers.js';
 
 /**
  * In-house oyun açılış akışı (2026-10-08).
@@ -13,8 +14,13 @@ import { test, expect } from '@playwright/test';
  *   3. yetersiz bakiye → InsufficientBalanceScreen (mevcut davranış korunur)
  *   4. oyun URL'si gelirse iframe src'e yazılır
  *
- * provider/launch yanıtı route ile taklit edilir; gerçek HMAC/para yolu
- * çalıştırılmaz.
+ * The browser cases below stub `/api/inhouse-provider/launch` with `page.route`: they test the
+ * client's handling of the answers, never the server. They did not catch the 18+ gate being bypassed
+ * on the server (CORE's gate ran before authentication and let every launch through). The
+ * "through the real CORE layers" cases at the end therefore call the real launch endpoint with no
+ * route stub, as a fresh player without an age record, and check what CORE itself answers.
+ * (CORE ships a stub `InhouseGameLauncher`; the browser cases need the licensed launcher.)
+ * The same layers are covered without a browser in `server/test/ageGateLaunch.test.js`.
  */
 
 const GAME = 'dice';
@@ -89,5 +95,80 @@ test.describe('In-house oyun açılışı', () => {
     const res = await page.goto('/games/boyle-bir-oyun-yok');
     expect(res?.status()).toBe(404);
     await expect(page.locator('body')).toContainText(/404|bulunamadı|not found/i);
+  });
+});
+
+// ── In-house launch through the real CORE layers (no route stubs) ─────────────────────────────────
+const API_URL = process.env.E2E_API_URL || 'http://localhost:3000/api';
+// bcrypt hash of 'password123' (the same hash global-setup.js seeds).
+const PASSWORD_HASH = '$2a$10$3nUWNXXKS87dqY4fpGf/QOlVRJt60JfPA6CxlXfVtDOo10K3OUVBO';
+
+test.describe('In-house launch through the real CORE layers', () => {
+  let player;
+
+  test.beforeEach(async ({ request }) => {
+    // A fresh player per test: no 18+ record, a positive balance (so a refusal is CORE's, not the
+    // router's zero-balance check).
+    const tag = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const username = `e2e_inhouse_${tag}`;
+    const now = new Date();
+    const db = await getDb();
+    const { insertedId } = await db.collection('users').insertOne({
+      username, email: `${username}@betzone.test`, password: PASSWORD_HASH,
+      balance: 100, bonusBalance: 0, emailVerified: true, isActive: true, createdAt: now, updatedAt: now,
+    });
+    const login = await request.post(`${API_URL}/auth/login`, { data: { username, password: 'password123' } });
+    expect(login.ok(), await login.text()).toBe(true);
+    player = { id: insertedId, token: (await login.json()).accessToken };
+  });
+
+  const launch = (request, token, gameId = GAME) => request.post(`${API_URL}/inhouse-provider/launch`, {
+    data: { gameId },
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  const errorCode = (body) => body?.error?.code ?? body?.code ?? null;
+
+  async function skipUnlessModuleUsable(res) {
+    const body = await res.json().catch(() => ({}));
+    const code = errorCode(body) ?? body?.error;
+    test.skip(res.status() === 503 && ['MODULE_DISABLED', 'MODULE_NOT_INSTALLED'].includes(code),
+      `in-house games not usable on this install (${code}): the CORE launch layers are not reached`);
+    return body;
+  }
+
+  test('a launch without a token is refused with 401 before any other layer', async ({ request }) => {
+    const res = await launch(request, null);
+    await skipUnlessModuleUsable(res);
+    expect(res.status()).toBe(401);
+  });
+
+  test('a player without an 18+ record gets the real 403 AGE_CONFIRMATION_REQUIRED and no session', async ({ request }) => {
+    const res = await launch(request, player.token);
+    const body = await skipUnlessModuleUsable(res);
+    expect(res.status()).toBe(403);
+    expect(errorCode(body)).toBe('AGE_CONFIRMATION_REQUIRED');
+    const db = await getDb();
+    expect(await db.collection('inhouseplaysessions').countDocuments({ userId: player.id })).toBe(0);
+  });
+
+  test('after the 18+ confirmation the gate lets the launch through; a refused launch leaves no active session', async ({ request }) => {
+    const first = await launch(request, player.token);
+    await skipUnlessModuleUsable(first);
+    expect(errorCode(await first.json())).toBe('AGE_CONFIRMATION_REQUIRED');
+
+    const confirm = await request.post(`${API_URL}/auth/age-confirm`, {
+      data: { confirmed: true },
+      headers: { authorization: `Bearer ${player.token}` },
+    });
+    expect(confirm.ok(), await confirm.text()).toBe(true);
+
+    const second = await launch(request, player.token);
+    const body = await second.json().catch(() => ({}));
+    expect(errorCode(body)).not.toBe('AGE_CONFIRMATION_REQUIRED');
+    // Without a reachable provider the router refuses (e.g. 503); with one it answers 200. Either
+    // way an active session exists only for a successful launch.
+    const db = await getDb();
+    const active = await db.collection('inhouseplaysessions').countDocuments({ userId: player.id, status: 'active' });
+    expect(active).toBe(second.ok() ? 1 : 0);
   });
 });
