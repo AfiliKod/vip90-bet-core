@@ -25,6 +25,7 @@ Every evaluation is written to an append-only, tenant-scoped **decision log** to
 | `geoBlock.blockedRegions` | ISO 3166-2 codes (for example `UA-43`) refused by the geo-block; the countries are `blockedCountries` | union |
 | `geoBlock.unknownCountry` | `allow` or `deny` when the request's country is unknown | `deny` wins; no level: `deny` |
 | `geoBlock.unknownRegion` | `allow` or `deny` when the country has blocked regions but the request's region is unknown | `deny` wins; no level: `deny` |
+| `walletScreening.mode` | Wallet screening of crypto addresses ([below](#wallet-screening)): `off`, `report` or `enforce` | strictest (`enforce` > `report` > `off`) |
 
 A missing value means "no opinion at this level". Because every merge is monotonic (union, maximum, minimum, intersection, OR), the order of levels does not matter and an operator value that is looser than the platform or a jurisdiction simply has no effect.
 
@@ -69,7 +70,7 @@ No personal data beyond ids is stored: no date of birth, country, amount or docu
 
 Evaluation fails closed: if the policy cannot be read or the decision cannot be logged, the action is refused (`503 COMPLIANCE_POLICY_UNAVAILABLE` or the database error). Before the default tenant exists (a fresh single install during setup) there is nowhere to log, and the decision is returned unlogged with one warning line.
 
-Reason codes: `COUNTRY_BLOCKED`, `REGION_BLOCKED`, `REGION_UNKNOWN`, `COUNTRY_UNKNOWN` (geo-block), `AGE_BELOW_MINIMUM`, `KYC_REQUIRED`, `CURRENCY_NOT_ALLOWED`, `PRODUCT_BLOCKED`, `DEPOSIT_LIMIT_EXCEEDED`. Gate errors returned to players: `403 AGE_NOT_ELIGIBLE` (`422` at registration and age confirmation, as before), `403 KYC_REQUIRED`, `403 LIMIT_EXCEEDED`, otherwise `403 COMPLIANCE_BLOCKED`; `details.reasons` and `details.decisionId` identify the logged decision.
+Reason codes: `COUNTRY_BLOCKED`, `REGION_BLOCKED`, `REGION_UNKNOWN`, `COUNTRY_UNKNOWN` (geo-block), `WALLET_SCREENED_OUT`, `WALLET_SCREENING_UNAVAILABLE` (wallet screening), `AGE_BELOW_MINIMUM`, `KYC_REQUIRED`, `CURRENCY_NOT_ALLOWED`, `PRODUCT_BLOCKED`, `DEPOSIT_LIMIT_EXCEEDED`. Gate errors returned to players: `403 AGE_NOT_ELIGIBLE` (`422` at registration and age confirmation, as before), `403 KYC_REQUIRED`, `403 LIMIT_EXCEEDED`, otherwise `403 COMPLIANCE_BLOCKED`; `details.reasons` and `details.decisionId` identify the logged decision.
 
 ## Geo-block
 
@@ -98,6 +99,78 @@ Reason codes: `COUNTRY_BLOCKED`, `REGION_BLOCKED`, `REGION_UNKNOWN`, `COUNTRY_UN
 - **Status**: `GET /api/platform/compliance/geo-settings` also returns `geoip: { configured, loaded, databaseType, buildDate, error }` (never the path).
 - Why an environment variable and not a platform setting: the database path is a fact of the server's file system, decided at deployment; a path written through an API would let an account make the server read any file it names.
 
+## Wallet screening
+
+`server/src/compliance/screening/`: sanctions / blockchain-analytics screening of crypto wallet addresses, used by
+CORE's custodial crypto routes and available to product modules through their CORE bridge.
+
+- **Mode** (`walletScreening.mode`): `off` asks nobody (the default: no level says otherwise, so existing installs
+  are unchanged); `report` screens and logs what would be refused, and lets it through; `enforce` refuses with
+  `403 SCREENING_DENIED`, or `503 SCREENING_UNAVAILABLE` when no trustworthy answer exists. A provider outage never
+  revokes, reverses or credits anything.
+- **Two layers.** The platform's optional provider is asked first, then the operator's own; a refusal by either is
+  a refusal (the operator's provider can only refuse more).
+- **Where it applies** (CORE): the destination of `POST /api/crypto/withdraw-request` (`withdraw`, before anything
+  is debited) and the source address of each new transfer found by `POST /api/crypto/check-deposit` (`deposit`).
+  The money of a deposit is already on chain, so a screened-out source is not refused: the deposit is recorded
+  with status `screening_held` and never credited (listed under `screeningHeld` in the answer and in the admin
+  crypto deposit list); a transfer without a screenable source address is held the same way in `enforce`. A
+  provider outage stops the whole check (`503`) before anything is credited; the next check looks again.
+- **Addresses.** EVM (`0x` + 40 hex digits) and TRON (`T` + 33 base58 characters). Which provider can screen
+  which kind is the provider's: the Sanctions Oracle answers EVM addresses only, so a TRON (TRC20) address with
+  the oracle is `SCREENING_UNAVAILABLE` in `enforce`. An operator screening TRC20 withdrawals or deposits needs a
+  provider that covers TRON (Chainalysis API, TRM with `chain` `tron` chosen automatically, Elliptic).
+- **Log.** A refusal (enforce) or would-be refusal (report) is a decision-log row (`source: screening.<action>`,
+  reason `WALLET_SCREENED_OUT` or `WALLET_SCREENING_UNAVAILABLE`, rule `walletScreening.<platform|operator>.<provider>`,
+  ` (report)` appended in report mode) with the policy versions, and one server log line with the tenant, the
+  action, the layer, the provider and the account id. Provider credentials are never logged.
+- **Fail closed.** A provider error, a timeout (`SCREENING_TIMEOUT_MS`, default 5000), a non-2xx status, an answer in
+  an unexpected shape or a misconfigured layer refuses (`SCREENING_UNAVAILABLE`). `SCREENING_FAIL_MODE=open`
+  exists for local development and is ignored with `NODE_ENV=production`. Answers are cached per layer
+  (`SCREENING_CACHE_TTL_SECONDS`, default 900; `SCREENING_CACHE_MAX`, default 10 000); errors are not cached.
+
+### Providers
+
+| `provider` | What it asks | Needs |
+|---|---|---|
+| `chainalysis-oracle` | The Chainalysis Sanctions Oracle contract, on chain: `isSanctioned(address)` (selector `0xdf592f7d`) through `eth_call`. Sanctions designations only, EVM addresses only. **The production default** of an operator layer with no provider set | An RPC URL for the oracle's chain; no account or key |
+| `chainalysis-sanctions` | Chainalysis Sanctions Screening API | `apiKey` |
+| `chainalysis-risk` | Chainalysis Address Screening (risk rating: `Severe` → blocked, `High` → review) | `apiKey` |
+| `trm` | TRM Labs address screening (sanctions or `Severe` ownership → blocked, `High` → review) | `apiKey`; `chain` for EVM addresses (default `arbitrum`) |
+| `elliptic` | Elliptic AML wallet screening (risk score ≥ `ellipticBlockScore` (8) → blocked, ≥ `ellipticReviewScore` (5) → review) | `apiKey`, `apiSecret` |
+| `mock` | A static red list (`denylist.json` + `SCREENING_DENYLIST`) | Development, tests and testnet demos only |
+| `none` | Nobody | Platform layer only: switched off |
+
+`review` refuses unless the layer's `reviewAction` is `allow`. The vendor request shapes and the risk mappings are
+starting points to be confirmed against each vendor's current reference and set with the compliance officer.
+
+**Sanctions Oracle.** The contract address per chain id is data (`providers/oracleAddresses.js`, with its source):
+today Arbitrum One (`42161`, `0x40C57923924B5c5c5455c48D93317139ADDaC8fb`). It is not deployed on Arbitrum Sepolia.
+The oracle's chain is the layer's `oracleChainId`, else `SCREENING_ORACLE_CHAIN_ID`, else `42161`; a chain without an
+entry makes the layer misconfigured (every screening refused, with the reason in the log and in the settings
+API's `status.misconfigured`). The RPC URL is the layer's `rpcUrl` (stored encrypted), else the platform's
+`SCREENING_ORACLE_RPC_URLS` (`<chainId>=<url>,…`). The oracle's list is the same on every chain it is deployed to,
+so the chain it is read on is a configuration choice, not the chain the player uses.
+
+**Production guard.** With `NODE_ENV=production` the mock is refused (the layer is misconfigured) unless the platform
+sets `SCREENING_ALLOW_MOCK_IN_PRODUCTION=testnet-demo` (that exact value) and the caller screens for a known testnet
+chain (`421614`, `11155111`, `31337`); CORE's custodial routes have no chain, so the override never applies to them.
+A malformed operator setting never throws: it makes that operator's layer misconfigured, which refuses screening only.
+
+### Settings
+
+| Layer | Stored as | Written through | Environment fallback |
+|---|---|---|---|
+| Operator | `Setting` rows `screening.<field>`, `scope: tenant`, the tenant's id | `GET` / `PUT /api/admin/compliance/screening` (tenant staff, `admin:settings:read` / `admin:settings:write`; audited `SCREENING_SETTINGS_UPDATED`) | `SCREENING_<FIELD>`, single mode only; in multi mode an operator's settings are its own rows only |
+| Platform | `Setting` rows `platformScreening.<field>`, `scope: platform` | `GET` / `PUT /api/platform/compliance/screening-settings` (`platform:tenants:manage`; audited `PLATFORM_SCREENING_SETTINGS_UPDATED`) | `PLATFORM_SCREENING_<FIELD>` |
+
+Fields: `provider`, `apiKey`, `apiSecret`, `rpcUrl` (these three encrypted with `OPERATOR_SECRET_ENCRYPTION_KEY` and
+answered masked), `baseUrl`, `chain`, `reviewAction` (`deny` | `allow`), `ellipticReviewScore`, `ellipticBlockScore`,
+`oracleChainId`. A `PUT` body carries any of them; an empty or missing secret leaves the stored one, `clear:
+['apiKey'|'apiSecret'|'rpcUrl']` removes it. Both answers include `status.provider` and `status.misconfigured`. A
+change takes effect on the next screening (the store caches for 30 s) without a restart; each layer has its own
+cache.
+
 ## Shipped policy data
 
 `server/src/compliance/policies/`:
@@ -123,6 +196,7 @@ Platform-only (`/api/platform`, platform staff, permission `platform:tenants:man
 | PUT | `/compliance/tenants/:id/jurisdictions` | `{ jurisdictionIds }` | Link a tenant to catalogue jurisdictions |
 | GET | `/compliance/geo-settings` | | Geo-block platform setting: is the country header trusted, the trusted proxy list, and where each value comes from (`db`, `env`, `unset`); `geoip`: whether a GeoIP database is configured and loaded, its type and build date |
 | PUT | `/compliance/geo-settings` | `{ trustCountryHeader, trustedProxyCidrs? }` | Write it (a malformed CIDR is `400`); audited `GEO_TRUST_SETTINGS_UPDATED` |
+| GET, PUT | `/compliance/screening-settings` | see [Wallet screening](#settings) | The platform's own wallet screening provider |
 
 Tenant admin (`/api/admin/compliance`, staff token; partner staff refused; platform staff read-only unless they hold a platform write grant):
 
@@ -131,6 +205,7 @@ Tenant admin (`/api/admin/compliance`, staff token; partner staff refused; platf
 | GET | `/policy` | `admin:settings:read` | Effective policy, every level and the operator history |
 | PUT | `/policy` | `admin:settings:write` | New operator version `{ rules, note?, expectedVersion? }`; the response shows the resulting effective policy |
 | GET | `/decisions?limit=&subjectId=&action=` | `admin:settings:read` | Newest decisions of this operator |
+| GET, PUT | `/screening` | `admin:settings:read` / `admin:settings:write` | The operator's own wallet screening provider and credentials ([Wallet screening](#settings)) |
 
 Writes are audited (`COMPLIANCE_POLICY_UPDATED`, `TENANT_JURISDICTIONS_UPDATED`). Invalid bodies return `400 VALIDATION_ERROR`.
 
@@ -145,7 +220,8 @@ Wired:
 | Player game launch: `POST /api/igames/game/launch` (casino aggregator), `POST /api/inhouse-provider/launch` (in-house provider; the provider session is opened with the launch token issued only here) | `play` | geo-block (`GAME_LAUNCH_ROUTES` in `middleware/geoBlock.js`, mounted in `app.js` after authentication) |
 | `POST /api/auth/age-confirm` | `register` | minimum age (from the date of birth, when given) |
 | `POST /api/bank/deposit`, `POST /api/transactions/deposit` | `deposit` | minimum age, KYC, deposit caps (facts are loaded only when the policy needs them); geo-block on `/api/transactions/deposit` |
-| Product module routes (the NC module: attestations, deposits, session open/top-up, game launch, a wallet's first sign-in) | `register`, `deposit`, `play` | geo-block, through the module's CORE bridge |
+| Product module routes (money in, play, a first sign-in that creates an account) | `register`, `deposit`, `play` | geo-block, through the module's CORE bridge |
+| `POST /api/crypto/withdraw-request` (destination), `POST /api/crypto/check-deposit` (source of each new transfer) | `withdraw`, `deposit` | wallet screening |
 | Withdrawal KYC gate (`/api/bank/withdraw`, `/api/transactions/withdraw`, `/api/crypto/withdraw-request`, chat tip cash-out) | `withdraw` | KYC |
 
 Follow-up (not wired yet):
@@ -154,7 +230,10 @@ Follow-up (not wired yet):
 - Geo-block on CORE's other money-in routes (`/api/bank/deposit`, Slikair and crypto deposits) and on bet placement. A declared country on the account (CORE's `User` has none). Region (ISO 3166-2) from the GeoIP database: the country database has no regions, so with `geoBlock.blockedRegions` set a GeoIP-resolved country with blocked regions counts as region unknown.
 - `allowedCurrencies` at wallet, deposit-currency and crypto-network selection.
 - Slikair and crypto deposit routes, and payment-method restrictions from the `Jurisdiction` catalogue (`allowedPaymentMethods`).
-- Cross-operator hard stops (shared sanctions screening, self-exclusion across operators): T2.4.
+- Cross-operator hard stops (self-exclusion across operators): T2.4. Shared sanctions screening is the platform
+  wallet screening layer above.
+- A staff flow to release or return a `screening_held` crypto deposit (today it stays held; the admin crypto
+  deposit list shows it).
 - Go-live checklist item "jurisdiction policy set" and KYC module enabled where required: T8.3.
 - Retention and archiving of the decision log.
 - Console and admin-panel screens for the API above.

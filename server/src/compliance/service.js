@@ -192,6 +192,7 @@ function toStoredRules(rules) {
     selfExclusionRequired: rules?.selfExclusionRequired === true ? true : null,
     // Stored only when the level states something about the geo-block.
     geoBlock: hasGeoOpinion(n.geoBlock) ? n.geoBlock : undefined,
+    walletScreening: n.walletScreening.mode ? n.walletScreening : undefined,
   };
 }
 

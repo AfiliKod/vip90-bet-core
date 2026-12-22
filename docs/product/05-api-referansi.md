@@ -92,6 +92,7 @@ These two groups are available only under `TENANCY_MODE=multi`; they return 404 
 | GET | /api/platform/compliance/tenants/:id/policy | platform:tenants:manage | Shows an operator's effective compliance policy and the version of each level. |
 | PUT | /api/platform/compliance/tenants/:id/jurisdictions | platform:tenants:manage | Links an operator to catalogue jurisdictions. |
 | GET, PUT | /api/platform/compliance/geo-settings | platform:tenants:manage | Reads or writes the geo-block platform setting (whether the country header is trusted, trusted proxy list); the answer also carries `geoip` (GeoIP database configured/loaded, type, build date). |
+| GET, PUT | /api/platform/compliance/screening-settings | platform:tenants:manage | Reads or writes the platform's own wallet screening provider, asked before every operator's (`provider: none` switches it off); secrets masked, audited `PLATFORM_SCREENING_SETTINGS_UPDATED` ([14 — Compliance Policy](14-compliance-policy.md#wallet-screening)). |
 
 ### /api/partner/*
 
@@ -156,6 +157,23 @@ Standard errors return in the same envelope:
 The `code` field is for programmatic checking, `message` is user-facing text (Turkish in the current codebase).
 
 **Note (important for operators):** This envelope is consistently applied only in newer-generation routes using `createError()` (auth, users, admin, ticket, chat, module gate). Older/simpler routes (`inhouse.js`, `casino.js`, `crypto.js`, `igames.js`, some endpoints of `bank.js`) may still return flat `{ "error": "message text" }` string errors. When writing a client/integration, you need to handle both formats (`error` string or `error.code`/`error.message` object).
+
+### Compliance gate codes
+
+Codes the compliance gates return in the standard envelope. The policy decides whether a gate is on
+(`off` / `report` / `enforce`, platform → jurisdiction → operator, strictest wins); in `report` mode nothing is
+refused, the would-be refusal is only logged. Details: [14 — Compliance Policy](14-compliance-policy.md).
+
+| Status | Code | Meaning | CORE routes |
+|---|---|---|---|
+| `403` | `GEO_BLOCKED` | The request comes from a country or region the effective policy blocks (`geoBlock` in `enforce`), or its location is unknown and the policy denies unknown locations. Never returned for sign-in, withdrawals, closes or disputes | `POST /api/auth/register`, `POST /api/transactions/deposit` |
+| `403` | `SCREENING_DENIED` | Wallet screening (`walletScreening` in `enforce`): the platform's or the operator's provider screened the wallet out (sanctioned, or a risk rating the provider maps to blocked or, unless the operator allows it, to review). The body is plain (`message: SCREENING_DENIED`, no details); the reason is in the operator's decision log | `POST /api/crypto/withdraw-request` (the destination address) |
+| `503` | `SCREENING_UNAVAILABLE` | Wallet screening (`enforce`) has no trustworthy answer: the provider failed, timed out or answered in an unexpected shape, the address cannot be screened by the configured provider, or the screening layer is misconfigured (for example no real provider in production, or the Sanctions Oracle without an RPC URL). Nothing is debited, credited, revoked or reversed; retry later | `POST /api/crypto/withdraw-request`, `POST /api/crypto/check-deposit` (a new deposit's source address) |
+| `503` | `GEO_CONFIG_INVALID` | The geo-block's platform setting cannot be parsed (fail closed) | geo-blocked routes above |
+
+A deposit that already arrived on chain cannot be refused: `POST /api/crypto/check-deposit` answers `200` and lists a
+deposit from a screened-out source under `screeningHeld` (`{ txHash, usdtAmount }`); it is recorded with status
+`screening_held` and never credited.
 
 ## Rate limiting
 
@@ -333,7 +351,7 @@ Player page: `/responsible-gaming` (`client/src/pages/ResponsibleGaming.jsx`).
 
 Admin side: `/api/admin/responsible-gaming` (permission `admin:rg:manage`) — `GET /players` (`admin:rg:read`), `POST /restrict/:userId`, `DELETE /restrict/:userId` (both audited as `RESPONSIBLE_GAMING_RESTRICT`/`_LIFT`), `GET /audit` (`admin:rg:read`).
 
-Compliance policy: `/api/admin/compliance` (staff token; `admin:settings:read` / `admin:settings:write`) — `GET /policy` (effective policy, every level and version), `PUT /policy` (append an operator version `{ rules, note?, expectedVersion? }`; it can only tighten platform and jurisdiction rules), `GET /decisions` (this operator's decision log). Details: [14 — Compliance Policy](14-compliance-policy.md).
+Compliance policy: `/api/admin/compliance` (staff token; `admin:settings:read` / `admin:settings:write`) — `GET /policy` (effective policy, every level and version), `PUT /policy` (append an operator version `{ rules, note?, expectedVersion? }`; it can only tighten platform and jurisdiction rules), `GET /decisions` (this operator's decision log), `GET /screening` / `PUT /screening` (the operator's own wallet screening provider and credentials, secrets masked; audited `SCREENING_SETTINGS_UPDATED`). Details: [14 — Compliance Policy](14-compliance-policy.md).
 
 ### Promotions — `/api/promotions` (`routes/promotions.js`)
 
@@ -452,8 +470,8 @@ Crash and Roulette are multiplayer games and run over Socket.IO namespaces, not 
 | Method + Path | Body | Notes |
 |---|---|---|
 | `GET /deposit-address` | — | User-specific TRC20 USDT address; returns `503` if `CRYPTO_SEED_PHRASE` not set |
-| `POST /check-deposit` | — | Queries TronGrid, converts incoming USDT to the site currency at `USDT_TRY_RATE`; small amounts (default under 100 USDT) are credited automatically, larger ones wait for admin approval. Risk and responsible-gaming checks apply |
-| `POST /withdraw-request` | `withdrawRequestSchema`: `{ address, usdtAmount, confirmForfeit? }` (min 5 USDT; address `T` + 33 characters) | Creates a withdrawal; small amounts (default under 15 USDT) are processed automatically, larger ones wait for admin approval. The balance is deducted atomically before any USDT leaves the hot wallet. `409 ACTIVE_BONUS_LOCK` when an active bonus locks part of the balance and `confirmForfeit` is not sent; `400 INSUFFICIENT_BALANCE` when concurrent requests already used the balance; `500` when the transfer could not be sent (balance refunded); `502` when the broadcast result is unknown (`txHash` returned, the request stays `processing` and is reconciled against the chain). A successful automatic withdrawal answers with `status: 'processing'`; it becomes `completed` once the transaction is confirmed on chain. `409 IGAMES_SESSION_OPEN` / `IGAMES_SESSION_REVIEW` while an Igames session is open or under review |
+| `POST /check-deposit` | — | Queries TronGrid, converts incoming USDT to the site currency at `USDT_TRY_RATE`; small amounts (default under 100 USDT) are credited automatically, larger ones wait for admin approval. Risk and responsible-gaming checks apply. With wallet screening on, each new deposit's source address is screened first: a screened-out source (`enforce`) is held (`screeningHeld` in the answer, status `screening_held`, never credited); `503 SCREENING_UNAVAILABLE` when the provider cannot answer (nothing is credited; the same transfers are looked at again on the next check) |
+| `POST /withdraw-request` | `withdrawRequestSchema`: `{ address, usdtAmount, confirmForfeit? }` (min 5 USDT; address `T` + 33 characters) | Creates a withdrawal; small amounts (default under 15 USDT) are processed automatically, larger ones wait for admin approval. The balance is deducted atomically before any USDT leaves the hot wallet. `409 ACTIVE_BONUS_LOCK` when an active bonus locks part of the balance and `confirmForfeit` is not sent; `400 INSUFFICIENT_BALANCE` when concurrent requests already used the balance; `500` when the transfer could not be sent (balance refunded); `502` when the broadcast result is unknown (`txHash` returned, the request stays `processing` and is reconciled against the chain). A successful automatic withdrawal answers with `status: 'processing'`; it becomes `completed` once the transaction is confirmed on chain. `409 IGAMES_SESSION_OPEN` / `IGAMES_SESSION_REVIEW` while an Igames session is open or under review. With wallet screening on, the destination address is screened before anything is debited: `403 SCREENING_DENIED`, `503 SCREENING_UNAVAILABLE` (`enforce`) |
 | `GET /withdraw-preview` | — | Withdrawable/locked balance breakdown, hot-wallet balance, `minWithdraw` |
 | `GET /settings` | — | **Staff** (`admin:settings:read`) — current `CRYPTO_SETTINGS` (refreshed from the stored settings, 30 s TTL) |
 | `GET /hot-wallet-balance` | — | **Staff** (`admin:settings:read`) — hot wallet USDT/TRX balance (`503 CRYPTO_WALLET_NOT_CONFIGURED` without wallet keys) |
