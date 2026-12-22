@@ -7,6 +7,11 @@ import {
   resolveSessionLimitMinutes,
   touchInhouseSession,
 } from '../services/inhouseSession.js';
+import { routeMatcher } from './routeAuth.js';
+
+// The in-house launch, matched like the router CORE mounts matches it (POST, case-insensitive,
+// trailing slash ignored), so `/LAUNCH/` cannot start a game without beginning a session.
+const isLaunchRequest = routeMatcher({ method: 'POST', paths: ['/launch'] });
 
 /**
  * In-house oturum tavanı + sayaç (2026-10-08).
@@ -18,6 +23,10 @@ import {
  *  - `/callback` (debit) → her turda tavanı denetler; aşıldıysa oturumu
  *    kapatır ve `{ approved:false, reason:'SESSION_LIMIT_REACHED' }` döner
  *    (engine `BET_REJECTED` üretir, para hareketi olmaz).
+ *
+ * `/launch` needs the player: app.js authenticates the launch route in front of this layer
+ * (middleware/routeAuth.js); before that the mounted router authenticated only inside, this layer saw
+ * an anonymous launch and no session was ever begun at launch.
  *
  * Neden `launch`'a bakmak yetmez: crash/roulette gibi uzun ömürlü soket oyunları
  * oyuncu ekrandan çıkmadan saatlerce açık kalabiliyor — tavan ancak her turda
@@ -42,9 +51,10 @@ export function enforceInhouseSessionLimit({
   return async function inhouseSessionLimit(req, res, next) {
     try {
       const isDebit = req.body?.type === 'debit';
-      const isLaunch = req.path === '/launch' || req.path === '/launch/';
+      const isLaunch = isLaunchRequest(req);
       if (!isDebit && !isLaunch) return next();
-      if (isLaunch && !req.user?.id) return next();   // launch her zaman oturum ister
+      // An anonymous launch is the router's 401; with app.js's launch authentication it never gets here.
+      if (isLaunch && !req.user?.id) return next();
 
       // ── Callback (debit): tavan denetimi + sayaç ──────────────────────
       if (isDebit) {

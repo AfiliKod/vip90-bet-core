@@ -33,7 +33,7 @@ function fakeSessionService({ active = null, expired = false } = {}) {
 // /callback oturumsuz gelir; oyuncu externalPlayerId ile çözülür (DI).
 const findPlayer = async (id) => (id === 'u1' ? { _id: 'u1' } : null);
 
-const launch = (over = {}) => ({ path: '/launch', user: { id: 'u1' }, body: { gameId: 'crash' }, ...over });
+const launch = (over = {}) => ({ method: 'POST', path: '/launch', user: { id: 'u1' }, body: { gameId: 'crash' }, ...over });
 const debit = (over = {}) => ({ path: '/callback', user: null, body: { type: 'debit', externalPlayerId: 'u1', amount: 50, bet: 50 }, ...over });
 
 describe('enforceInhouseSessionLimit', () => {

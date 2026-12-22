@@ -9,6 +9,7 @@
  * `dispute`, `exit`) pass through without a check. Product modules reach it through their CORE bridge.
  */
 import { createGeoGuard } from '../compliance/geo/guard.js';
+import { authenticateOnce, routeMatcher } from './routeAuth.js';
 
 let guard = null;
 
@@ -33,14 +34,14 @@ export function geoRegistrationAllowed(req) {
   return getGeoGuard().registrationAllowed(req);
 }
 
-const normalisePath = (p) => (String(p || '').replace(/\/+$/, '') || '/').toLowerCase();
-
 /**
  * Geo-block for chosen routes of a router mounted elsewhere (a product module's or provider's router
  * that CORE mounts, such as a game launch): matches `method` + one of `paths` (relative to the mount
  * point, case-insensitive like Express routing, trailing slash ignored), runs `authenticate` first when
  * given (so an unauthenticated request still gets the router's 401 and the decision log has the
- * account), then the geo-block for `action`. Every other request passes untouched.
+ * account), then the geo-block for `action`. Every other request passes untouched. `authenticate` is
+ * wrapped with `authenticateOnce` (middleware/routeAuth.js): a request an earlier route-auth layer
+ * already authenticated is not authenticated twice.
  *
  *   app.use('/api/inhouse-provider', geoBlockRoutes('play', { paths: ['/launch'], authenticate: requireAuth }), router);
  *
@@ -49,12 +50,13 @@ const normalisePath = (p) => (String(p || '').replace(/\/+$/, '') || '/').toLowe
  */
 export function geoBlockRoutes(action, { method = 'POST', paths, authenticate = null } = {}) {
   if (!Array.isArray(paths) || !paths.length) throw new Error('geoBlockRoutes: paths are required');
-  const wanted = new Set(paths.map(normalisePath));
+  const matches = routeMatcher({ method, paths });
   const gate = geoBlock(action);
+  const auth = authenticate ? authenticateOnce(authenticate) : null;
   return function geoBlockRoute(req, res, next) {
-    if (req.method !== method || !wanted.has(normalisePath(req.path))) return next();
-    if (!authenticate) return gate(req, res, next);
-    return authenticate(req, res, (err) => (err ? next(err) : gate(req, res, next)));
+    if (!matches(req)) return next();
+    if (!auth) return gate(req, res, next);
+    return auth(req, res, (err) => (err ? next(err) : gate(req, res, next)));
   };
 }
 
