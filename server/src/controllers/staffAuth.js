@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import StaffAccount from '../models/StaffAccount.js';
 import { createError } from '../middleware/error.js';
 import { getTenancyMode } from '../config/tenancy.js';
@@ -14,7 +15,7 @@ import { requireStaff } from '../middleware/auth.js';
 import { createStaffChallengeToken, verifyStaffChallenge } from './staff2fa.js';
 
 function staffAccessSecret() {
-  return process.env.JWT_STAFF_SECRET || process.env.JWT_SECRET;
+  return readSecretSync('JWT_STAFF_SECRET') || readSecretSync('JWT_SECRET');
 }
 
 function sessionScope(req) {

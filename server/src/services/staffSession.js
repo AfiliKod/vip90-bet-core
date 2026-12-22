@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import StaffAccount from '../models/StaffAccount.js';
 import { getSharedStore } from '../scale/sharedStore.js';
 
@@ -19,11 +20,11 @@ function subscribeStaffInvalidations() {
 }
 
 function staffAccessSecret() {
-  return process.env.JWT_STAFF_SECRET || process.env.JWT_SECRET;
+  return readSecretSync('JWT_STAFF_SECRET') || readSecretSync('JWT_SECRET');
 }
 
 function staffRefreshSecret() {
-  return process.env.JWT_STAFF_REFRESH_SECRET || process.env.JWT_REFRESH_SECRET || process.env.JWT_STAFF_SECRET;
+  return readSecretSync('JWT_STAFF_REFRESH_SECRET') || readSecretSync('JWT_REFRESH_SECRET') || readSecretSync('JWT_STAFF_SECRET');
 }
 
 export function signStaffAccess(staffAccount, { scopeType, scopeId = null, amr = ['pwd'] }) {

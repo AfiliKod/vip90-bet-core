@@ -6,6 +6,7 @@ const { TronWeb } = TronWebPkg;
 // CRYPTO_SETTINGS — admin panelinden değiştirilen ayarları kullan
 // ESM hoisting: config/crypto.js bu dosyadan bağımsız, circular risk yok
 import { CRYPTO_SETTINGS } from '../config/crypto.js';
+import { readSecretSync } from '../config/secrets.js';
 
 // Network konfigürasyonu — ESM hoisting sorunu nedeniyle lazy getter
 const NETWORKS = {
@@ -80,7 +81,7 @@ function ethToTron(ethAddr) {
 
 // BIP44 m/44'/195'/0'/0/{index} — 195 = TRX coin type
 export function deriveDepositAddress(index) {
-  const phrase = process.env.CRYPTO_SEED_PHRASE;
+  const phrase = readSecretSync('CRYPTO_SEED_PHRASE');
   if (!phrase) throw new Error('CRYPTO_SEED_PHRASE tanımlı değil');
   const mn   = Mnemonic.fromPhrase(phrase);
   const node = HDNodeWallet.fromMnemonic(mn, `m/44'/195'/0'/0/${index}`);
@@ -155,11 +156,11 @@ export async function fetchIncomingUSDT(tronAddress, sinceMs = 0) {
  * HOT_WALLET_PRIVATE_KEY tanımlıysa onu kullanır, değilse seed phrase'ten türetir.
  */
 export function getHotWalletSigner() {
-  const pk = process.env.HOT_WALLET_PRIVATE_KEY;
+  const pk = readSecretSync('HOT_WALLET_PRIVATE_KEY');
   if (pk) {
     return new Wallet(pk);
   }
-  const phrase = process.env.CRYPTO_SEED_PHRASE;
+  const phrase = readSecretSync('CRYPTO_SEED_PHRASE');
   if (!phrase) {
     const err = new Error('CRYPTO_SEED_PHRASE veya HOT_WALLET_PRIVATE_KEY tanımlı değil');
     err.code = 'CRYPTO_WALLET_NOT_CONFIGURED';
@@ -260,7 +261,7 @@ function notSent(message) {
 export async function prepareUSDTTransfer(toAddress, usdtAmount) {
   const cfg = getNetworkConfig();
   const amountRaw = Math.round(usdtAmount * 1_000_000);
-  const pk = process.env.HOT_WALLET_PRIVATE_KEY;
+  const pk = readSecretSync('HOT_WALLET_PRIVATE_KEY');
   try {
     if (pk) {
       const tronWeb = new TronWeb({ fullHost: cfg.tronGrid, privateKey: pk });
@@ -366,7 +367,7 @@ export async function getUSDTTransferStatus(txId) {
  */
 export async function transferUSDT(toAddress, usdtAmount) {
   const cfg = getNetworkConfig();
-  const pk = process.env.HOT_WALLET_PRIVATE_KEY;
+  const pk = readSecretSync('HOT_WALLET_PRIVATE_KEY');
   if (!pk) {
     // Seed phrase'ten private key türet
     const signer = getHotWalletSigner();

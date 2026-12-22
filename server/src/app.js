@@ -233,8 +233,9 @@ export function createApp({
     });
   }
 
-  // Helmet + CSP (Phase B2) — CSP, SEO ayarındaki analytics kimliklerine göre
-  // dinamiktir (seo/http.js); dev'de kapalı (HMR için).
+  // Helmet + base CSP (Phase B2); dev'de CSP kapalı (HMR için). Multi modda
+  // kiracı henüz bilinmediği için SEO ek alan adları burada okunmaz — kiracı
+  // çözümlemesinden sonra createModuleCsp katmanında kiracı bazında uygulanır.
   app.use(createSecurityHeaders({ isProd }));
 
   app.use((req, res, next) => (
@@ -245,7 +246,7 @@ export function createApp({
   app.use(resolveInternalTenant());
   // A suspended or closed tenant keeps the modules' wind-down routes (exits owed to players).
   app.use(resolveTenantHost({ windDownRoute: (req, tenant) => extensionRegistry.windDownRoute(req.path, tenant) }));
-  // Product modules add CSP sources for the tenants entitled to them (cspDirectives hook); the tenant is known here.
+  // Tenant-scoped SEO analytics CSP extras (multi mode) + product-module CSP sources (cspDirectives hook).
   app.use(createModuleCsp({ isProd, moduleDirectives: (req) => extensionRegistry.cspDirectives(req) }));
   app.use('/api', globalLimiter);
   // Preserve the admin IP boundary even for raw-body extension endpoints.

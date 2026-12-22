@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import crypto from 'crypto';
 import User from '../models/User.js';
 import LoginAttempt from '../models/LoginAttempt.js';
@@ -334,7 +335,7 @@ export async function refresh(req, res, next) {
   try {
     const token = req.cookies.refreshToken;
     if (!token) return next(createError(401, 'NO_REFRESH_TOKEN', 'Refresh token bulunamadı'));
-    const payload = jwt.verify(token, process.env.JWT_REFRESH_SECRET);
+    const payload = jwt.verify(token, readSecretSync('JWT_REFRESH_SECRET'));
     const user = await User.findById(payload.id);
     if (!user) return next(createError(401, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı'));
     // Demo/seed hesapları oturum yenileyemez (login ve requireAuth ile aynı kural).

@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import crypto from 'node:crypto';
 import { createError } from '../middleware/error.js';
 import { getSharedStore } from '../scale/sharedStore.js';
@@ -21,7 +22,7 @@ const key = (jti, field) => `2fa:${jti}:${field}`;
 // Challenge DISTINCT bir anahtarla imzalanır: JWT_SECRET ile doğrulayan hiçbir
 // mevcut yer (socket, guestOnly, requireAuth...) bu token'ı oturum sanamaz.
 export function challengeKey() {
-  return crypto.createHash('sha256').update(`${process.env.JWT_SECRET}:2fa-challenge`).digest();
+  return crypto.createHash('sha256').update(`${readSecretSync('JWT_SECRET')}:2fa-challenge`).digest();
 }
 
 export function createChallengeToken(user, method) {
