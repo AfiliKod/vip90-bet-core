@@ -19,6 +19,7 @@ import test, { before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import express from 'express';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const { default: User } = await import('../src/models/User.js');
 const { default: InhousePlaySession } = await import('../src/models/InhousePlaySession.js');
@@ -28,6 +29,7 @@ const { requireAuth } = await import('../src/middleware/auth.js');
 const { setModuleEnabled } = await import('../src/modules/index.js');
 const { setGeoGuardForTests, geoBlockRoutes } = await import('../src/middleware/geoBlock.js');
 const { authenticateOnce, authenticateRoutes, isRouteAuthenticated } = await import('../src/middleware/routeAuth.js');
+const { createInhouseCallbackVerifier } = await import('../src/middleware/inhouseCallbackSignature.js');
 
 const TEST_DB = process.env.TENANCY_TEST_MONGO || 'mongodb://127.0.0.1:27017/vip90_test_age_gate_launch';
 const mailOf = (local) => [local, 'example.invalid'].join('@');
@@ -48,18 +50,60 @@ function igamesStandIn() {
   return r;
 }
 
+// The wallet-callback HMAC, shaped like the in-house package's (`${timestamp}.${rawBody}`, hex sha256,
+// 5 min replay window). CORE runs the add-on's verifier through createInhouseCallbackVerifier; this
+// suite runs without the add-on, so it supplies the same check.
+const CALLBACK_SECRETS = { vip90: 'default-operator-callback-secret', 'op-key': 'keyed-operator-callback-secret' };
+function testVerifySignature(secret, rawBody, signature, timestamp) {
+  if (!secret || !rawBody || !signature || !timestamp) return false;
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > 5 * 60 * 1000) return false;
+  const a = Buffer.from(createHmac('sha256', secret).update(`${ts}.${rawBody}`).digest('hex'));
+  const b = Buffer.from(String(signature));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+const callbackVerifier = createInhouseCallbackVerifier({
+  verifySignature: testVerifySignature,
+  findOperator: async (key) => (CALLBACK_SECRETS[key] ? { walletCallbackSecret: CALLBACK_SECRETS[key] } : null),
+  defaultOperatorKey: 'vip90',
+});
+
 function inhouseStandIn() {
   const r = express.Router();
-  r.post('/launch', requireAuth, (req, res) => {
+  // Like the real router: its own launch checks after CORE's layers (here: zero balance).
+  r.post('/launch', requireAuth, async (req, res) => {
     reached.push(`inhouse:launch:${req.user.id}`);
-    res.json({ ok: true, restarted: req.inhouseSessionRestarted ?? null });
+    const player = await User.findById(req.user.id).select('balance').lean();
+    if (!(player?.balance > 0)) return res.status(400).json({ error: 'INSUFFICIENT_BALANCE', code: 'INSUFFICIENT_BALANCE' });
+    res.json({ ok: true });
   });
-  // The provider's signed callback: no session (the real router checks the HMAC itself).
+  // The provider's signed callback: no session; like the real router it verifies the HMAC itself.
   r.post(['/callback/:operatorKey', '/callback'], (req, res) => {
+    const secret = CALLBACK_SECRETS[req.params.operatorKey || 'vip90'];
+    if (!testVerifySignature(secret, req.rawBody, req.headers['x-signature'], req.headers['x-timestamp'])) {
+      reached.push(`inhouse:callback:refused:${req.body?.type}`);
+      return res.status(401).json({ approved: false, reason: 'INVALID_SIGNATURE' });
+    }
     reached.push(`inhouse:callback:${req.body?.type}`);
     res.json({ approved: true });
   });
   return r;
+}
+
+/** POST a wallet callback signed with `secret` (or unsigned when `secret` is null). */
+async function postCallback(path, body, { secret = CALLBACK_SECRETS.vip90, tamper = false } = {}) {
+  const raw = JSON.stringify(body);
+  const headers = { 'content-type': 'application/json' };
+  if (secret) {
+    const timestamp = Date.now();
+    headers['x-timestamp'] = String(timestamp);
+    headers['x-signature'] = createHmac('sha256', secret).update(`${timestamp}.${tamper ? `${raw} ` : raw}`).digest('hex');
+  }
+  const res = await fetch(`${base}${path}`, { method: 'POST', headers, body: raw });
+  const text = await res.text();
+  assert.ok(res.status < 500, `POST ${path} answered ${res.status}: ${text.slice(0, 300)}`);
+  let json; try { json = JSON.parse(text); } catch { json = undefined; }
+  return { status: res.status, body: json, text };
 }
 
 async function post(path, { token, body = {} } = {}) {
@@ -87,9 +131,13 @@ before(async () => {
   players.noConsent = await make('age_none');
   players.confirmed = await make('age_confirmed', { ageConfirmedAt: new Date() });
   players.verified = await make('age_verified', { ageVerifiedAt: new Date() });
+  players.broke = await make('age_broke', { ageConfirmedAt: new Date(), balance: 0 });
   for (const p of Object.values(players)) p.token = signAccess(p);
 
-  server = createApp({ gameRouters: { igames: igamesStandIn(), inhouseProvider: inhouseStandIn() } }).listen(0, '127.0.0.1');
+  server = createApp({
+    gameRouters: { igames: igamesStandIn(), inhouseProvider: inhouseStandIn() },
+    inhouseCallbackVerifier: callbackVerifier,
+  }).listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -150,8 +198,8 @@ describe('18+ gate on authenticated game launches', () => {
 
   test('the provider callbacks (signed, no session) pass the CORE layers untouched', async () => {
     reached.length = 0;
-    for (const p of ['/api/inhouse-provider/callback', '/api/inhouse-provider/callback/op-key']) {
-      const res = await post(p, { body: { type: 'settle', txnId: 't1', externalPlayerId: String(players.noConsent._id), payout: 1 } });
+    for (const [p, secret] of [['/api/inhouse-provider/callback', CALLBACK_SECRETS.vip90], ['/api/inhouse-provider/callback/op-key', CALLBACK_SECRETS['op-key']]]) {
+      const res = await postCallback(p, { type: 'settle', txnId: 't1', externalPlayerId: String(players.noConsent._id), payout: 1 }, { secret });
       assert.equal(res.status, 200, `${p}: ${res.text}`);
     }
     assert.equal((await post('/api/igames/callback', { body: { cmd: 'balance' } })).status, 200);
@@ -170,7 +218,6 @@ describe('in-house session ceiling at launch', () => {
     await InhousePlaySession.deleteMany({});
     const first = await post('/api/inhouse-provider/launch', { token: players.confirmed.token, body: { gameId: 'mines' } });
     assert.equal(first.status, 200, first.text);
-    assert.equal(first.body.restarted, false, 'the session layer ran before the router');
     const rows = await InhousePlaySession.find({ userId: players.confirmed._id }).lean();
     assert.equal(rows.length, 1);
     assert.equal(rows[0].status, 'active');
@@ -179,6 +226,67 @@ describe('in-house session ceiling at launch', () => {
     const again = await post('/api/inhouse-provider/launch', { token: players.confirmed.token, body: { gameId: 'mines' } });
     assert.equal(again.status, 200);
     assert.equal(await InhousePlaySession.countDocuments({ userId: players.confirmed._id }), 1, 'the open session continues');
+  });
+
+  test('a launch the router refuses after the CORE layers (zero balance) leaves no session', async () => {
+    await InhousePlaySession.deleteMany({});
+    reached.length = 0;
+    const res = await post('/api/inhouse-provider/launch', { token: players.broke.token, body: { gameId: 'mines' } });
+    assert.equal(res.status, 400, res.text);
+    assert.equal(res.body.code, 'INSUFFICIENT_BALANCE');
+    assert.deepEqual(reached, [`inhouse:launch:${players.broke._id}`], 'the launch passed every CORE layer');
+    assert.equal(await InhousePlaySession.countDocuments({ userId: players.broke._id }), 0, 'a refused launch begins no session');
+  });
+});
+
+describe('in-house debit callbacks act only once the signature is verified', () => {
+  const debit = (who, txnId) => ({ type: 'debit', txnId, roundId: `r-${txnId}`, externalPlayerId: String(players[who]._id), gameId: 'mines', amount: 5, bet: 5 });
+  const sessionOf = (who) => InhousePlaySession.findOne({ userId: players[who]._id }).sort({ startedAt: -1 }).lean();
+
+  test('an unsigned or badly signed debit naming another player leaves their session untouched', async () => {
+    await InhousePlaySession.deleteMany({});
+    // The victim's session is past the ceiling: a debit the layer acted on would close it.
+    const startedAt = new Date(Date.now() - 6 * 3600_000);
+    await InhousePlaySession.create({ userId: players.confirmed._id, gameId: 'mines', startedAt, lastActivityAt: startedAt });
+    reached.length = 0;
+    const attempts = [
+      postCallback('/api/inhouse-provider/callback', debit('confirmed', 'u1'), { secret: null }),
+      postCallback('/api/inhouse-provider/callback', debit('confirmed', 'u2'), { secret: 'not-the-operator-secret' }),
+      postCallback('/api/inhouse-provider/callback', debit('confirmed', 'u3'), { tamper: true }),
+      postCallback('/api/inhouse-provider/callback/op-key', debit('confirmed', 'u4'), { secret: CALLBACK_SECRETS.vip90 }),
+      postCallback('/api/inhouse-provider/callback/unknown-op', debit('confirmed', 'u5'), { secret: CALLBACK_SECRETS.vip90 }),
+    ];
+    for (const res of await Promise.all(attempts)) {
+      assert.equal(res.status, 401, res.text);
+      assert.equal(res.body.reason, 'INVALID_SIGNATURE', 'the router refused it, not a CORE layer');
+    }
+    assert.equal(reached.filter((r) => r === 'inhouse:callback:refused:debit').length, 5);
+    const row = await sessionOf('confirmed');
+    assert.equal(row.status, 'active', 'the session was not closed');
+    assert.equal(row.rounds ?? 0, 0, 'no round was counted');
+    assert.equal(row.totalBet ?? 0, 0);
+    assert.equal(row.lastActivityAt.getTime(), startedAt.getTime());
+  });
+
+  test('a signed debit is counted, and refused at the ceiling as before', async () => {
+    await InhousePlaySession.deleteMany({});
+    await InhousePlaySession.create({ userId: players.verified._id, gameId: 'mines', startedAt: new Date(), lastActivityAt: new Date() });
+    const ok = await postCallback('/api/inhouse-provider/callback', debit('verified', 's1'));
+    assert.equal(ok.status, 200, ok.text);
+    const keyed = await postCallback('/api/inhouse-provider/callback/op-key', debit('verified', 's2'), { secret: CALLBACK_SECRETS['op-key'] });
+    assert.equal(keyed.status, 200, keyed.text);
+    let row = await sessionOf('verified');
+    assert.equal(row.rounds, 2);
+    assert.equal(row.totalBet, 10);
+
+    await InhousePlaySession.updateOne({ _id: row._id }, { $set: { startedAt: new Date(Date.now() - 6 * 3600_000) } });
+    const refused = await postCallback('/api/inhouse-provider/callback', debit('verified', 's3'));
+    assert.equal(refused.status, 403, refused.text);
+    assert.deepEqual(refused.body, { approved: false, reason: 'SESSION_LIMIT_REACHED' });
+    row = await sessionOf('verified');
+    assert.equal(row.status, 'closed');
+    assert.equal(row.closeReason, 'max_duration');
+    assert.equal(row.rounds, 2, 'the refused round was not counted');
   });
 });
 

@@ -1,6 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { enforceInhouseRoundLimits } from '../src/middleware/inhouseRoundLimits.js';
+import { verifyInhouseCallback } from '../src/middleware/inhouseCallbackSignature.js';
+
+/** Run the CORE signature layer over `req` with a verifier answering `valid`. */
+async function throughSignatureLayer(req, valid = true) {
+  await verifyInhouseCallback({ verify: async () => valid })(req, {}, () => {});
+  return req;
+}
 
 /** Sahte res: durum + JSON gövdesini yakalar. */
 function fakeRes() {
@@ -10,11 +17,16 @@ function fakeRes() {
   return res;
 }
 
-const debit = (over = {}) => ({
+const unsignedDebit = (over = {}) => ({
+  method: 'POST',
+  path: '/callback',
   body: { type: 'debit', txnId: 't1', roundId: 'r1', externalPlayerId: 'u1', gameId: 'crash', amount: 50, bet: 50, ...over },
 });
+// A debit callback whose signature the CORE layer verified (the only kind this layer examines).
+const debit = (over = {}) => throughSignatureLayer(unsignedDebit(over));
 
-const run = async (mw, req) => {
+const run = async (mw, reqOrPromise) => {
+  const req = await reqOrPromise;
   const res = fakeRes();
   let nextArg; let called = false;
   await mw(req, res, (e) => { called = true; nextArg = e; });
@@ -85,8 +97,28 @@ describe('enforceInhouseRoundLimits', () => {
   it('body oyuncu/tutar yoksa geçirir (deliberate: eksik veriyle oyuncu kilitleme)', async () => {
     let called = false;
     const mw = enforceInhouseRoundLimits({ checkEligibility: async () => { called = true; return 'BLOCK'; } });
-    const { nextArg } = await run(mw, { body: { type: 'debit' } });
+    const { nextArg } = await run(mw, throughSignatureLayer({ method: 'POST', path: '/callback', body: { type: 'debit' } }));
     assert.equal(called, false);
     assert.equal(nextArg, undefined);
+  });
+
+  it('an unsigned or badly signed debit is not examined (the router refuses it)', async () => {
+    for (const req of [unsignedDebit(), await throughSignatureLayer(unsignedDebit(), false)]) {
+      let called = false;
+      const mw = enforceInhouseRoundLimits({ checkEligibility: async () => { called = true; return 'BLOCK'; }, findUser: async () => ({ _id: 'u1' }) });
+      const r = await run(mw, req);
+      assert.equal(called, false);
+      assert.equal(r.called, true);
+      assert.equal(r.nextArg, undefined);
+      assert.equal(r.res.statusCode, null);
+    }
+  });
+
+  it('a debit body on a path other than the callback is never marked signed', async () => {
+    let called = false;
+    const mw = enforceInhouseRoundLimits({ checkEligibility: async () => { called = true; return 'BLOCK'; } });
+    const r = await run(mw, throughSignatureLayer({ ...unsignedDebit(), path: '/launch' }));
+    assert.equal(called, false);
+    assert.equal(r.res.statusCode, null);
   });
 });
