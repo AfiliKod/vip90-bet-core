@@ -31,6 +31,9 @@ export const REASONS = Object.freeze({
   REGION_BLOCKED: 'REGION_BLOCKED',
   REGION_UNKNOWN: 'REGION_UNKNOWN',
   COUNTRY_UNKNOWN: 'COUNTRY_UNKNOWN',
+  // Wallet screening (compliance/screening/): the wallet's provider answer, or no answer.
+  WALLET_SCREENED_OUT: 'WALLET_SCREENED_OUT',
+  WALLET_SCREENING_UNAVAILABLE: 'WALLET_SCREENING_UNAVAILABLE',
 });
 
 /**
@@ -41,6 +44,8 @@ export const GEO_BLOCK_MODES = Object.freeze(['off', 'report', 'enforce']);
 /** What to do when the request's country (or, for a country with blocked regions, its region) is unknown. */
 export const GEO_UNKNOWN_ACTIONS = Object.freeze(['allow', 'deny']);
 const REGION_CODE = /^[A-Z]{2}-[A-Z0-9]{1,3}$/;
+/** Wallet screening modes, least to most strict (same meaning as the geo-block's). */
+export const WALLET_SCREENING_MODES = GEO_BLOCK_MODES;
 
 const upperList = (list) => [...new Set((Array.isArray(list) ? list : [])
   .map((v) => String(v).trim().toUpperCase()).filter(Boolean))].sort();
@@ -69,6 +74,12 @@ export function normalizeGeoBlock(geo = {}) {
   };
 }
 
+/** The strictest of several modes (null when no level has one). */
+function strictestMode(modes, order) {
+  const set = modes.filter(Boolean);
+  return set.length ? order[Math.max(...set.map((m) => order.indexOf(m)))] : null;
+}
+
 /**
  * Strictest geo-block of several levels: the strictest mode, the union of the regions, and `deny`
  * for an unknown country/region as soon as one level says so (`allow` only when a level says so
@@ -89,6 +100,11 @@ function mergeGeoBlock(list) {
   };
 }
 
+/** Canonical wallet screening rule of one level: `{ mode }`, null = no opinion. */
+export function normalizeWalletScreening(ws = {}) {
+  return { mode: oneOfOrNull((ws || {}).mode, WALLET_SCREENING_MODES) };
+}
+
 /**
  * Canonical form of one level's rules. Missing values mean "no opinion" at this
  * level; an empty or missing `allowedCurrencies` means "unrestricted".
@@ -107,6 +123,7 @@ export function normalizeRules(rules = {}) {
     depositLimits: Object.fromEntries(DEPOSIT_LIMIT_PERIODS.map((p) => [p, positiveOrNull(limits[p])])),
     selfExclusionRequired: r.selfExclusionRequired === true,
     geoBlock: normalizeGeoBlock(r.geoBlock),
+    walletScreening: normalizeWalletScreening(r.walletScreening),
   };
 }
 
@@ -123,6 +140,7 @@ export function emptyRules() {
  *   depositLimits.*                                   → minimum (null = no limit)
  *   selfExclusionRequired                             → OR
  *   geoBlock                                          → strictest mode, region union, deny wins
+ *   walletScreening.mode                              → strictest mode
  * Order does not matter (commutative and associative), so "operator only
  * tightens" holds by construction.
  * @param {object[]} levels
@@ -151,6 +169,7 @@ export function mergeRules(levels) {
     depositLimits,
     selfExclusionRequired: all.some((r) => r.selfExclusionRequired),
     geoBlock: mergeGeoBlock(all.map((r) => r.geoBlock)),
+    walletScreening: { mode: strictestMode(all.map((r) => r.walletScreening.mode), WALLET_SCREENING_MODES) },
   };
 }
 

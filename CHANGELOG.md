@@ -18,6 +18,19 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Cüzdan taraması (wallet screening) CORE yeteneği oldu
+
+**Eklendi**
+- `server/src/compliance/screening/`: kripto cüzdan adresleri için yaptırım / blokzincir analitiği taraması. Sağlayıcılar: `chainalysis-oracle` (Chainalysis Sanctions Oracle, zincir üstü `isSanctioned(address)` okuması, hesap ya da anahtar gerekmez; üretimde sağlayıcı seçilmemiş operatör katmanının varsayılanı), `chainalysis-sanctions`, `chainalysis-risk`, `trm`, `elliptic`, yalnız geliştirme/test/testnet demosu için `mock`. Oracle sözleşme adresi zincir kimliğine göre veri olarak tutulur (bugün Arbitrum One `42161`); kaydı olmayan zincirde katman açık bir hatayla yanlış yapılandırılmış sayılır. Sonuçlar katman başına önbelleğe alınır; sağlayıcı hatası, zaman aşımı ya da beklenmeyen yanıt taramayı reddeder (fail closed). EVM (`0x…`) ve TRON (`T…`) adresleri kabul edilir.
+- Operatör başına sağlayıcı ve kimlik bilgileri CORE'un şifreli ayar deposunda (`screening.<alan>`, kiracı kapsamı; `apiKey`, `apiSecret`, `rpcUrl` şifreli ve maskeli): `GET` / `PUT /api/admin/compliance/screening` (`admin:settings:read` / `admin:settings:write`, `SCREENING_SETTINGS_UPDATED` denetim kaydı). Platformun her operatörden önce sorulan isteğe bağlı sağlayıcısı: `GET` / `PUT /api/platform/compliance/screening-settings` (`platform:tenants:manage`, `PLATFORM_SCREENING_SETTINGS_UPDATED`). Ayar değişikliği yeniden başlatma gerektirmez.
+- Uyum politikasına `walletScreening.mode` kuralı (`off` | `report` | `enforce`, platform → yargı bölgesi → operatör, en katı kazanır). Hiçbir seviye bir şey söylemezse `off`: mevcut kurulumların davranışı değişmez. Ret ve "reddedilirdi" kararları kiracının uyum karar kaydına yazılır (`source: screening.<action>`, `WALLET_SCREENED_OUT` / `WALLET_SCREENING_UNAVAILABLE`).
+- `POST /api/crypto/withdraw-request` hedef adresi tarar (`enforce`: `403 SCREENING_DENIED`, sağlayıcı yanıt veremezse `503 SCREENING_UNAVAILABLE`; hiçbir şey düşülmez). `POST /api/crypto/check-deposit` her yeni transferin kaynak adresini tarar: taramadan çıkamayan kaynaktan gelen yatırma `screening_held` durumuyla kaydedilir, bakiyeye hiç eklenmez ve yanıtta `screeningHeld` altında listelenir; sağlayıcı yanıt veremezse kontrol `503` ile durur, hiçbir şey eklenmez.
+- Ortam değişkenleri (platform geneli): `SCREENING_ORACLE_RPC_URLS` (`<chainId>=<url>,…`), `SCREENING_ORACLE_CHAIN_ID`, `SCREENING_TIMEOUT_MS`, `SCREENING_CACHE_TTL_SECONDS`, `SCREENING_CACHE_MAX`, `SCREENING_FAIL_MODE` (yalnız geliştirme), `SCREENING_ALLOW_MOCK_IN_PRODUCTION` (`testnet-demo`, yalnız testnet zincirinde), `SCREENING_DENYLIST` (mock). Tek operatör modunda operatör alanları `SCREENING_<ALAN>`, platform alanları `PLATFORM_SCREENING_<ALAN>` ile de verilebilir. Ürün modülleri tarama servisini CORE köprüsünden kullanır.
+- `docs/product/05-api-referansi.md`: `GEO_BLOCKED`, `SCREENING_DENIED`, `SCREENING_UNAVAILABLE` kodları, anlamları ve dönen CORE uçları.
+
+**Değişti**
+- `CryptoDeposit.status` yeni değer alır: `screening_held`. Bu kaydı serbest bırakan ya da iade eden bir personel akışı henüz yok (`docs/product/09-bilinen-kisitlar.md`).
+
 ### Oyun ayarlarında RTP tavanı (%99)
 
 **Kırılan Değişiklikler**
