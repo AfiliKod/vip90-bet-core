@@ -235,6 +235,15 @@ items remain "still open" and require an operator decision.
   written before). **No migration:** the fields already existed in the schema
   but were not populated; older accounts can proceed after confirming once.
   To see the user count, run `node server/scripts/inhouse-audit-report.mjs` (R7).
+  **Correction (2026-12-22):** until then the gate did not actually run on a
+  launch. The mounted routers authenticate inside, per route, so the gate in
+  front of them saw no `req.user` and let every launch through. CORE now
+  authenticates the launch routes (`GAME_LAUNCH_ROUTES`:
+  `POST /api/igames/game/launch`, `POST /api/inhouse-provider/launch`) in front
+  of the gate (`server/src/middleware/routeAuth.js`, once per request); an
+  anonymous launch still answers `401`. Only the launch is gated: closing a game,
+  reading the open session, the catalogue and the provider's HMAC-signed
+  callback are not authenticated by CORE and never see the gate.
 - **Responsible-gaming limits were not measured on every round — RESOLVED.**
   `enforceResponsibleGaming` ran only at the `/launch` endpoint
   (`action: 'play'`), so a player could continue betting on in-house games in
@@ -258,6 +267,9 @@ items remain "still open" and require an operator decision.
   `closeReason: 'max_duration'`, and a new launch starts a new session. Session
   recording is fail-open (game flow does not stop if Mongo is down); limit
   resolution falls back to the platform default on a DB error.
+  Until 2026-12-22 the session was not actually begun at `/launch` (the layer
+  saw an anonymous launch, see the 18+ correction above); it is now, after the
+  18+ gate and the geo-block, so a refused launch begins no session.
   **Checking only launch was insufficient:** long-lived socket games such as
   crash/roulette can remain open without the player leaving the screen; only
   checking every round imposes a real limit. The round counter (`rounds`,

@@ -58,6 +58,3 @@ export function enforceInhouseRoundLimits({
     }
   };
 }
-
-/** Sadece test/okunabilirlik için: hata üretmeyen sarmalayıcı. */
-export const ageGateError = () => createError(403, 'AGE_CONFIRMATION_REQUIRED', 'age');
