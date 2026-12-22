@@ -5,9 +5,12 @@ import User from '../models/User.js';
 import BonusWagering from '../models/BonusWagering.js';
 import Transaction from '../models/Transaction.js';
 import { createError } from '../middleware/error.js';
-import { createTransaction, adjustBalance } from '../services/ledger.js';
 import { withTransactionRetry } from '../utils/transactionRetry.js';
-import { resolveClaimAmount } from '../services/promotionBonus.js';
+import { resolveClaimAmount, requiresDeposit } from '../services/promotionBonus.js';
+import {
+  resolveRewardRoute, isNoncustodialRoute, creditReward, deliverRewardPayouts,
+} from '../services/rewardPayout.js';
+import { getActiveCurrency } from '../currency/index.js';
 
 export async function list(req, res, next) {
   try {
@@ -27,6 +30,14 @@ export async function claim(req, res, next) {
     if (!acceptedBonusTerms) {
       throw createError(400, 'T&C_REQUIRED', 'Bonus kullanım koşullarını kabul etmelisiniz');
     }
+
+    // Noncustodial tenant: the bonus goes to the product module's rewardPayout hook
+    // (services/rewardPayout.js) with its wagering terms; the module tracks the
+    // wagering on its own play. A deposit-match promotion reads the first deposit
+    // from the platform ledger, which such a tenant does not have: refused.
+    const route = await resolveRewardRoute();
+    const noncustodial = isNoncustodialRoute(route);
+    const currency = noncustodial ? (await getActiveCurrency()).code : null;
 
     // V19a: claimedBy push, balance credit, ledger row and wagering record are
     // written in ONE transaction. Any failure (duplicate key, ledger or
@@ -57,29 +68,14 @@ export async function claim(req, res, next) {
         const existingTx = await Transaction.findOne({ idempotencyKey }).session(session);
         if (existingTx) throw createError(409, 'ALREADY_CLAIMED', 'Bu promosyon zaten claim edilmiş');
 
+        if (noncustodial && requiresDeposit(claimed)) {
+          throw createError(409, 'DEPOSIT_MATCH_UNAVAILABLE', 'Deposit-match promotions are not available for this operator');
+        }
+
         // Deposit-match promotions (welcome) pay a share of the first deposit,
         // capped at claimed.amount, and refuse the claim without a deposit
         // (DEPOSIT_REQUIRED). Other types credit their fixed amount.
         const { amount: bonusAmount, depositId } = await resolveClaimAmount(claimed, req.user.id, { session });
-
-        // Model B (Kilitli Bakiye): bonus anında gerçek balance'a eklenir, hemen
-        // oynanabilir olur. wageringRequired tamamlanana dek lockedAmount kadarı
-        // çekilemez (bkz. wagering.js getLockedAmount/getSpendableBreakdown).
-        const adjusted = await adjustBalance(req.user.id, bonusAmount, { session });
-        if (!adjusted) throw createError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı');
-
-        await createTransaction({
-          userId: adjusted.doc._id,
-          type: 'bonus',
-          amount: bonusAmount,
-          balanceBefore: adjusted.balanceBefore,
-          balanceAfter: adjusted.balanceAfter,
-          referenceId: claimed._id,
-          note: `Promosyon: ${claimed.title}`,
-          idempotencyKey,
-          source: 'player',
-          ...(depositId ? { metadata: { depositTransactionId: depositId } } : {}),
-        }, { session });
 
         // Wagering requirement oluştur
         const wageringMultiplier = claimed.wageringMultiplier || 35;
@@ -88,20 +84,40 @@ export async function claim(req, res, next) {
           ? new Date(Date.now() + claimed.deadlineDays * 24 * 60 * 60 * 1000)
           : null;
 
-        await BonusWagering.create([{
-          userId: adjusted.doc._id,
-          promotionId: claimed._id,
-          source: 'promotion',
-          description: claimed.title,
-          bonusAmount,
-          wageringRequired,
-          wageringProgress: 0,
-          multiplier: wageringMultiplier,
-          gameWeights: claimed.gameWeights || undefined,
-          deadline,
-          status: 'active',
-          acceptedTermsAt: new Date(), // Phase A5 — bonus T&C consent
-        }], { session });
+        // Model B (Kilitli Bakiye): bonus anında gerçek balance'a eklenir, hemen
+        // oynanabilir olur. wageringRequired tamamlanana dek lockedAmount kadarı
+        // çekilemez (bkz. wagering.js getLockedAmount/getSpendableBreakdown).
+        const credited = await creditReward(route, {
+          userId: req.user.id,
+          amount: bonusAmount,
+          currency,
+          kind: 'promotion_bonus',
+          idempotencyKey,
+          source: { type: 'promotion', id: claimed._id },
+          reason: `Promosyon: ${claimed.title}`,
+          wagering: { multiplier: wageringMultiplier, required: wageringRequired, deadline, gameWeights: claimed.gameWeights || null },
+          ...(depositId ? { metadata: { depositTransactionId: depositId } } : {}),
+          ledger: { type: 'bonus', referenceId: claimed._id, note: `Promosyon: ${claimed.title}`, source: 'player' },
+        }, { session });
+        if (!credited) throw createError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı');
+        const playerId = credited.mode === 'custodial' ? credited.doc._id : req.user.id;
+
+        if (credited.mode === 'custodial') {
+          await BonusWagering.create([{
+            userId: playerId,
+            promotionId: claimed._id,
+            source: 'promotion',
+            description: claimed.title,
+            bonusAmount,
+            wageringRequired,
+            wageringProgress: 0,
+            multiplier: wageringMultiplier,
+            gameWeights: claimed.gameWeights || undefined,
+            deadline,
+            status: 'active',
+            acceptedTermsAt: new Date(), // Phase A5 — bonus T&C consent
+          }], { session });
+        }
 
         // Atomic claim, last write: only one concurrent request of this user can
         // add userId to claimedBy; a loser aborts the whole transaction.
@@ -116,12 +132,25 @@ export async function claim(req, res, next) {
           throw createError(409, 'ALREADY_CLAIMED', 'Bu promosyonu daha önce kullandınız');
         }
 
-        return { userId: adjusted.doc._id, bonusAmount, wageringRequired, wageringMultiplier, deadline };
+        return { userId: playerId, payoutId: credited.payoutId ?? null, bonusAmount, wageringRequired, wageringMultiplier, deadline };
       });
     } finally {
       await session.endSession();
     }
     const { bonusAmount, wageringRequired, wageringMultiplier, deadline } = result;
+
+    if (result.payoutId) {
+      // Delivered after the commit; a failure stays recorded and is retried (never lost, never paid twice).
+      const [delivery] = await deliverRewardPayouts([result.payoutId]);
+      return res.json({
+        message: 'Bonus tanımlandı; çevrim tamamlanınca cüzdanınıza aktarılır',
+        payout: { id: String(result.payoutId), status: delivery.status === 'paid' ? 'paid' : 'pending' },
+        bonusAmount,
+        wageringRequired,
+        wageringMultiplier,
+        deadline,
+      });
+    }
 
     // After commit: bonusBalance is only a mirror of the locked amount (real
     // source: getLockedAmount, which runs its own expiry writes, so it stays

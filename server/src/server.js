@@ -19,6 +19,7 @@ import { startMonitor } from './services/syncHealth.js';
 import { startCleanupJob } from './jobs/cleanup.js';
 import { startBonusExpiryJob } from './jobs/bonusExpiry.js';
 import { startTournamentsJob } from './jobs/tournaments.js';
+import { startRewardPayoutsJob } from './jobs/rewardPayouts.js';
 import { startCloseStaleGameSessionsJob } from './jobs/closeStaleGameSessions.js';
 import { startKycExpiryJob } from './jobs/kycExpiry.js';
 import { startCryptoWithdrawalReconcileJob } from './jobs/cryptoWithdrawalReconcile.js';
@@ -245,6 +246,8 @@ function startPlatformSchedulers() {
   startCleanupJob();
   startBonusExpiryJob();
   startTournamentsJob();
+  // Reward payouts a product module has not taken yet (noncustodial tenants), retried with back-off.
+  startRewardPayoutsJob();
   startCloseStaleGameSessionsJob();
   startKycExpiryJob();
   startCryptoWithdrawalReconcileJob();

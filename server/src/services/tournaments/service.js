@@ -10,6 +10,9 @@ import { createError } from '../../middleware/error.js';
 import { getDemoFlags } from '../../config/tenancy.js';
 import { getActiveCurrency } from '../../currency/index.js';
 import { computePool, rankEntries, distributePrizes, phaseOf } from './engine.js';
+import {
+  resolveRewardRoute, isNoncustodialRoute, creditReward, deliverRewardPayouts,
+} from '../rewardPayout.js';
 import { computeScores } from './scoring.js';
 
 /**
@@ -19,6 +22,12 @@ import { computeScores } from './scoring.js';
  * every movement is one ledger row with an idempotency key, written in the same
  * Mongo transaction as the balance change and the entry update. Demo
  * tournaments never touch the ledger.
+ *
+ * Prizes and refunds are credited through the reward-payout path (../rewardPayout.js):
+ * unchanged ledger rows for a custodial tenant; for a noncustodial tenant a
+ * `RewardPayout` row (same key) delivered to the product module after the commit.
+ * A noncustodial tenant has no platform balance to take an entry fee from, so a
+ * paid entry is refused there (`409 PAID_ENTRY_UNAVAILABLE`): free-roll only.
  */
 
 export const AUTOPILOT_KEY = 'tournaments.demo.autopilot';
@@ -58,6 +67,9 @@ export async function joinTournament({ tournamentFilter, userId, now = new Date(
   if (await TournamentEntry.exists({ tournamentId: t._id, userId })) throw createError(409, 'ALREADY_JOINED', 'Already joined');
 
   const fee = t.isDemo ? 0 : Math.max(0, Number(t.entryFee) || 0);
+  if (fee > 0 && isNoncustodialRoute(await resolveRewardRoute())) {
+    throw createError(409, 'PAID_ENTRY_UNAVAILABLE', 'Paid tournament entries are not available for this operator');
+  }
   try {
     if (fee === 0) {
       const user = await User.findById(userId).select('username isSeed').lean();
@@ -168,8 +180,10 @@ export async function settleTournament({ tournamentFilter, adminId, now = new Da
   }
   if (t.status !== 'finished') throw createError(409, 'NOT_FINISHED', 'Tournament has not finished');
   const winners = await TournamentEntry.find({ tournamentId: t._id, prizeStatus: 'pending', prize: { $gt: 0 } }).lean();
+  const route = winners.length ? await resolveRewardRoute() : null;
   let paid = 0;
   let total = 0;
+  const payouts = [];
   for (const w of winners) {
     const done = await withTxn(async (session) => {
       const claimed = await TournamentEntry.findOneAndUpdate(
@@ -178,22 +192,29 @@ export async function settleTournament({ tournamentFilter, adminId, now = new Da
         { new: true, session },
       );
       if (!claimed) return false;
-      const adjusted = await adjustBalance(w.userId, claimed.prize, { session });
-      if (!adjusted) throw createError(404, 'USER_NOT_FOUND', 'Winner account not found');
-      await createTransaction({
-        userId: w.userId, type: 'tournament_prize', amount: claimed.prize,
-        balanceBefore: adjusted.balanceBefore, balanceAfter: adjusted.balanceAfter,
-        referenceId: t._id, note: `Tournament prize #${claimed.rank}: ${t.title}`,
-        idempotencyKey: `tournament_prize_${t._id}_${w.userId}`, source: 'admin', createdBy: adminId,
+      const credited = await creditReward(route, {
+        userId: w.userId, amount: claimed.prize, currency: t.currency, kind: 'tournament_prize',
+        idempotencyKey: `tournament_prize_${t._id}_${w.userId}`,
+        source: { type: 'tournament', id: t._id }, createdBy: adminId,
         metadata: { rank: claimed.rank, score: claimed.score },
+        ledger: { type: 'tournament_prize', referenceId: t._id, note: `Tournament prize #${claimed.rank}: ${t.title}`, source: 'admin' },
       }, { session });
-      return claimed.prize;
+      if (!credited) throw createError(404, 'USER_NOT_FOUND', 'Winner account not found');
+      return { prize: claimed.prize, payoutId: credited.payoutId };
     });
-    if (done) { paid += 1; total += done; }
+    if (done) {
+      paid += 1;
+      total += done.prize;
+      if (done.payoutId) payouts.push(done.payoutId);
+    }
   }
+  const delivery = payouts.length ? await deliverRewardPayouts(payouts, { now }) : [];
   const left = await TournamentEntry.countDocuments({ tournamentId: t._id, prizeStatus: 'pending' });
   if (left === 0) await Tournament.updateOne({ _id: t._id, status: 'finished' }, { $set: { status: 'settled', settledAt: now, settledBy: adminId } });
-  return { paid, total: Math.round(total * 100) / 100, remaining: left };
+  return {
+    paid, total: Math.round(total * 100) / 100, remaining: left,
+    ...(payouts.length ? { payouts: { delivered: delivery.filter((d) => d.status === 'paid').length, failed: delivery.filter((d) => d.status === 'failed').length } } : {}),
+  };
 }
 
 /** Admin "cancel and refund": paid entry fees go back; prizes are never paid. */
@@ -208,25 +229,30 @@ export async function cancelTournament({ tournamentFilter, adminId, now = new Da
   if (!marked.modifiedCount) throw createError(409, 'TOURNAMENT_CLOSED', 'Tournament is already closed');
   await TournamentEntry.updateMany({ tournamentId: t._id, prizeStatus: 'pending' }, { $set: { prizeStatus: 'none', prize: 0 } });
   const paidEntries = await TournamentEntry.find({ tournamentId: t._id, entryFeePaid: { $gt: 0 }, refundedAt: null }).lean();
+  const route = paidEntries.length ? await resolveRewardRoute() : null;
   let refunded = 0;
+  const payouts = [];
   for (const e of paidEntries) {
     const ok = await withTxn(async (session) => {
       const claimed = await TournamentEntry.findOneAndUpdate(
         { _id: e._id, refundedAt: null }, { $set: { refundedAt: now } }, { new: true, session },
       );
       if (!claimed) return false;
-      const adjusted = await adjustBalance(e.userId, claimed.entryFeePaid, { session });
-      if (!adjusted) throw createError(404, 'USER_NOT_FOUND', 'Player account not found');
-      await createTransaction({
-        userId: e.userId, type: 'tournament_refund', amount: claimed.entryFeePaid,
-        balanceBefore: adjusted.balanceBefore, balanceAfter: adjusted.balanceAfter,
-        referenceId: t._id, note: `Tournament cancelled: ${t.title}`,
-        idempotencyKey: `tournament_refund_${t._id}_${e.userId}`, source: 'admin', createdBy: adminId,
+      const credited = await creditReward(route, {
+        userId: e.userId, amount: claimed.entryFeePaid, currency: t.currency, kind: 'tournament_refund',
+        idempotencyKey: `tournament_refund_${t._id}_${e.userId}`,
+        source: { type: 'tournament', id: t._id }, createdBy: adminId,
+        ledger: { type: 'tournament_refund', referenceId: t._id, note: `Tournament cancelled: ${t.title}`, source: 'admin' },
       }, { session });
-      return true;
+      if (!credited) throw createError(404, 'USER_NOT_FOUND', 'Player account not found');
+      return { payoutId: credited.payoutId };
     });
-    if (ok) refunded += 1;
+    if (ok) {
+      refunded += 1;
+      if (ok.payoutId) payouts.push(ok.payoutId);
+    }
   }
+  if (payouts.length) await deliverRewardPayouts(payouts, { now });
   return { refunded };
 }
 

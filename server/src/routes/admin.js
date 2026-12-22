@@ -55,6 +55,11 @@ r.use('/health', healthRouter);
 import adminTournamentsRouter from './adminTournaments.js';
 r.use('/tournaments', adminTournamentsRouter);
 
+// Reward payouts handed to a product module (noncustodial tenants): list and retry.
+import * as rewardPayoutsCtrl from '../controllers/rewardPayouts.js';
+r.get('/reward-payouts', requirePermission('admin:transactions:read'), rewardPayoutsCtrl.list);
+r.post('/reward-payouts/:id/retry', requirePermission('admin:transactions:write'), blockDemoAdmin, rewardPayoutsCtrl.retry);
+
 // Player segmentation (Phase 3J)
 import playerSegmentRouter from './playerSegment.js';
 r.use('/segments', playerSegmentRouter);

@@ -15,7 +15,7 @@ All endpoints are grouped under `/api` (except the setup wizard, which is under 
 | Users | `/api/users` | Profile, balance, favorites/recently played, password/email change, KVKK data export, account deletion, responsible gaming limits |
 | Transactions | `/api/transactions` | Simple deposit/withdrawal records |
 | Promotions | `/api/promotions` | Bonus claiming, active promotions, wagering conversion |
-| Tournaments | `/api/tournaments` | Tournament lobby, detail with masked leaderboard, own position, join (see `11-admin-araclari.md` → Tournaments) |
+| Tournaments | `/api/tournaments` | Tournament lobby, detail with masked leaderboard, own position, join (see `11-admin-araclari.md` → Tournaments); a paid join on a noncustodial tenant answers `409 PAID_ENTRY_UNAVAILABLE` |
 | Casino | `/api/casino` | Aggregator-agnostic spin endpoint (currently always rejects, see below) — **casino-content module gate** |
 | Igames | `/api/igames` | Casino aggregator-specific endpoints (game list, session, callback) — paid Casino Content add-on, **no module gate**; `503 MODULE_NOT_INSTALLED` if the add-on is absent |
 | In-house games (core) | `/api/inhouse` | Only `GET /recent-winners` (public) — the 15 games' own endpoints moved out of the core |
@@ -41,6 +41,7 @@ All endpoints are grouped under `/api` (except the setup wizard, which is under 
 | VIP | `/api/vip` | User's VIP level/progress and cashback |
 | Admin | `/api/admin` | Users, events, games, theme/brand, roles, VIP, bots, wallet, KYC, compliance, settings, email and SMS gateways/templates — requires admin privileges and per-area permissions |
 | Admin analytics | `/api/admin/analytics` | Dashboard statistics |
+| Admin reward payouts | `/api/admin/reward-payouts` | Rewards handed to a product module (noncustodial tenants): `GET ?status=` (`admin:transactions:read`), `POST /:id/retry` (`admin:transactions:write`); see `13-product-module-api.md` → Reward payouts |
 | Admin responsible gaming / risk / health | `/api/admin/responsible-gaming`, `/api/admin/risk`, `/api/admin/health` | Restricted players, risk engine, system health |
 | Sumsub webhook | `POST /api/webhook/sumsub` | Sumsub verification result callback (outside the module gate) |
 | Setup | `/install` | Single-page setup wizard (first deploy, no terminal needed) |
@@ -360,7 +361,7 @@ Compliance policy: `/api/admin/compliance` (staff token; `admin:settings:read` /
 | `GET /` | Public |
 | `GET /referral-settings` | Public — `{ enabled, commissionRate }` |
 | `GET /my-wagerings` | User |
-| `POST /:id/claim` | User — credit, `bonus` ledger row (key `promo_claim_<promo>_<user>`), wagering record and `claimedBy` are written in one transaction; `400 DEPOSIT_REQUIRED` for a welcome promotion before the first completed deposit (the bonus is then that deposit × `matchPercent`, capped at `amount`), `404 NOT_FOUND` for a missing/inactive promotion, `409 ALREADY_CLAIMED` (standard error body) when already claimed |
+| `POST /:id/claim` | User — credit, `bonus` ledger row (key `promo_claim_<promo>_<user>`), wagering record and `claimedBy` are written in one transaction; `400 DEPOSIT_REQUIRED` for a welcome promotion before the first completed deposit (the bonus is then that deposit × `matchPercent`, capped at `amount`), `404 NOT_FOUND` for a missing/inactive promotion, `409 ALREADY_CLAIMED` (standard error body) when already claimed. Noncustodial tenant: no balance credit; the bonus goes to the product module's `rewardPayout` hook and the answer carries `payout: { id, status: 'paid' \| 'pending' }`; `409 DEPOSIT_MATCH_UNAVAILABLE` for a welcome promotion (see `13-product-module-api.md` → Reward payouts) |
 | `POST /:id/wagerings/:wid/convert` | User |
 
 ### Casino — `/api/casino` (`routes/casino.js`) — **casino-content module gate**

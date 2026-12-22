@@ -5,6 +5,7 @@ import Bet from '../models/Bet.js';
 import CasinoRound from '../models/CasinoRound.js';
 import TenantDailyStat from '../models/TenantDailyStat.js';
 import TenantModuleDailyStat from '../models/TenantModuleDailyStat.js';
+import RewardPayout from '../models/RewardPayout.js';
 import ProviderFeeSchedule from '../models/ProviderFeeSchedule.js';
 import { runAsPlatform, runWithTenant } from '../tenancy/context.js';
 import { extensions } from '../extensions/index.js';
@@ -15,6 +16,50 @@ import { DEFAULT_CURRENCY_CODE } from '../currency/registry.js';
 const DAY_MS = 86_400_000;
 const DEPOSIT_TYPES = ['deposit', 'crypto_deposit'];
 const WITHDRAW_TYPES = ['withdraw', 'crypto_withdraw'];
+/** Ledger kinds of the reward figures, mapped to their `TenantDailyStat` column. */
+export const REWARD_LEDGER_COLUMNS = Object.freeze({
+  bonus: 'bonusGranted',
+  bonus_forfeit: 'bonusForfeited',
+  tournament_prize: 'tournamentPrizes',
+  tournament_entry: 'tournamentEntryFees',
+  tournament_refund: 'tournamentRefunds',
+});
+/** `RewardPayout` kinds (rewards handed to a product module) mapped to the same columns. */
+export const REWARD_PAYOUT_COLUMNS = Object.freeze({
+  promotion_bonus: 'bonusGranted',
+  tournament_prize: 'tournamentPrizes',
+  tournament_refund: 'tournamentRefunds',
+});
+const REWARD_COLUMNS = ['bonusGranted', 'bonusForfeited', 'tournamentPrizes', 'tournamentEntryFees', 'tournamentRefunds'];
+
+/**
+ * Reward figures of one day: per column the absolute sum of its ledger rows plus the payouts a product
+ * module took, and `bonusCost`, the net reward cost NGR deducts:
+ * bonuses granted + tournament prizes − bonuses forfeited − (entry fees − entry refunds).
+ * Entry fees fund the prize pool, so a day of entries without prizes has a negative cost.
+ */
+export function rewardFigures(ledgerRows = [], payoutRows = []) {
+  const cents = Object.fromEntries(REWARD_COLUMNS.map((c) => [c, 0]));
+  for (const row of ledgerRows) {
+    const column = REWARD_LEDGER_COLUMNS[row._id];
+    if (column) cents[column] += toMinorUnits(row.total || 0);
+  }
+  let payoutCents = 0;
+  for (const row of payoutRows) {
+    const column = REWARD_PAYOUT_COLUMNS[row._id];
+    if (!column) continue;
+    const value = toMinorUnits(row.total || 0);
+    cents[column] += value;
+    payoutCents += value;
+  }
+  const costCents = cents.bonusGranted + cents.tournamentPrizes - cents.bonusForfeited
+    - (cents.tournamentEntryFees - cents.tournamentRefunds);
+  return {
+    ...Object.fromEntries(REWARD_COLUMNS.map((c) => [c, fromMinorUnits(cents[c])])),
+    rewardPayouts: fromMinorUnits(payoutCents),
+    bonusCost: fromMinorUnits(costCents),
+  };
+}
 
 function activeProviderFeeSchedule(schedules, tenantId, provider, dayStart) {
   const isActive = (schedule) => {
@@ -28,7 +73,8 @@ function activeProviderFeeSchedule(schedules, tenantId, provider, dayStart) {
 }
 
 /**
- * Recompute one tenant/day/currency custodial row; bot, seed and demo activity is excluded (spec §4.3.6).
+ * Recompute one tenant/day/currency CORE row; bot, seed and demo activity is excluded (spec §4.3.6).
+ * The reward columns also count the rewards CORE handed to a product module (`RewardPayout`, paid).
  * Then, unless `moduleSources` is false, recompute the rows of the installed product modules'
  * finance sources the tenant is entitled to (`aggregateModuleDailyStats`); they are stored apart in
  * `TenantModuleDailyStat` and never change the custodial row returned here.
@@ -53,7 +99,7 @@ export async function aggregateTenantDailyStat(tenantId, dateStr, {
       userId: { $nin: excludedUserIds },
     };
 
-    const [depositRows, withdrawRows, casinoRows, providerCasinoRows, sportsRows, bonusRows, chargebackRows, newPlayers] = await Promise.all([
+    const [depositRows, withdrawRows, casinoRows, providerCasinoRows, sportsRows, rewardRows, payoutRows, chargebackRows, newPlayers] = await Promise.all([
       Transaction.aggregate([
         { $match: { ...dayMatch, type: { $in: DEPOSIT_TYPES }, status: 'completed', currency } },
         { $group: { _id: null, total: { $sum: '$amount' }, players: { $addToSet: '$userId' } } },
@@ -91,8 +137,15 @@ export async function aggregateTenantDailyStat(tenantId, dateStr, {
         },
       ]),
       Transaction.aggregate([
-        { $match: { ...dayMatch, type: 'bonus', status: 'completed', currency } },
-        { $group: { _id: null, total: { $sum: '$amount' } } },
+        { $match: { ...dayMatch, type: { $in: Object.keys(REWARD_LEDGER_COLUMNS) }, status: 'completed', currency } },
+        // Entry fees and forfeits are negative ledger amounts: every column is an absolute sum.
+        { $group: { _id: '$type', total: { $sum: { $abs: '$amount' } } } },
+      ]),
+      // Rewards a product module took for a noncustodial tenant (services/rewardPayout.js): counted on the
+      // day they were handed over; a payout still pending or failed is not a cost yet.
+      RewardPayout.aggregate([
+        { $match: { tenantId: tid, status: 'paid', paidAt: { $gte: start, $lt: end }, currency, userId: { $nin: excludedUserIds } } },
+        { $group: { _id: '$kind', total: { $sum: '$amount' } } },
       ]),
       Transaction.aggregate([
         { $match: { ...dayMatch, type: 'chargeback', status: 'completed', currency } },
@@ -150,7 +203,7 @@ export async function aggregateTenantDailyStat(tenantId, dateStr, {
           casinoGgr: casinoRows[0]?.ggr ?? 0,
           sportsTurnover: sportsRows[0]?.turnover ?? 0,
           sportsGgrRealized: sportsRows[0]?.ggr ?? 0,
-          bonusCost: bonusRows[0]?.total ?? 0,
+          ...rewardFigures(rewardRows, payoutRows),
           chargebacks: chargebackRows[0]?.total ?? 0,
           chargebackCount: chargebackRows[0]?.count ?? 0,
           providerFees: fromMinorUnits(providerFeesCents),
