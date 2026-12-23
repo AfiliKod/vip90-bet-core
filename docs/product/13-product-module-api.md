@@ -396,9 +396,14 @@ Scoring counts a module round as casino play of the same player (tournament scop
 window, `wager` sums stakes of at least `minBet`, `wins` sums wins. A row counts when its `currency` is the
 tournament currency, or when the platform module currency table (`finance.moduleCurrency.<code>`,
 `services/moduleCurrencyMap.js`) maps it to the tournament currency; its amounts are then converted at the table's
-rate (`amount × rate`, `minBet` compared after conversion). A currency that is neither never scores. Tenant
-isolation follows from the tenant context: a round reported for one operator never scores in another operator's
-tournament. Migration `0017` builds the tenant unique index on existing installs.
+rate (`amount × rate`, `minBet` compared after conversion). A currency that is neither never scores. The table's
+`tUSD` and `USDC` → `USD` rows are seeded in both tenancy modes (migrations `0012` in multi mode, `0019` in either).
+Tenant isolation follows from the tenant context: a round reported for one operator never scores in another
+operator's tournament. Migration `0017` builds the tenant unique index on existing installs.
+
+Reporting twice is safe (the second report writes nothing), so a module may re-send rounds whose first report it
+could not confirm: the NC module keeps a marker per round in its projection and a leased job re-sends the unmarked
+ones in bounded batches (its `tournamentBackfill.js`).
 
 ## Tenant lifecycle hooks
 

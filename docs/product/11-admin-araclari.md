@@ -239,6 +239,18 @@ failed, pending, delivering, paid) with a count per status, the last error and t
 failed payout, and a **Retry now** action for pending and failed payouts (`POST /api/admin/reward-payouts/:id/retry`).
 Reading needs `admin:transactions:read`, retrying `admin:transactions:write`.
 
+## Wallet screening settings
+
+Compliance → **Wallet screening** (`/admin/compliance?tab=screening`) shows the operator's screening provider, the
+screening mode (off, report only, enforce) and a misconfiguration, if any; and for TRON (TRC20) addresses whether
+the provider can screen them (with the reason when it cannot), the effective rule (monitor or enforce) with its
+source and the API's warning. The operator's own TRON rule is chosen there: **Monitor** (unscreened TRON addresses
+are logged and let through) or **Enforce** (refused like a provider outage), saved to the operator policy
+(`PUT /api/admin/compliance/policy`, the other rules kept). **Enforce** is selectable only when the provider can
+screen TRON; a refusal by the API is shown with its message. Reading needs `admin:settings:read`, saving
+`admin:settings:write`. Confirm TRON coverage with the screening vendor before go-live
+([TRON (TRC20)](14-compliance-policy.md#tron-trc20)).
+
 ## Wallet screening holds
 
 Wallet → **Screening holds** (`/admin/wallet?tab=screening`) lists the crypto deposits whose source wallet was

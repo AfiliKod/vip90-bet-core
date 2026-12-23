@@ -29,6 +29,16 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 - Zarif kapanış, modül işlerinin durdurulması hata atsa bile kancaları önce çalıştırır.
 
 **Operatör için:** göç gerekmez. İsteğe bağlı yeni ortam değişkeni `SHUTDOWN_HOOK_TIMEOUT_MS` (`docs/product/02-yapilandirma.md`); servis yöneticisinin durdurma süresi (systemd `TimeoutStopSec`) bu değerin üstünde kalmalıdır. Birden çok web süreci ve in-house eklentisi olan kurulumlarda Crash/Roulette lease'i 2 dakika sahipsiz kalırsa artık CRITICAL uyarı gelir.
+### Yönetim panelinde TRON tarama ayarı; tek operatörlü kurulumda modül para birimi satırları
+
+**Eklendi**
+- Uyum → **Cüzdan taraması** sekmesi (`/admin/compliance?tab=screening`, `client/src/pages/admin/WalletScreeningSettings.jsx`): operatörün tarama sağlayıcısı, tarama kipi ve hatalı yapılandırması; TRON (TRC20) için sağlayıcının TRON tarayıp tarayamadığı (tarayamıyorsa nedeni), geçerli kural (`monitor` / `enforce`) ve kaynağı (politika, eski politika, varsayılan) ile API'nin uyarısı (`GET /api/admin/compliance/screening` → `status.tron`). Operatörün kendi TRON kuralı burada seçilir ve operatör politikasına yazılır (`PUT /api/admin/compliance/policy`, politikanın diğer kuralları ve tarama kipi korunur, sürüm iyimser kilit olarak gönderilir). **Uygula** yalnız `status.tron.capable` doğruyken seçilebilir; API yine reddederse (`409 SCREENING_TRON_VENDOR_REQUIRED`) API'nin kendi mesajı gösterilir. 8 dilde çeviri.
+- Göç `0019_finance_module_currency_map_all_modes` (`finance-002-module-currency-map-all-modes`, iki kipte): platform modül para birimi tablosunun `tUSD` ve `USDC` → `USD` (oran `1`) satırlarını, çok operatörlü kipteki `0012` ile aynı girdiler ve aynı tohumlama fonksiyonuyla tek operatörlü kipte de ekler. Turnuva puanı modül turlarını (ör. NC modülünün `tUSD` turları) bu tablo üzerinden `USD` turnuvasına çevirdiği için tek operatörlü NC kurulumunda bu turlar sayılmıyordu. Var olan (operatörün düzenlediği dahil) satıra dokunmaz; idempotenttir.
+
+**Değişti**
+- Belgeler: canlıya geçiş kontrol listesi (`docs/product/12-cok-operator.md`) ve `docs/product/14-compliance-policy.md` TRON kapsamının canlıya geçmeden önce tarama sağlayıcısıyla doğrulanmasını ister; yönetim araçları (`11`) ve bilinen kısıtlar (`09`) yeni sekmeyi anlatır; ürün modülü API'si (`13`) iki kez bildirimin güvenli olduğunu ve tablonun iki kipte tohumlandığını yazar.
+
+**Operatör için:** `node server/scripts/migrate.js` çalıştırın (`finance-002-module-currency-map-all-modes`). Kripto cüzdan taraması yapan ve TRC20 kabul eden operatör, TRON kapsamını sağlayıcısıyla doğrulamadan **Uygula**'yı seçmemelidir.
 
 ### Noncustodial operatörde ödül tasarımı: free-roll turnuva, modülün bonus programı, bonus maliyetinde iptaller
 
@@ -45,6 +55,7 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 - Finans kaynağı sözleşmesi: modül satırlarındaki negatif `bonusCost` artık reddedilmez; `TenantModuleDailyStat.bonusCost`'u okuyan dış tüketiciler negatif değeri kabul etmelidir (CORE'un birleştirme ve NGR yolu zaten işaretli toplar).
 
 **Operatör için:** `node server/scripts/migrate.js` `0018`'i uygular. Noncustodial operatörde turnuvalar ücretsizdir ve yatırım bonusları modülün kendi programından gelir (NC: ilk beş cüzdan yatırımı); admin sayfasında uyarıyla listelenen eski kayıtları elle kapatın ya da düzenleyin. `docs/product/09`, `10`, `11`, `12`, `13`.
+
 ### Çalışma zamanı bağımlılık denetimi, istemci ESLint temizliği ve DB-IP GeoIP atfı
 
 **Eklendi**

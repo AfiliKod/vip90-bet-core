@@ -1,6 +1,6 @@
 // client/src/pages/admin/Compliance.jsx
 //
-// KYC review + Risk & Fraud + Reconciliation + Responsible Gaming'i tek
+// KYC review + Risk & Fraud + Reconciliation + Responsible Gaming + Wallet screening'i tek
 // sayfada tab'larla birleştiren orkestratör. Mevcut sayfa component'leri
 // TAŞINMADI, değiştirilmedi — sadece burada seçili tab'a göre render ediliyor.
 // Settings tab'ı kaldırıldı (2026-09-23): KycSettings.jsx'in işlevi Modules.jsx'in
@@ -14,12 +14,14 @@ const AdminKycReview = lazy(() => import('./KycReview.jsx'));
 const AdminRiskDashboard = lazy(() => import('./RiskDashboard.jsx'));
 const AdminReconciliation = lazy(() => import('./Reconciliation.jsx'));
 const AdminResponsibleGaming = lazy(() => import('./ResponsibleGamingAdmin.jsx'));
+const AdminWalletScreening = lazy(() => import('./WalletScreeningSettings.jsx'));
 
 const TABS = [
   { key: 'kyc', labelKey: 'admin.compliance.tabKyc' },
   { key: 'risk', labelKey: 'admin.compliance.tabRisk' },
   { key: 'reconciliation', labelKey: 'admin.compliance.tabReconciliation' },
   { key: 'rg', labelKey: 'admin.compliance.tabRg' },
+  { key: 'screening', labelKey: 'admin.compliance.tabScreening' },
 ];
 
 // Sekme başına kısa bağlam cümlesi. Eskiden ayrı bir "bağlam kartı" vardı ve
@@ -32,6 +34,7 @@ const TAB_META = {
   risk: { descKey: 'admin.compliance.tabRiskDesc' },
   reconciliation: { descKey: 'admin.compliance.tabReconciliationDesc' },
   rg: { descKey: 'admin.compliance.tabRgDesc' },
+  screening: { descKey: 'admin.compliance.tabScreeningDesc' },
 };
 
 export default function AdminCompliance() {
@@ -72,6 +75,7 @@ export default function AdminCompliance() {
           {tab === 'risk' && <AdminRiskDashboard />}
           {tab === 'reconciliation' && <AdminReconciliation />}
           {tab === 'rg' && <AdminResponsibleGaming />}
+          {tab === 'screening' && <AdminWalletScreening />}
         </Suspense>
       </div>
     </div>
