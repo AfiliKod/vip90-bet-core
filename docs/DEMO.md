@@ -106,7 +106,9 @@ O script é idempotente e:
   **uma única vez** no terminal;
 - credita `DEMO_PLAYER_BALANCE` (padrão 1000, na moeda configurada) pelo ledger,
   como `admin_adjustment` com a nota “Demo balance — no real money”;
-- define o idioma padrão do site (`DEMO_DEFAULT_LOCALE`, padrão `pt`).
+- define o idioma padrão do site (`DEMO_DEFAULT_LOCALE`, padrão `pt`);
+- opcionalmente define o nome do site (`DEMO_SITE_NAME`, até 60 caracteres, ex.: `VX7 Bet`)
+  em `branding.siteName`, pelo mesmo setter do painel de marca — sem logo gerado.
 
 O script recusa tocar num usuário existente com o mesmo nome e outro e-mail. A
 conta não é marcada `isSeed`, porque o core bloqueia login de contas `isSeed`.

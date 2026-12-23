@@ -12,7 +12,9 @@
  *     createTransaction in one MongoDB transaction, idempotency key per user),
  *     labelled as demo money (type admin_adjustment, source system);
  *   - the site default language (DEMO_DEFAULT_LOCALE, default pt) through the same
- *     store the admin panel uses.
+ *     store the admin panel uses;
+ *   - optionally the site name (DEMO_SITE_NAME, max 60 chars) as branding.siteName,
+ *     through the same setter as the admin branding panel (no logo is generated).
  *
  * Refuses to run unless HOMOLOGATION_MODE=true, TENANCY_MODE is not multi,
  * NODE_ENV is not production and MONGODB_URI points at a loopback host
@@ -34,6 +36,9 @@ import Setting from '../src/models/Setting.js';
 import Transaction from '../src/models/Transaction.js';
 import { adjustBalance, createTransaction } from '../src/services/ledger.js';
 import { localeStore } from '../src/services/localeLive.js';
+import { setBrandingField } from '../src/branding/index.js';
+import Tenant from '../src/models/Tenant.js';
+import { setDefaultTenantId } from '../src/tenancy/defaultTenantId.js';
 import { assertSafeEnvironment, checkPassword, demoEmail } from './lib/demoSeedGuards.mjs';
 
 async function main() {
@@ -51,9 +56,16 @@ async function main() {
   const amount = Number(process.env.DEMO_PLAYER_BALANCE ?? 1000);
   if (!Number.isFinite(amount) || amount < 0 || amount > 1_000_000) throw new Error('DEMO_PLAYER_BALANCE must be between 0 and 1000000');
   const locale = (process.env.DEMO_DEFAULT_LOCALE || 'pt').trim();
+  const siteName = (process.env.DEMO_SITE_NAME || '').trim();
+  if (siteName.length > 60) throw new Error('DEMO_SITE_NAME must be at most 60 characters');
 
   await mongoose.connect(process.env.MONGODB_URI);
   try {
+    // Same stamping the server does at single-mode boot, so scoped settings
+    // (language, site name) land on the default tenant and are read back.
+    const defaultTenant = await Tenant.findOne({ isDefault: true }).select('_id').lean();
+    if (defaultTenant) setDefaultTenantId(defaultTenant._id);
+
     const r = await seedFirstRun({ settingModel: Setting, userModel: User });
     for (const k of r.seeded) console.log(`✔ settings: ${k}`);
 
@@ -111,6 +123,11 @@ async function main() {
       console.log(`✔ site default language: ${locale}`);
     } catch (e) {
       console.log(`• default language not set (${e.message})`);
+    }
+
+    if (siteName) {
+      await setBrandingField('siteName', siteName, null);
+      console.log(`✔ site name (branding.siteName): ${siteName}`);
     }
   } finally {
     await mongoose.disconnect();

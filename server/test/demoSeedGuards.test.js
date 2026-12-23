@@ -15,7 +15,7 @@ describe('demo seed guards', () => {
     assert.equal(assertSafeEnvironment({ ...OK, TENANCY_MODE: 'multi' }, []).length, 1);
   });
   it('refuses remote databases unless explicitly allowed', () => {
-    const remote = { ...OK, MONGODB_URI: 'mongodb+srv://u:p@cluster.example.test/db' };
+    const remote = { ...OK, MONGODB_URI: 'mongodb://db.example.test:27017/db' };
     assert.equal(assertSafeEnvironment(remote, []).length, 1);
     assert.deepEqual(assertSafeEnvironment(remote, ['--allow-non-loopback']), []);
     assert.equal(assertSafeEnvironment({ ...OK, MONGODB_URI: '' }, []).length, 1);
