@@ -128,6 +128,19 @@ Não há imagens, URLs ou promessa de disponibilidade. Tudo aparece com o rótul
 ligar a uma API real, substitua apenas `catalogAdapter.js` (mesma interface
 `list/get`, com `AbortSignal`).
 
+## Prévia estática (só a interface)
+
+Uma prévia pública da interface, sem API, está em https://vx7-bet-demo.vercel.app
+(Vercel, enviada a partir de `client/dist`). Sem servidor não há login, saldo nem
+nenhuma rota financeira — o que existe é a casca, o catálogo de demonstração e a
+faixa de demonstração, que aparece mesmo sem API. Os módulos aparecem como
+“Estado desconhecido”. As respostas levam `X-Robots-Tag: noindex` e `robots.txt`
+bloqueia indexação.
+
+Para gerar: `VITE_SITE_NAME='VX7 Bet' npx vite build` em `client/`. `VITE_SITE_NAME`
+é só um nome de reserva para quando `/api/branding` não responde; com API, vale o
+`branding.siteName` do operador.
+
 ## Desligar
 
 Pare os processos que você iniciou (API, Vite, `mongod`). O banco de

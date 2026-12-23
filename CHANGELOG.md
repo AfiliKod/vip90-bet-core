@@ -28,6 +28,7 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 - `HOMOLOGATION_MODE=true`: gerçek para hareket ettirebilecek rotalar sunucuda 403 `PAYMENTS_LOCKED_HOMOLOGATION` ile reddedilir; `GET /api/demo/environment` ortamı (`homologation`, `realMoney`, `paymentsLocked`) bildirir. Varsayılan kapalı; kapalıyken davranış değişmez.
 - Tasarım sistemi (`client/src/ds`, CSS değişkenleri + Tailwind `ds.*`), yeni sayfalar `/catalog`, `/catalog/:slug`, `/account`, `/help-center` ve 404; demo şeridi her sayfada. Katalog, çekirdekte katalog uç noktası olmadığından etiketli demo verisiyle çalışır ve erişilebilirliği `GET /api/modules` cevabından alır.
 - `server/scripts/demo-homologation-seed.mjs`: yalnız homologasyon + yerel veritabanında, kurgusal bir oyuncu ve ledger üzerinden demo bakiyesi oluşturur (idempotent). İsteğe bağlı `DEMO_SITE_NAME` site adını, admin marka paneliyle aynı setter üzerinden varsayılan kiracıya `branding.siteName` olarak yazar (logo üretilmez).
+- İstemci: isteğe bağlı derleme zamanı `VITE_SITE_NAME`, `/api/branding` yanıt vermediğinde (API'siz statik önizleme) yedek site adıdır; operatörün `branding.siteName` değeri her zaman önceliklidir.
 - en, pt-BR, es ve tr için yeni arayüz metinleri.
 
 **Düzeltildi**
