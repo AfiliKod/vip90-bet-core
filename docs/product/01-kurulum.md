@@ -74,6 +74,7 @@ While the containers are running, open `https://DOMAIN/install` (or `https://loc
 Source: `installer/core.js`, `installer/page.js`, `server/src/routes/install.js` (mounted under `/install` in `app.js`).
 
 5. **Switch on the modules you use.** Every module except Slikair and KYC starts disabled unless you ticked it in the wizard (KYC is ticked by default): log in as the admin you just created and enable *Crypto Payment Gateway*, *KYC Identity Verification* and any installed add-on under **Settings → Modules** (`/admin/platform?tab=modules`); until then the matching routes answer `503 MODULE_DISABLED` (see [03 — Module System](03-modul-sistemi.md)).
+6. **GeoIP attribution (if `GEOIP_DB_PATH` uses DB-IP).** When using DB-IP's IP to Country Lite database (CC BY 4.0, downloaded via `scripts/geoip-update.mjs`), verify that **"IP geolocation by DB-IP"** (linking to https://db-ip.com) appears in the site footer and legal pages. CORE's client displays it automatically whenever a DB-IP country database is loaded (`GET /api/branding` → `geoipAttribution: true`); custom front ends must include the attribution themselves.
 
 > **Important:** The wizard only runs when **no admin user exists yet**. If an admin already exists, `GET /install` answers `404` (the form is not shown; `/install/api/status` still answers and reports `needsInstall: false`) and `POST /install/api/run` answers `409 ALREADY_INSTALLED` — to run it again, you must first remove the existing admin record.
 

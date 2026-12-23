@@ -25,7 +25,7 @@ export default function RecentWinnersTicker() {
           <span className="text-xs font-bold text-text-2 uppercase tracking-wider font-ui">{t('home.recentWinners')}</span>
         </div>
         <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
-          {winners.slice(0, 14).map((w, i) => {
+          {winners.slice(0, 14).map((w) => {
             const img = w.image || winnerImage(w.gameId);
             return (
               <div

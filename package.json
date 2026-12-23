@@ -54,11 +54,11 @@
     "@playwright/test": "^1.61.1",
     "concurrently": "^8.2.2",
     "dotenv": "^17.4.2",
+    "jsdom": "^27.0.1",
     "mongodb": "^7.5.0",
     "playwright": "^1.61.1"
   },
   "dependencies": {
-    "escape-string-regexp": "^5.0.0",
-    "jsdom": "^27.0.1"
+    "escape-string-regexp": "^5.0.0"
   }
 }
