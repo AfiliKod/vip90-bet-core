@@ -2,7 +2,7 @@ import axios from 'axios';
 import { useToastStore } from '../store/toastStore';
 import { coordinatedRefresh, refreshInFlight } from './refreshCoordinator';
 import { createI18nCore, dictionaries, DEFAULT_LOCALE } from '../i18n';
-import { createAgeGateInterceptor } from './ageGate';
+import { createAgeGateInterceptor } from './ageGate.js';
 
 // React dışı (axios interceptor) bağlamda çeviri — useTranslation() burada
 // kullanılamaz, I18nProvider'ın kullandığı aynı locale okuma mantığını
