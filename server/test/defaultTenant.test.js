@@ -36,8 +36,9 @@ describe('default tenant boot migration (G1)', () => {
   });
 
   it('hostsFromClientUrl normalises, dedupes and skips junk', () => {
-    assert.deepEqual(hostsFromClientUrl(' https://Site.Example/, https://site.example ,*,http://localhost:5173,not a url'),
-      ['site.example', 'localhost:5173']);
+    // The port is dropped: a Domain row is matched against req.hostname, which has none (M1 rehearsal F2).
+    assert.deepEqual(hostsFromClientUrl(' https://Site.Example/, https://site.example ,*,http://localhost:5173,not a url,http://Site.Example:8443'),
+      ['site.example', 'localhost']);
     assert.deepEqual(hostsFromClientUrl(undefined), []);
   });
   it('creates exactly one default tenant and records the migration', async () => {

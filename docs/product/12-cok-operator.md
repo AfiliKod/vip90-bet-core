@@ -46,6 +46,8 @@ The owner invitation link is shown only in the first provisioning response. It i
 
 ### Domain Verification and TLS
 
+A domain is a bare host name such as `operator.example.com`: the console and `POST /api/platform/tenants` store it in lower case without scheme or path, and refuse a port with `400 DOMAIN_HOST_PORT`, because the operator is found by the request's host name, which never carries a port (route a non-standard port in the reverse proxy). Migration `tenancy-013-domain-host-normalise` rewrites existing rows that carry a port or upper case; a row whose bare host already belongs to another row is left unchanged and logged for manual cleanup.
+
 Every operator domain must be verified through DNS before it can receive player traffic. Add the token supplied by the console to this TXT name:
 
 ```text

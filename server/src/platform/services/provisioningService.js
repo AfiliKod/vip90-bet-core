@@ -9,6 +9,7 @@ import AuditLog from '../../models/AuditLog.js';
 import Partner from '../../models/Partner.js';
 import PartnerOperatorLink from '../../models/PartnerOperatorLink.js';
 import { createError } from '../../middleware/error.js';
+import { normaliseDomainHost } from '../../tenancy/domainHost.js';
 import { runWithTenant } from '../../tenancy/context.js';
 import { runTenantProvisioningHooks } from '../../tenancy/provisioning.js';
 import { seedTenantSubset } from './tenantSeed.js';
@@ -54,7 +55,8 @@ export async function provisionTenant({
   void credentials;
 
   const normalizedKey = key.toLowerCase().trim();
-  const normalizedDomain = domain.toLowerCase().trim();
+  // 400 DOMAIN_HOST_PORT / DOMAIN_HOST_INVALID before anything is written (tenancy/domainHost.js).
+  const normalizedDomain = normaliseDomainHost(domain);
 
   let tenant = await Tenant.findOne({ key: normalizedKey });
 
