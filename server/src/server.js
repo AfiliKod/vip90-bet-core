@@ -41,6 +41,7 @@ import { initDefaultSegments } from './services/playerSegment.js';
 import { initDefaultSmsTemplates } from './services/smsTemplate.js';
 import { initDefaultSmsSender } from './services/smsSender.js';
 import { assertTenancyStartup, getTenancyMode, refreshTenantIdBackfillGate } from './config/tenancy.js';
+import { alignAuditTtlIndexes } from './config/auditRetention.js';
 import { assertTenancyModeMatchesDatabase } from './tenancy/modeGuard.js';
 import { runTenancyBoot } from './tenancy/defaultTenant.js';
 import { warnUnstampedUsers } from './tenancy/restamp.js';
@@ -369,6 +370,9 @@ connectDB()
     indexBuilds.forEach((result, i) => {
       if (result.status === 'rejected') console.error(`Index build failed for ${modelNames[i]}:`, result.reason?.message);
     });
+    // A TTL index keeps the expiry it was built with: bring the audit TTLs to AUDIT_RETENTION_DAYS (lengthen
+    // always, shorten only when set explicitly). Never fatal (config/auditRetention.js).
+    await alignAuditTtlIndexes(mongoose.connection.db).catch((err) => console.error('Audit TTL alignment failed:', err?.message));
     // Admin-adjusted crypto limits/rate/network survive a restart (V17); never throws.
     await hydrateCryptoSettings({ force: true });
     await runTenancyBoot();

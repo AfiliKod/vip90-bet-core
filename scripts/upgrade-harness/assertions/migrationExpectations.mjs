@@ -28,6 +28,9 @@ export const CORE_MIGRATION_DESIGN = Object.freeze({
   'tenancy-011-compound-indexes-module-rounds': { single: 'apply', multi: 'apply' },
   'tenancy-012-compound-indexes-reward-forfeits': { single: 'apply', multi: 'apply' },
   'finance-002-module-currency-map-all-modes': { single: 'apply', multi: 'apply' },
+  'tenancy-013-domain-host-normalise': { single: 'apply', multi: 'apply' },
+  'tenancy-014-settings-key-not-unique': { single: 'defer', multi: 'apply' },
+  'tenancy-015-audit-ttl-retention': { single: 'defer', multi: 'apply' },
 });
 
 const names = (list = []) => list.map((m) => (typeof m === 'string' ? m : m.name));

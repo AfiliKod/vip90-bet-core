@@ -2,11 +2,14 @@
  * Default post-upgrade assertions executed by `run.mjs`.
  *
  * Verifies tenant backfill completeness, registered compound tenant indexes,
- * admin -> StaffAccount parity, setting scoping, and migration record state.
+ * admin -> StaffAccount parity, setting scoping, migration record state, bare Domain hosts,
+ * the settings `key_1` uniqueness per mode and the audit TTL against the configured retention.
  */
 import { listTenantIndexes } from '../../../server/src/tenancy/indexRegistry.js';
 import { loadAllModels } from '../../../server/src/tenancy/indexBuilder.js';
 import { getTenantModel, listTenantModelNames } from '../../../server/src/tenancy/models.js';
+import { DOMAIN_HOST_RE } from '../../../server/src/tenancy/domainHost.js';
+import { AUDIT_TTL_COLLECTIONS, AUDIT_TTL_KEY, auditTtlSeconds } from '../../../server/src/config/auditRetention.js';
 
 /**
  * @param {{ db: import('mongodb').Db, mode: 'single'|'multi' }} ctx
@@ -168,6 +171,37 @@ export async function runDefaultAssertions({ db, mode }) {
         ? 'all settings carry scope'
         : `${unscopedSettings} setting row(s) missing scope`,
     );
+
+    // A legacy global unique key_1 stays in single mode (by design) and is gone in multi mode
+    // (tenancy-014), where only the per-tenant compound unique holds.
+    const settingIndexes = await db.collection('settings').listIndexes().toArray();
+    const globalUnique = settingIndexes.filter((i) => JSON.stringify(i.key) === '{"key":1}' && i.unique);
+    const compound = settingIndexes.some((i) => i.name === 'tenant_setting_scope_brand_key_uniq' && i.unique);
+    if (mode === 'multi') {
+      record('tenancy:settings-key-not-globally-unique', globalUnique.length === 0 && compound,
+        globalUnique.length ? `still unique: ${globalUnique.map((i) => i.name).join(', ')}` : `per-tenant unique ${compound ? 'present' : 'MISSING'}, no global unique on key`);
+    } else {
+      record('tenancy:settings-key-unique-in-single', globalUnique.length === 1 && compound,
+        `${globalUnique.length} global unique on key, per-tenant unique ${compound ? 'present' : 'MISSING'}`);
+    }
+  }
+
+  // Domain hosts are bare host names: tenant resolution matches req.hostname, which has no port.
+  if (existingColls.has('domains')) {
+    const bad = (await db.collection('domains').find({}, { projection: { host: 1 } }).toArray())
+      .filter((d) => !DOMAIN_HOST_RE.test(String(d.host)));
+    record('tenancy:domain-hosts-bare', bad.length === 0,
+      bad.length ? `not bare: ${bad.map((d) => d.host).join(', ')}` : 'every Domain host is a bare host name');
+  }
+
+  // Audit TTL = the configured retention for this pass's mode (tenancy-015-audit-ttl-retention / boot alignment).
+  const target = auditTtlSeconds({ ...process.env, TENANCY_MODE: mode });
+  for (const name of AUDIT_TTL_COLLECTIONS) {
+    if (!existingColls.has(name)) continue;
+    const idx = (await db.collection(name).listIndexes().toArray())
+      .find((i) => JSON.stringify(i.key) === JSON.stringify(AUDIT_TTL_KEY) && typeof i.expireAfterSeconds === 'number');
+    record(`audit:${name}-ttl-matches-retention`, idx?.expireAfterSeconds === target,
+      `TTL ${idx ? idx.expireAfterSeconds / 86400 : 'none'} day(s), configured ${target / 86400}`);
   }
 
   return checks;

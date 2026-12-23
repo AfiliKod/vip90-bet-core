@@ -18,6 +18,21 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Yükseltme düzeltmeleri: port'suz Domain, çok modda yerel `key_1`, denetim TTL'i
+
+**Düzeltildi**
+- `Domain.host` artık yalnız çıplak host adıdır. Kiracı çözümlemesi port taşımayan `req.hostname`'i eşler; `127.0.0.1:3302` gibi port'lu bir satır hiç eşleşmiyordu (M1 provası F2). `POST /api/platform/tenants` ve partner portalının operatör oluşturması alan adını küçük harfe çevirir, şemayı, yolu ve sondaki noktayı atar (`tenancy/domainHost.js`); port'lu bir alan adını hiçbir şey yazmadan `400 DOMAIN_HOST_PORT` ile, host adı olmayanı `400 DOMAIN_HOST_INVALID` ile reddeder. Model doğrulaması port'u da reddeder. Varsayılan kiracının açılışı `CLIENT_URL` ve marka alan adlarından Domain oluştururken port'u atar.
+- Göç `tenancy-013-domain-host-normalise` (iki mod): port'lu ya da büyük harfli mevcut satırları yerinde düzeltir (aynı `_id`, kiracı, doğrulama, TLS). Çıplak hali başka bir satıra ait olan ya da port'suz bile host adı olmayan satıra dokunmaz, `conflicts` olarak raporlar ve loglar; operatör elle çözer.
+- Göç `tenancy-014-settings-key-not-unique` (yalnız çok mod; tek modda ertelenir): kiracılık öncesi bir veritabanında `tenancy-005` sonrası kalan global benzersiz `settings.key_1`'i, kiracı başına `tenant_setting_scope_brand_key_uniq` varken çok mod şemasının tanımladığı benzersiz olmayan dizinle değiştirir; ikinci bir operatör ilk operatörün tuttuğu ayar anahtarını kaydedemiyordu (F3). Bileşik benzersiz yoksa ertelenir, hiçbir şey silinmez.
+- `auditlogs` / `adminactions` TTL'i yapılandırılmış saklama süresini izler (F3): MongoDB TTL'i dizinin kurulduğu andaki değerde tutar, eski veritabanları `AUDIT_RETENTION_DAYS` ne derse desin 365 günü koruyordu. Göç `tenancy-015-audit-ttl-retention` (çok mod; tek modda ertelenir, kurulum genelde tek moddan geçtiği için) ve her sunucu açılışı (iki mod) canlı TTL'i `collMod` ile `config/auditRetention.js`'teki değere getirir: uzatma her zaman, kısaltma yalnız `AUDIT_RETENTION_DAYS` açıkça verildiyse (varsayılandan asla). Modeller aynı formülü kullanır.
+- Yükseltme koşum takımı: eski fikstür 365 günlük denetim TTL'leri ve şemalı/port'lu bir marka alan adı taşır; varsayılan kontroller çıplak Domain host'larını, moda göre `key_1` benzersizliğini ve denetim TTL'ini sınar.
+
+**Kırılan Değişiklikler**
+- `POST /api/platform/tenants` ve `POST /api/partner/tenants`: `domain` bir port taşıyorsa (`shop.example.com:8443`) artık `400 DOMAIN_HOST_PORT` döner; önce kaydediliyor ama hiç çözümlenmiyordu. Şema, yol ve büyük harf hata değildir, normalleştirilir.
+- Geliştirme ortamında çok mod: `CLIENT_URL=http://localhost:5173` artık `localhost` Domain'i oluşturur; kiracının taban URL'i ve CORS kaynağı `http://localhost` olur (port'suz).
+
+**Operatör için:** yükseltmeden sonra `node server/scripts/migrate.js` (`tenancy-013`; çok modda `tenancy-014` ve `tenancy-015`). `tenancy-013` bir çakışma loglarsa yinelenen Domain satırını silin ya da host'u düzeltin. Denetim TTL'ini kısaltmak isteyen `AUDIT_RETENTION_DAYS`'i açıkça verir. `docs/product/02`, `12`.
+
 ### Ürün modülü kapanış kancaları ve modül lease ad alanları için sahipsiz-lease uyarısı
 
 **Eklendi**
