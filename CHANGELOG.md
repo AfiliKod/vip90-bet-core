@@ -32,6 +32,17 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 - İstemci ESLint (`client/eslint.config.js` ve 10 istemci dosyası): mekanik 19 hata (kullanılmayan değişkenler, boş `catch` bloğu, Node test/betik dosyalarında `process` tanımı) giderildi; yalnızca 4 yapısal `react-refresh/only-export-components` hatası kaldı.
 
 **Operatör için:** göç gerekmez. `GEOIP_DB_PATH` ile DB-IP IP to Country Lite kullanan kurulumlarda CORE istemcisi atfı otomatik gösterir; özel ön yüz kullanan operatörler `GET /api/branding` → `geoipAttribution` değerini okuyarak atfı kendileri göstermelidir. `MONGODB_URI` için `mongodb+srv://` yerine doğrudan `mongodb://` bağlantı dizesi kullanılması önerilir.
+### Oyun başlatmada tek tıkla 18+ onayı (istemci)
+
+**Eklendi**
+- Platform API istemcisi (`client/src/services/api.js`) bir oyun başlatmasının `403 { error: { code: 'AGE_CONFIRMATION_REQUIRED' } }` cevabını tek yerde karşılar (`client/src/services/ageGate.js`): uygulama kökündeki `AgeGateHost` mevcut `AgeGateScreen`'i gösterir, onay `POST /api/auth/age-confirm` ile kaydedilince reddedilen istek **bir kez** yeniden gönderilir. Onayın reddi (`422`, ör. asgari yaşın altını kanıtlayan doğum tarihi) ekranda mesajıyla gösterilir ve hiçbir şey yeniden denenmez; ekran kapatılırsa (`Vazgeç`) başlatma özgün `403` ile düşer; onaydan sonra yine `403` gelen istek bir daha sorulmaz (döngü yok). Eşzamanlı retler tek ekranı paylaşır. Casino aggregator (`/igames/game/launch`), in-house (`/inhouse-provider/launch`) ve ürün modülü başlatmaları (NC `/nc/games/launch`, modül istemcileri aynı `api`'yi kullanır) aynı işleyiciden geçer; bir istek `ageGate: false` ile dışarıda kalabilir.
+- `ageGate.cancel` çevirisi (8 dil).
+
+**Düzeltildi**
+- `AgeGateScreen` sunucu hata gövdesini (`{ error: { code, message } }`) doğru okur: `AGE_NOT_ELIGIBLE` çevrilmiş mesajı, diğer retler sunucunun mesajını gösterir (önceden `data.code` okunduğu için `422` her zaman genel hata metnine düşüyordu).
+- `tests/e2e/specs/inhouse-game.spec.js`: sahte `403` gövdesi sunucunun gerçek biçimine (`{ error: { code, message } }`) çevrildi.
+
+**Operatör için:** yapılandırma ve göç yok. Yaş onayı kaydı olmayan oyuncu ilk oyun başlatmasında onay ekranını görür ve onaydan sonra oyun açılır.
 
 ### Turnuvalar ürün modülü turlarını da sayar (noncustodial oyuncular puan alır)
 

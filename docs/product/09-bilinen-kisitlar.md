@@ -233,7 +233,10 @@ items remain "still open" and require an operator decision.
   `server/src/middleware/ageGate.js` now runs as `enforceAgeGate()` on the
   `/api/inhouse-provider` (`/launch`) and `/api/igames` mounts: an account
   without a record receives `403 AGE_CONFIRMATION_REQUIRED`, the client shows
-  `client/src/components/games/AgeGateScreen.jsx` with one click, and
+  `client/src/components/games/AgeGateScreen.jsx` with one click (one handler
+  in the platform API client, `client/src/services/ageGate.js`, for every
+  launch including module clients': confirm → the launch is retried once; a
+  `422` is shown and retries nothing; a second `403` is not asked again), and
   `POST /api/auth/age-confirm` (`requireAuth`) writes the record. If the date
   of birth proves the user is over 18, `ageVerifiedAt` is also written; if it
   proves the user is under 18, no record is written (`422 AGE_NOT_ELIGILE`).

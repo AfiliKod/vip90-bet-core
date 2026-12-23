@@ -15,6 +15,7 @@ export default {
   'ageGate.skipDob': "Just confirm",
   'ageGate.notEligible': "This account did not pass the age check.",
   'ageGate.failed': "Could not save confirmation, please try again.",
+  'ageGate.cancel': "Cancel",
   // Auth
   'auth.username': 'Username',
   'auth.password': 'Password',
