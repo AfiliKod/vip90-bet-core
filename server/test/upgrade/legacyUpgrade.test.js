@@ -63,6 +63,7 @@ const CORE_SINGLE_APPLIED = [
   'tenancy-011-compound-indexes-module-rounds',
   'tenancy-012-compound-indexes-reward-forfeits',
   'finance-002-module-currency-map-all-modes',
+  'tenancy-013-domain-host-normalise',
 ];
 const CORE_MULTI_ONLY = [
   'platform-001-bootstrap',
@@ -71,6 +72,8 @@ const CORE_MULTI_ONLY = [
   'finance-001-module-currency-map',
   'tenancy-008-seed-unique-per-tenant',
   'tenancy-009-user-unique-reapply',
+  'tenancy-014-settings-key-not-unique',
+  'tenancy-015-audit-ttl-retention',
 ];
 const MODULE_MIGRATIONS = (await discoverMigrations()).filter((m) => m.module).map((m) => m.name);
 const isModule = (name) => MODULE_MIGRATIONS.includes(name);

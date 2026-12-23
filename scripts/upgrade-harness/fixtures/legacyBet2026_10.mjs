@@ -14,6 +14,9 @@
  *     sharing a known legacy seed password hash (for migration 0003).
  *   - Legacy `settings` with global `key_1` unique index and rows without
  *     `tenantId`, `scope`, or `brandId` (both platform-bound and tenant-bound keys).
+ *   - Legacy `auditlogs` / `adminactions` with the 365-day `createdAt` TTL they were built with
+ *     (before `AUDIT_RETENTION_DAYS`).
+ *   - The legacy brand lists one domain with a scheme and a port (G1 must store its bare host).
  *   - Legacy `brands`, `events`, `transactions`, `transactions_dedupe_archive`,
  *     `bets`, `casinorounds` (including in-house rounds), `inhouseplaysessions`,
  *     and `inhousecallbackreceipts` without `tenantId`.
@@ -352,6 +355,7 @@ export async function buildLegacyFixture(db) {
     domains: [
       { domain: 'play.legacy.example.com', isPrimary: true, isVerified: true },
       { domain: 'alt.legacy.example.com', isPrimary: false, isVerified: false },
+      { domain: 'https://Ops.Legacy.example.com:8443/', isPrimary: false, isVerified: false },
     ],
     isActive: true,
     isDefault: true,
@@ -680,6 +684,24 @@ export async function buildLegacyFixture(db) {
       updatedAt: baseDate,
     },
   ]);
+
+  // 10. Legacy audit collections: the `createdAt` TTL index built with the old fixed 365 days.
+  const legacyAuditTtl = 365 * 24 * 60 * 60;
+  const auditlogs = db.collection('auditlogs');
+  await auditlogs.createIndex({ createdAt: -1 }, { expireAfterSeconds: legacyAuditTtl, name: 'createdAt_-1' });
+  await auditlogs.insertOne({
+    _id: new ObjectId('670f90000000000000000001'),
+    actorId: superAdminId, actorType: 'admin', actorUsername: LEGACY_FIXTURE_CREDENTIALS.superAdminUsername,
+    action: 'setting.update', category: 'system', targetType: 'setting', targetId: 'site.name',
+    success: true, metadata: {}, createdAt: baseDate,
+  });
+  const adminactions = db.collection('adminactions');
+  await adminactions.createIndex({ createdAt: -1 }, { expireAfterSeconds: legacyAuditTtl, name: 'createdAt_-1' });
+  await adminactions.insertOne({
+    _id: new ObjectId('670f90000000000000000002'),
+    actorId: superAdminId, action: 'setting.update', resource: 'setting', resourceId: 'site.name',
+    success: true, note: '', createdAt: baseDate,
+  });
 
   return {
     ids: LEGACY_FIXTURE_IDS,
