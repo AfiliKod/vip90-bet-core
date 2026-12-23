@@ -50,8 +50,9 @@ import { processRole, servesHttp, runsJobs, platformJobsEnabled } from './config
 import { connectSharedStore, closeSharedStore, sharedStoreKind } from './scale/sharedStore.js';
 import { attachSocketAdapter } from './scale/socketAdapter.js';
 import {
-  createDbLease, createLeasedRunner, createLeaseOrphanCheck, leaseSettings, PROCESS_HOLDER_ID,
+  createDbLease, createLeasedRunner, createLeaseOrphanCheck, leaseNamespaces, leaseSettings, PROCESS_HOLDER_ID,
 } from './scale/jobLease.js';
+import { runShutdownHooks } from './scale/shutdownHooks.js';
 import { createServer as createPlainHttpServer } from 'http';
 
 // What this process runs: all (default, one server), web (HTTP + Socket.IO) or worker (background jobs).
@@ -188,6 +189,10 @@ async function shutdown(signal, exitCode = 0) {
     httpServer.close(() => console.log('✅ HTTP server closed'));
     io.close(() => console.log('✅ Socket.IO closed'));
     workerHealthServer?.close();
+    // Product modules' shutdown hooks (their own leases, e.g. the in-house round loops): all at once, bounded by
+    // SHUTDOWN_HOOK_TIMEOUT_MS, never throwing, so a hanging hook cannot hold the process or skip the steps below.
+    const hooks = await runShutdownHooks();
+    if (hooks.done.length) console.log(`✅ Shutdown hooks done: ${hooks.done.join(', ')}`);
     await extensions.stopJobs();
     // 2. Interval'ları temizle
     clearAllIntervals();
@@ -306,10 +311,14 @@ async function startLeasedPlatformSchedulers() {
   if (!platformRunner.isHolder()) console.log(`[scale] platform schedulers: standby (held by ${platformRunner.status().leaseHolder})`);
 }
 
-/** Every process of a leased deployment: alerts when the platform schedulers' lease has had no holder for 2 minutes. */
+/**
+ * Every process of a leased deployment: alerts when a lease of the platform collection has had no holder for 2
+ * minutes: the platform schedulers' (`platform:`) and those of every namespace a product module registered
+ * (`registerLeaseNamespace`, e.g. the in-house round loops' `inhouse:rounds:`), read on every check.
+ */
 function startPlatformLeaseOrphanMonitor() {
   import('./models/JobLease.js').then(({ JobLease }) => {
-    const check = createLeaseOrphanCheck({ collection: JobLease.collection, prefix: 'platform:', orphanMs: 120_000, alert: platformAlert });
+    const check = createLeaseOrphanCheck({ collection: JobLease.collection, prefixes: leaseNamespaces, orphanMs: 120_000, alert: platformAlert });
     const t = setInterval(() => { void check(); }, 30_000);
     t.unref?.();
   }).catch((err) => console.error('[scale] platform lease monitor not started:', err?.message || err));
