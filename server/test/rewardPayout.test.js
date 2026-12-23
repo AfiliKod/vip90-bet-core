@@ -26,7 +26,11 @@ const { runWithTenant, runAsPlatform } = await import('../src/tenancy/context.js
 const { extensions, createExtensionRegistry } = await import('../src/extensions/index.js');
 const { joinTournament, settleTournament, cancelTournament } = await import('../src/services/tournaments/service.js');
 const { claim } = await import('../src/controllers/promotions.js');
-const { retryDueRewardPayouts, retryRewardPayoutNow, resolveRewardRoute } = await import('../src/services/rewardPayout.js');
+const { retryDueRewardPayouts, retryRewardPayoutNow, resolveRewardRoute, recordRewardPayoutForfeit } = await import('../src/services/rewardPayout.js');
+const { rewardRestrictions, tournamentRestriction, promotionRestriction, chargesEntryFee } = await import('../src/services/rewardRestrictions.js');
+const { adminList: adminTournamentList } = await import('../src/controllers/tournaments.js');
+const { listPromotions } = await import('../src/controllers/admin.js');
+const { normalizeModuleDailyRows } = await import('../src/services/tenantDailyStat.js');
 const { runRewardPayoutsOnce } = await import('../src/jobs/rewardPayouts.js');
 const { aggregateTenantDailyStat, rewardFigures } = await import('../src/services/tenantDailyStat.js');
 const { getActiveCurrency } = await import('../src/currency/index.js');
@@ -316,5 +320,82 @@ describe('reward payouts', () => {
       bonusGranted: 0.15, bonusForfeited: 0, tournamentPrizes: 0.2, tournamentEntryFees: 0.3, tournamentRefunds: 0,
       rewardPayouts: 0.05, bonusCost: 0.05,
     });
+  });
+  it('a forfeited NC promotion bonus is subtracted from bonusCost once, per tenant; custodial unchanged', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    const u = await player(NC, 0);
+    const promo = await inTenant(NC, () => Promotion.create({ title: 'Reload', type: 'reload', amount: 50, wageringMultiplier: 20, isActive: true }));
+    const claimed = await new Promise((resolve) => {
+      const req = { validated: { acceptedBonusTerms: true }, params: { id: String(promo._id) }, user: { id: String(u._id) }, tenant: { id: String(NC) } };
+      inTenant(NC, () => claim(req, { json: (body) => resolve({ body }) }, (error) => resolve({ error })));
+    });
+    assert.equal(claimed.error, undefined, claimed.error?.message);
+    const key = `promo_claim_${promo._id}_${u._id}`;
+    const before = await aggregateTenantDailyStat(NC, day, { currency, moduleSources: false });
+    assert.equal(before.bonusGranted, 50);
+    assert.equal(before.bonusCost, 50);
+
+    // Another tenant cannot forfeit it; an unknown key changes nothing.
+    assert.deepEqual(await inTenant(CU, () => recordRewardPayoutForfeit({ idempotencyKey: key })), { recorded: false });
+    assert.deepEqual(await inTenant(NC, () => recordRewardPayoutForfeit({ idempotencyKey: 'promo_claim_x' })), { recorded: false });
+    await assert.rejects(inTenant(NC, () => recordRewardPayoutForfeit({})), { code: 'INVALID_FORFEIT' });
+
+    assert.deepEqual(await inTenant(NC, () => recordRewardPayoutForfeit({ idempotencyKey: key })), { recorded: true, amount: 50 });
+    assert.deepEqual(await inTenant(NC, () => recordRewardPayoutForfeit({ idempotencyKey: key })), { recorded: false }, 'idempotent');
+    const after = await aggregateTenantDailyStat(NC, day, { currency, moduleSources: false });
+    assert.equal(after.bonusGranted, 50);
+    assert.equal(after.bonusForfeited, 50);
+    assert.equal(after.bonusCost, 0);
+    const again = await aggregateTenantDailyStat(NC, day, { currency, moduleSources: false });
+    assert.equal(again.bonusCost, 0, 'a re-run is idempotent');
+
+    // A tournament prize payout is never forfeitable.
+    const nc = await finishedWithWinner(NC, 30);
+    await inTenant(NC, () => settleTournament({ tournamentFilter: { _id: nc.t._id }, adminId: null }));
+    assert.deepEqual(await inTenant(NC, () => recordRewardPayoutForfeit({ idempotencyKey: `tournament_prize_${nc.t._id}_${nc.u._id}` })), { recorded: false });
+
+    // Custodial tenant: no payout rows, figures unchanged.
+    const cu = await aggregateTenantDailyStat(CU, day, { currency, moduleSources: false });
+    assert.equal(cu.bonusForfeited, 0);
+    assert.equal(cu.bonusCost, 0);
+  });
+
+  it('module finance rows may report a negative bonusCost (forfeits above grants); other columns stay non-negative', () => {
+    const range = { source: 'nc:rewards', from: '2026-01-01', to: '2026-01-01' };
+    const [row] = normalizeModuleDailyRows([{ date: '2026-01-01', currency: 'tUSD', bonusCost: -12.5 }], range);
+    assert.equal(row.bonusCost, -12.5);
+    assert.throws(() => normalizeModuleDailyRows([{ date: '2026-01-01', currency: 'tUSD', providerFees: -1 }], range), /must not be negative/);
+  });
+
+  it('admin lists: a noncustodial tenant is told which tournaments and promotions its players cannot use', async () => {
+    assert.equal(chargesEntryFee({ entryFee: 10 }), true);
+    assert.equal(chargesEntryFee({ entryFee: 10, isDemo: true }), false);
+    assert.equal(tournamentRestriction({ status: 'published', entryFee: 5 }), 'PAID_ENTRY_UNAVAILABLE');
+    assert.equal(tournamentRestriction({ status: 'cancelled', entryFee: 5 }), null);
+    assert.equal(promotionRestriction({ type: 'welcome' }), 'DEPOSIT_MATCH_UNAVAILABLE');
+    assert.equal(promotionRestriction({ type: 'reload' }), null);
+    assert.deepEqual(await rewardRestrictions([{ _id: 'a', title: 'x', type: 'welcome' }], promotionRestriction, { route: { mode: 'custodial' } }),
+      { noncustodial: false, unavailable: [] });
+
+    const paid = await tournament(NC, { title: 'Paid race', entryFee: 25 });
+    await tournament(NC, { title: 'Free race' });
+    await tournament(CU, { title: 'CU paid', entryFee: 25 });
+    const welcome = await inTenant(NC, () => Promotion.create({ title: 'Welcome', type: 'welcome', amount: 100, isActive: true }));
+    await inTenant(NC, () => Promotion.create({ title: 'Reload', type: 'reload', amount: 10, isActive: true }));
+    await inTenant(CU, () => Promotion.create({ title: 'CU Welcome', type: 'welcome', amount: 100, isActive: true }));
+
+    const call = (tenant, handler) => new Promise((resolve, reject) => {
+      const req = { tenant: { id: String(tenant) }, query: {}, params: {} };
+      inTenant(tenant, () => handler(req, { json: resolve }, reject));
+    });
+    const ncT = await call(NC, adminTournamentList);
+    assert.deepEqual(ncT.rewards, { noncustodial: true, unavailable: [{ id: String(paid._id), title: 'Paid race', reason: 'PAID_ENTRY_UNAVAILABLE' }] });
+    const ncP = await call(NC, listPromotions);
+    assert.deepEqual(ncP.rewards, { noncustodial: true, unavailable: [{ id: String(welcome._id), title: 'Welcome', reason: 'DEPOSIT_MATCH_UNAVAILABLE' }] });
+    assert.deepEqual((await call(CU, adminTournamentList)).rewards, { noncustodial: false, unavailable: [] });
+    assert.deepEqual((await call(CU, listPromotions)).rewards, { noncustodial: false, unavailable: [] });
+    // Nothing was changed.
+    assert.equal((await inTenant(NC, () => Tournament.findById(paid._id).lean())).entryFee, 25);
+    assert.equal((await inTenant(NC, () => Promotion.findById(welcome._id).lean())).type, 'welcome');
   });
 });
