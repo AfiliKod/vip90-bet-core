@@ -11,6 +11,7 @@ import {
   joinTournament, refreshTournament, settleTournament, cancelTournament, addDemoPlayers,
   isDemoModeOn, isAutopilotOn, setAutopilot, ensureDemoAutopilot,
 } from '../services/tournaments/service.js';
+import { rewardRestrictions, tournamentRestriction } from '../services/rewardRestrictions.js';
 
 function idFilter(req) {
   if (!mongoose.isValidObjectId(req.params.id)) throw createError(404, 'NOT_FOUND', 'Tournament not found');
@@ -138,6 +139,8 @@ export async function adminList(req, res, next) {
     const items = await Tournament.find(tenantFilter(req)).sort({ startsAt: -1 }).limit(200).lean();
     res.json({
       items: items.map(adminView),
+      // Noncustodial tenant: free-roll only; tournaments that still carry an entry fee are listed for a warning.
+      rewards: await rewardRestrictions(items, tournamentRestriction),
       demo: { modeOn: isDemoModeOn(), autopilot: isDemoModeOn() ? await isAutopilotOn() : false },
       defaults: { prizePercents: [...DEFAULT_PRIZE_PERCENTS], currency: (await getActiveCurrency()).code },
     });

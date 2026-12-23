@@ -15,10 +15,14 @@ This document lists features that are **defined but not end-to-end connected** o
 
 ## Rewards on noncustodial operators
 
-Tournament prizes and refunds and fixed-amount promotion bonuses reach a noncustodial operator's players through the product module's `rewardPayout` hook ([Reward payouts](13-product-module-api.md#reward-payouts)), and a module player's settled rounds score in tournaments through `recordModuleCasinoRound` ([Module casino rounds](13-product-module-api.md#module-casino-rounds)). Still missing there:
+Tournament prizes and refunds and fixed-amount promotion bonuses reach a noncustodial operator's players through the product module's `rewardPayout` hook ([Reward payouts](13-product-module-api.md#reward-payouts)), and a module player's settled rounds score in tournaments through `recordModuleCasinoRound` ([Module casino rounds](13-product-module-api.md#module-casino-rounds)). By design (owner decision 2026-12-22), not a gap:
 
-- **Paid tournament entries** are refused (`PAID_ENTRY_UNAVAILABLE`) and **deposit-match promotions** (`welcome`) are refused (`DEPOSIT_MATCH_UNAVAILABLE`): both need a debit or a deposit from the platform balance; a design that charges or reads the player's own wallet is open.
-- **Cost timing:** a payout counts as a reward cost on the day it was handed to the module; a promotion bonus the module later drops (wagering not met before its deadline) is not subtracted again.
+- **Tournaments are free-roll** on a noncustodial operator: a paid join is refused (`PAID_ENTRY_UNAVAILABLE`). **Deposit bonuses come from the product module's own programme** (for NC: the first five wallet deposits), so a CORE deposit-match promotion (`welcome`) is refused (`DEPOSIT_MATCH_UNAVAILABLE`). The admin tournament and promotion editors hide both options there and list existing records that still carry one with a warning ([Admin tools](11-admin-araclari.md)); those records are not changed.
+
+Remaining limits:
+
+- **Cost timing:** a payout counts as a reward cost on the day it was handed to the module; a promotion bonus the module later reports as forfeited (wagering not met before its deadline) is subtracted on the day CORE records the report, not on the day it was granted.
+- **Game weights on module play:** a module applies a promotion's `gameWeights` to its own play by game type (NC: all chain rounds are `inhouse`); per-game weights finer than CORE's game types are not available.
 
 ## Commercial scope: what is core and what is a paid add-on
 

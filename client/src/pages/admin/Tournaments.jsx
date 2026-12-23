@@ -8,6 +8,8 @@ import AdminPageHeader, { ADMIN_BTN, ADMIN_BTN_PRIMARY } from '../../components/
 import { AdminTable, AdminTableRow, AdminTableCell, AdminKpiCard, AdminTableActionsCell, ActiveSwitch } from '../../components/admin/AdminTable.jsx';
 import RowActions from '../../components/admin/RowActions.jsx';
 import DetailDrawer from '../../components/admin/DetailDrawer.jsx';
+import RewardRestrictionsNotice from '../../components/admin/RewardRestrictionsNotice.jsx';
+import { showsEntryFeeFields } from '../../utils/ncRewardOptions.js';
 
 const formatMoney = (amount, code) => formatMoneyObj(amount, currencyFor(code, getActiveCurrency()));
 
@@ -86,7 +88,7 @@ export default function AdminTournaments() {
       id: item.id, status: item.status, locked: item.status !== 'draft' || item.participantCount > 0,
       title: item.title, description: item.description || '', scope: item.scope, scoring: item.scoring,
       startsAt: toLocalInput(item.startsAt), endsAt: toLocalInput(item.endsAt),
-      entryFee: item.entryFee, poolContributionPct: item.poolContributionPct, poolPerEntry: item.poolPerEntry,
+      entryFee: item.entryFee, initialEntryFee: item.entryFee, poolContributionPct: item.poolContributionPct, poolPerEntry: item.poolPerEntry,
       guaranteedPool: item.guaranteedPool, maxPool: item.maxPool, maxParticipants: item.maxParticipants,
       minBet: item.minBet, minOdds: item.minOdds, prizePercents: (item.prizePercents || []).join(', '), isDemo: item.isDemo,
     });
@@ -147,6 +149,12 @@ export default function AdminTournaments() {
 
       {error && <div className="mb-4 rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{error}</div>}
       {notice && <div className="mb-4 rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success">{notice}</div>}
+
+      <RewardRestrictionsNotice
+        rewards={data?.rewards}
+        explanationKey="admin.rewardRestrictions.tournamentsExplanation"
+        warningKey="admin.rewardRestrictions.tournamentsWarning"
+      />
 
       {data && (
         <section className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -321,8 +329,14 @@ export default function AdminTournaments() {
               <Field label={t('admin.tournaments.f.endsAt')}>
                 <input type="datetime-local" value={form.endsAt} onChange={(e) => setForm((f) => ({ ...f, endsAt: e.target.value }))} className={INPUT} />
               </Field>
-              <Num form={form} setForm={setForm} k="entryFee" label={t('admin.tournaments.f.entryFee')} />
-              <Num form={form} setForm={setForm} k="poolContributionPct" label={t('admin.tournaments.f.contribution')} max={100} />
+              {showsEntryFeeFields({ noncustodial: Boolean(data?.rewards?.noncustodial), entryFee: form.initialEntryFee ?? 0 }) ? (
+                <>
+                  <Num form={form} setForm={setForm} k="entryFee" label={t('admin.tournaments.f.entryFee')} />
+                  <Num form={form} setForm={setForm} k="poolContributionPct" label={t('admin.tournaments.f.contribution')} max={100} />
+                </>
+              ) : (
+                <p className="text-[11px] text-text-3 sm:col-span-2">{t('admin.rewardRestrictions.freeRollHint')}</p>
+              )}
               <Num form={form} setForm={setForm} k="poolPerEntry" label={t('admin.tournaments.f.boost')} hint={t('admin.tournaments.f.boostHint')} />
               <Num form={form} setForm={setForm} k="guaranteedPool" label={t('admin.tournaments.f.guaranteedPool')} />
               <Num form={form} setForm={setForm} k="maxPool" label={t('admin.tournaments.f.maxPool')} hint={t('admin.tournaments.f.zeroNoLimit')} />

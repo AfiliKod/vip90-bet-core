@@ -200,3 +200,27 @@ export async function retryRewardPayoutNow(id, { now = new Date(), registry = ex
   if (!row) return null;
   return deliverRewardPayout(row._id, { now, registry });
 }
+
+/**
+ * A module reports that a promotion bonus it took (`promotion_bonus`, `paid`) was forfeited: the player did
+ * not meet the wagering before the deadline, so the bonus never reached them. The current tenant's payout of
+ * that key is marked once (`forfeitedAt`, `forfeitedAmount` = the payout amount); the tenant daily figures
+ * then subtract it from the reward cost on the day CORE recorded it, the way a custodial `bonus_forfeit` row
+ * is subtracted. A repeated report, a key of another tenant, an unpaid payout or a prize/refund changes
+ * nothing. Module API (docs/product/13-product-module-api.md § Reward payouts).
+ * @param {{ idempotencyKey: string, at?: Date }} report
+ * @returns {Promise<{ recorded: boolean, amount?: number }>}
+ */
+export async function recordRewardPayoutForfeit({ idempotencyKey, at = new Date() } = {}) {
+  if (typeof idempotencyKey !== 'string' || !idempotencyKey) {
+    throw createError(400, 'INVALID_FORFEIT', 'A forfeit names the payout idempotency key');
+  }
+  const row = await RewardPayout.findOne({ idempotencyKey, kind: 'promotion_bonus', status: 'paid', forfeitedAt: null })
+    .select('_id amount').lean();
+  if (!row) return { recorded: false };
+  const updated = await RewardPayout.updateOne(
+    { _id: row._id, forfeitedAt: null },
+    { $set: { forfeitedAt: new Date(at), forfeitedAmount: row.amount } },
+  );
+  return updated.modifiedCount ? { recorded: true, amount: row.amount } : { recorded: false };
+}

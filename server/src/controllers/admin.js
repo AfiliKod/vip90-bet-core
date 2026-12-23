@@ -19,6 +19,7 @@ import Promotion from '../models/Promotion.js';
 import VipLevel from '../models/VipLevel.js';
 import RiskProfile from '../models/RiskProfile.js';
 import { createError } from '../middleware/error.js';
+import { rewardRestrictions, promotionRestriction } from '../services/rewardRestrictions.js';
 import { resolveUniquePhone } from '../services/userPhone.js';
 import { registrationIdentityError } from '../services/userIdentityError.js';
 import { getAdminCounts, broadcastAdminCounts } from '../services/adminCounts.js';
@@ -1788,7 +1789,8 @@ export async function getMyPermissions(req, res, next) {
 export async function listPromotions(req, res, next) {
   try {
     const promotions = await Promotion.find().sort({ createdAt: -1 });
-    res.json({ promotions });
+    // Noncustodial tenant: no deposit-match promotions; existing ones are listed for a warning.
+    res.json({ promotions, rewards: await rewardRestrictions(promotions, promotionRestriction) });
   } catch (e) { next(e); }
 }
 
