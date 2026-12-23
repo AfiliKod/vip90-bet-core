@@ -33,6 +33,31 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 - Finans kaynağı sözleşmesi: modül satırlarındaki negatif `bonusCost` artık reddedilmez; `TenantModuleDailyStat.bonusCost`'u okuyan dış tüketiciler negatif değeri kabul etmelidir (CORE'un birleştirme ve NGR yolu zaten işaretli toplar).
 
 **Operatör için:** `node server/scripts/migrate.js` `0018`'i uygular. Noncustodial operatörde turnuvalar ücretsizdir ve yatırım bonusları modülün kendi programından gelir (NC: ilk beş cüzdan yatırımı); admin sayfasında uyarıyla listelenen eski kayıtları elle kapatın ya da düzenleyin. `docs/product/09`, `10`, `11`, `12`, `13`.
+### Çalışma zamanı bağımlılık denetimi, istemci ESLint temizliği ve DB-IP GeoIP atfı
+
+**Eklendi**
+- `GET /api/branding` yanıtına `geoipAttribution` bayrağı (`server/src/routes/branding.js`): `GEOIP_DB_PATH` ile bir DB-IP ülke veritabanı yüklü olduğunda `true`, aksi halde (tanımsız, yüklenemeyen ya da DB-IP dışı MMDB) `false` döner.
+- İstemci altbilgisi (`client/src/components/Footer.jsx`) ve yasal sayfalar (`client/src/pages/legal/LegalLayout.jsx`), `geoipAttribution` açıkken DB-IP CC BY 4.0 gereği `https://db-ip.com` bağlantılı **"IP geolocation by DB-IP"** atfını otomatik gösterir. Operatör canlıya geçiş kontrol listesi (`docs/product/12-cok-operator.md`), kurulum adımları (`docs/product/01-kurulum.md`), uyum belgesi (`docs/product/14-compliance-policy.md`) ve üçüncü taraf veri notları (`README.md`, `README.tr.md`) güncellendi.
+
+**Güvenlik**
+- Kök, `server` ve `client` paketlerinde `npm audit --omit=dev` bulguları ayıklandı ve uyumlu sürümlere yükseltildi: kök ve `client` çalışma zamanı bağımlılıklarında kritik/yüksek açık kalmadı (`jsdom` kökte, `@capacitor/cli` istemcide yalnızca test/derleme aracı olduğu için `devDependencies`'e taşındı; `react-router-dom`, `follow-redirects`, `ws`, `parse5` güncellendi).
+- `server`'da `mongoose` `8.24.15`, `mongodb` `6.22.0` (`GHSA-77w5-j825-v4qm` kapatıldı), `body-parser`, `engine.io`, `follow-redirects`, `multer`, `nodemailer`, `qs`, `undici`, `ethers`, `axios`, `semver` ve `ws` güncellendi; çalışma zamanı açıkları 16'dan 3'e indi. Kalan `mongodb` (`GHSA-qmhq-mh7j-xr7c`, yalnızca `mongodb+srv://` için geçerli; `mongoose@9` kırıcı geçişi gerektirdiğinden eklentilerle eşgüdümlü yükseltme bekliyor) ve `zod` (`GHSA-mrhx-c7xc-m3w5`, `express.json` 10 KB gövde sınırı nedeniyle CORE'da ulaşılamaz) kayıtları `docs/product/09-bilinen-kisitlar.md` altına işlendi; bu nedenle CI `audit` işi şimdilik raporlama kipinde kaldı.
+
+**Değişti**
+- İstemci ESLint (`client/eslint.config.js` ve 10 istemci dosyası): mekanik 19 hata (kullanılmayan değişkenler, boş `catch` bloğu, Node test/betik dosyalarında `process` tanımı) giderildi; yalnızca 4 yapısal `react-refresh/only-export-components` hatası kaldı.
+
+**Operatör için:** göç gerekmez. `GEOIP_DB_PATH` ile DB-IP IP to Country Lite kullanan kurulumlarda CORE istemcisi atfı otomatik gösterir; özel ön yüz kullanan operatörler `GET /api/branding` → `geoipAttribution` değerini okuyarak atfı kendileri göstermelidir. `MONGODB_URI` için `mongodb+srv://` yerine doğrudan `mongodb://` bağlantı dizesi kullanılması önerilir.
+### Oyun başlatmada tek tıkla 18+ onayı (istemci)
+
+**Eklendi**
+- Platform API istemcisi (`client/src/services/api.js`) bir oyun başlatmasının `403 { error: { code: 'AGE_CONFIRMATION_REQUIRED' } }` cevabını tek yerde karşılar (`client/src/services/ageGate.js`): uygulama kökündeki `AgeGateHost` mevcut `AgeGateScreen`'i gösterir, onay `POST /api/auth/age-confirm` ile kaydedilince reddedilen istek **bir kez** yeniden gönderilir. Onayın reddi (`422`, ör. asgari yaşın altını kanıtlayan doğum tarihi) ekranda mesajıyla gösterilir ve hiçbir şey yeniden denenmez; ekran kapatılırsa (`Vazgeç`) başlatma özgün `403` ile düşer; onaydan sonra yine `403` gelen istek bir daha sorulmaz (döngü yok). Eşzamanlı retler tek ekranı paylaşır. Casino aggregator (`/igames/game/launch`), in-house (`/inhouse-provider/launch`) ve ürün modülü başlatmaları (NC `/nc/games/launch`, modül istemcileri aynı `api`'yi kullanır) aynı işleyiciden geçer; bir istek `ageGate: false` ile dışarıda kalabilir.
+- `ageGate.cancel` çevirisi (8 dil).
+
+**Düzeltildi**
+- `AgeGateScreen` sunucu hata gövdesini (`{ error: { code, message } }`) doğru okur: `AGE_NOT_ELIGIBLE` çevrilmiş mesajı, diğer retler sunucunun mesajını gösterir (önceden `data.code` okunduğu için `422` her zaman genel hata metnine düşüyordu).
+- `tests/e2e/specs/inhouse-game.spec.js`: sahte `403` gövdesi sunucunun gerçek biçimine (`{ error: { code, message } }`) çevrildi.
+
+**Operatör için:** yapılandırma ve göç yok. Yaş onayı kaydı olmayan oyuncu ilk oyun başlatmasında onay ekranını görür ve onaydan sonra oyun açılır.
 
 ### Turnuvalar ürün modülü turlarını da sayar (noncustodial oyuncular puan alır)
 

@@ -1,6 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
 import api from '../services/api';
-import { useAuthStore } from '../store/authStore';
 import { socket } from '../services/socket';
 import { useTranslation } from '../i18n';
 
@@ -35,7 +34,6 @@ const CTA_CLS =
 
 export default function Kyc() {
   const { t, locale } = useTranslation();
-  const user = useAuthStore(s => s.user);
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
@@ -114,7 +112,7 @@ export default function Kyc() {
           setStarting(false);
         },
       });
-    } catch (e) {
+    } catch {
       setNotice({ type: 'error', text: t('kyc.sdkLoadFailed') });
       setStarting(false);
     }

@@ -19,6 +19,7 @@ export default function LegalLayout({ title, intro, sections, children }) {
   const { t, locale } = useTranslation();
   const updatedAt = new Date().toLocaleDateString(locale);
   const siteName = useBrandingStore(s => s.siteName);
+  const geoipAttribution = useBrandingStore(s => s.geoipAttribution);
   // legalEntity /api/branding ile sonradan gelir; değişince yeniden render et.
   useBrandingStore(s => s.legalEntity);
   const company = getCompanyInfo();
@@ -126,6 +127,13 @@ export default function LegalLayout({ title, intro, sections, children }) {
                   </>
                 )}
               </p>
+              {geoipAttribution && (
+                <p className="mt-2">
+                  <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer" className="underline text-primary">
+                    IP geolocation by DB-IP
+                  </a>
+                </p>
+              )}
             </div>
           </div>
         </main>

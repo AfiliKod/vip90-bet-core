@@ -419,9 +419,10 @@ repositories and licensed independently of the core license.
 The geo-block's optional GeoIP fallback can use DB-IP's IP to Country Lite
 database, which each install downloads itself (`scripts/geoip-update.mjs`); no
 database is in this repository. It is licensed under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): **IP Geolocation by
-[DB-IP](https://db-ip.com)**. An operator who uses it shows that attribution, for
-example on the site's legal or privacy page.
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): **[IP geolocation by
+DB-IP](https://db-ip.com)**. When a DB-IP country database is loaded, CORE's
+client renders that attribution automatically in the site footer and legal
+pages; custom front ends must display it themselves.
 
 For pricing, support terms and supply details, contact the sales team via
 [vip90.bet](https://vip90.bet).

@@ -4,7 +4,7 @@ import { useTranslation } from '../i18n';
 
 export function PWAUpdateBanner() {
   const { t } = useTranslation();
-  const { updateAvailable, applyUpdate, isOnline } = usePWA();
+  const { updateAvailable, applyUpdate } = usePWA();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {

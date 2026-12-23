@@ -533,7 +533,7 @@ Socket events `chat:tip` and `chat:rain` require a client `requestId` (≤ 128 c
 | Method + Path | Route file | Returns |
 |---|---|---|
 | `GET /api/theme` | `theme.js` | `{ vars }` — CSS tokens |
-| `GET /api/branding` | `branding.js` | `{ values }` — logo/favicon/site name/font |
+| `GET /api/branding` | `branding.js` | `{ values, legalEntity, tenantName, geoipAttribution }` — logo/favicon/site name/font, legal entity, and whether DB-IP attribution should be shown |
 | `GET /api/pages/home` | `pages.js` | `{ content }` — homepage section order + banner overrides |
 | `GET /api/static-pages` | `staticPages.js` | `{ pages }` — footer page list |
 | `GET /api/static-pages/:slug` | `staticPages.js` | `{ page }` — `404 NOT_FOUND` if disabled/missing |

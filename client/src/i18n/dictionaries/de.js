@@ -15,6 +15,7 @@ export default {
   'ageGate.skipDob': "Nur bestätigen",
   'ageGate.notEligible': "Dieses Konto hat die Altersprüfung nicht bestanden.",
   'ageGate.failed': "Bestätigung konnte nicht gespeichert werden, bitte erneut versuchen.",
+  'ageGate.cancel': "Abbrechen",
   // Auth
   'auth.username': 'Benutzername',
   'auth.password': 'Passwort',

@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from '../i18n';
 import api from '../services/api';
 import BetSlip, { SlipContent } from '../components/BetSlip';
@@ -23,7 +23,6 @@ import { HOME_CARD, HOME_BORDER } from './home/homeTheme';
 export default function HomePage() {
   const { t } = useTranslation();
   const siteName = useBrandingStore(s => s.siteName) || '';
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const betSlipSelections = useBetSlipStore(s => s.selections);
   const currentUser = useAuthStore(s => s.user);
