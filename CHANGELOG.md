@@ -18,6 +18,21 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Noncustodial operatörde ödül tasarımı: free-roll turnuva, modülün bonus programı, bonus maliyetinde iptaller
+
+**Eklendi**
+- Admin turnuva ve promosyon listeleri `rewards: { noncustodial, unavailable: [{ id, title, reason }] }` döner (`server/src/services/rewardRestrictions.js`). Noncustodial kiracıda turnuva düzenleyici giriş ücreti ve havuz payı alanlarını, promosyon düzenleyici yatırım eşleştirme (`welcome`) türünü gizler ve nedenini açıklar (8 istemci dili); hâlâ giriş ücreti alan (taslak, yayında, bitmiş) turnuvalar ve yatırım eşleştirme promosyonları uyarıyla listelenir, hiçbiri değiştirilmez. Katılım/talep reddi (`409 PAID_ENTRY_UNAVAILABLE`, `409 DEPOSIT_MATCH_UNAVAILABLE`) yerinde kalır.
+- `recordRewardPayoutForfeit({ idempotencyKey })` (`server/src/services/rewardPayout.js`, modül API'si): modül, çevrimi süresinde tamamlanmadığı için düşürdüğü promosyon bonusunu bildirir; ilgili `paid` `promotion_bonus` ödemesi bir kez işaretlenir (`forfeitedAt`, `forfeitedAmount`), tekrar, başka kiracının anahtarı, ödül/iade ödemesi hiçbir şey değiştirmez.
+- Göç `0018_tenancy_compound_indexes_reward_forfeits.js` (`tenancy-012-compound-indexes-reward-forfeits`, iki modda): `RewardPayout.tenant_forfeitedAt` kiracı bileşik indeksini kurar. Çevrimiçi, hiçbir indeksi silmez, tekrar çalıştırılabilir.
+
+**Değişti**
+- Kiracı günlük rakamları: modülün iptal bildirdiği promosyon bonusu, CORE'un bildirimi kaydettiği gün `bonusForfeited`'a eklenir; `bonusCost` onu düşer. Custodial kiracının rakamları değişmez.
+- Ürün modülü finans kaynağı satırlarında `bonusCost` artık negatif olabilir (iptallerin verilen bonusu aştığı gün), CORE'un kendi `bonusCost`'u gibi. Diğer kolonların negatif olmama kuralı aynı.
+
+**Kırılan Değişiklikler**
+- Finans kaynağı sözleşmesi: modül satırlarındaki negatif `bonusCost` artık reddedilmez; `TenantModuleDailyStat.bonusCost`'u okuyan dış tüketiciler negatif değeri kabul etmelidir (CORE'un birleştirme ve NGR yolu zaten işaretli toplar).
+
+**Operatör için:** `node server/scripts/migrate.js` `0018`'i uygular. Noncustodial operatörde turnuvalar ücretsizdir ve yatırım bonusları modülün kendi programından gelir (NC: ilk beş cüzdan yatırımı); admin sayfasında uyarıyla listelenen eski kayıtları elle kapatın ya da düzenleyin. `docs/product/09`, `10`, `11`, `12`, `13`.
 ### Çalışma zamanı bağımlılık denetimi, istemci ESLint temizliği ve DB-IP GeoIP atfı
 
 **Eklendi**

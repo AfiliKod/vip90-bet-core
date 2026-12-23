@@ -14,6 +14,7 @@ import {
   resolveRewardRoute, isNoncustodialRoute, creditReward, deliverRewardPayouts,
 } from '../rewardPayout.js';
 import { computeScores } from './scoring.js';
+import { chargesEntryFee } from '../rewardRestrictions.js';
 
 /**
  * Tournament operations (spec: docs/superpowers/specs/2026-12-05-tournaments-design.md).
@@ -66,7 +67,7 @@ export async function joinTournament({ tournamentFilter, userId, now = new Date(
   if (t.maxParticipants > 0 && t.participantCount >= t.maxParticipants) throw createError(409, 'TOURNAMENT_FULL', 'Tournament is full');
   if (await TournamentEntry.exists({ tournamentId: t._id, userId })) throw createError(409, 'ALREADY_JOINED', 'Already joined');
 
-  const fee = t.isDemo ? 0 : Math.max(0, Number(t.entryFee) || 0);
+  const fee = chargesEntryFee(t) ? Number(t.entryFee) : 0;
   if (fee > 0 && isNoncustodialRoute(await resolveRewardRoute())) {
     throw createError(409, 'PAID_ENTRY_UNAVAILABLE', 'Paid tournament entries are not available for this operator');
   }

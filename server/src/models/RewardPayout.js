@@ -42,16 +42,25 @@ const schema = new mongoose.Schema({
   /** The module's own reference of the payout (for example the on-chain reward ref). */
   moduleRef:      { type: String, default: null },
   paidAt:         { type: Date, default: null },
+  /**
+   * A paid `promotion_bonus` the module reports as forfeited (its wagering was not met before the
+   * deadline, so the player never received it): `recordRewardPayoutForfeit`. The tenant daily figures
+   * subtract `forfeitedAmount` from the reward cost on the day of `forfeitedAt`. Set once.
+   */
+  forfeitedAt:     { type: Date, default: null },
+  forfeitedAmount: { type: Number, default: null, min: 0 },
   createdBy:      { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 }, { timestamps: true });
 
 schema.index({ status: 1, nextAttemptAt: 1 });
 schema.index({ paidAt: 1 });
+schema.index({ forfeitedAt: 1 });
 
 registerTenantIndexes('RewardPayout', [
   { keys: { tenantId: 1, idempotencyKey: 1 }, options: { unique: true, name: 'tenant_idempotencyKey_uniq' } },
   { keys: { tenantId: 1, status: 1, nextAttemptAt: 1 }, options: { name: 'tenant_status_nextAttemptAt' } },
   { keys: { tenantId: 1, paidAt: 1 }, options: { name: 'tenant_paidAt' } },
+  { keys: { tenantId: 1, forfeitedAt: 1 }, options: { name: 'tenant_forfeitedAt' } },
 ]);
 
 export default defineTenantModel('RewardPayout', schema);

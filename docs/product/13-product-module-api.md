@@ -221,12 +221,12 @@ optional and defaults to `0`:
 | --- | --- |
 | `casinoTurnover`, `casinoGgr` | Casino-style stakes and house result (`casinoGgr` may be negative). |
 | `sportsTurnover`, `sportsGgrRealized` | Sports stakes and realized house result (may be negative). |
-| `bonusCost`, `providerFees` | Costs, as in `TenantDailyStat`. |
+| `bonusCost`, `providerFees` | Costs, as in `TenantDailyStat`. `bonusCost` is the module's own reward cost (never a CORE `RewardPayout`) and may be negative (forfeits above grants). |
 | `feeRevenue`, `feeRevenueCount` | Operator income outside GGR (for example relay or service fees) and its event count. Never part of GGR. |
 | `rounds`, `activePlayers` | Settled rounds and distinct players (integers). |
 
 Unknown fields, a day outside the range, a duplicate `(date, currency)`, a non-finite number, a negative
-value in a non-GGR column or a non-integer count refuse the source's whole result.
+value in a column other than the GGR columns and `bonusCost`, or a non-integer count refuse the source's whole result.
 
 **Aggregation and storage.** `aggregateTenantDailyStat(tenantId, day)` first recomputes the custodial
 `TenantDailyStat` row exactly as before, then calls `aggregateModuleDailyStats(tenantId, day)`
@@ -330,11 +330,23 @@ durably recorded the payout, or throws. **Delivery contract:**
 - A payout is a cost in the tenant's daily figures on the day it became `paid` (see
   [Multi-operator installation](12-cok-operator.md#reward-costs-in-the-daily-figures)); the module must not
   report the same reward again through its finance source.
+- **Forfeits.** A promotion bonus the module drops because its wagering was not met before the deadline is
+  reported back with `recordRewardPayoutForfeit({ idempotencyKey })` (`server/src/services/rewardPayout.js`, in the
+  payout's tenant context): the `paid` `promotion_bonus` payout of that key is marked once (`forfeitedAt`,
+  `forfeitedAmount` = its amount) and the daily figures subtract it on the day CORE recorded it. It answers
+  `{ recorded: true, amount }` the first time and `{ recorded: false }` for a repeat, an unknown key, a key of
+  another tenant, an unpaid payout or a prize/refund, so a module can retry safely.
+- **Game weights.** `wagering.gameWeights` is the promotion's per-game-type override of CORE's wagering weights;
+  the module applies `getWeight(gameType, gameWeights)` (`server/src/services/wagering.js`) to its own settled
+  stakes, the rule CORE uses for the same promotion's custodial play.
 
 **Debits from the platform balance are refused on a noncustodial tenant** until a dedicated design exists:
 joining a paid tournament answers `409 PAID_ENTRY_UNAVAILABLE` (free-roll tournaments work), and claiming a
 deposit-match promotion (type `welcome`, which reads the first deposit from the platform ledger) answers
-`409 DEPOSIT_MATCH_UNAVAILABLE`. Fixed-amount promotions are paid through the hook.
+`409 DEPOSIT_MATCH_UNAVAILABLE`. Fixed-amount promotions are paid through the hook. This is the settled design
+(2026-12-22): tournaments are free-roll there and deposit bonuses come from the module's own programme. The admin
+lists tell the editors so (`rewards: { noncustodial, unavailable }` on `GET /api/admin/tournaments` and
+`GET /api/admin/promotions`, `server/src/services/rewardRestrictions.js`).
 
 CORE rewards that never reach a noncustodial tenant and therefore do not use the hook: VIP cashback, VIP
 level-up rewards and referral commissions are triggered by custodial bets and casino rounds (a noncustodial
