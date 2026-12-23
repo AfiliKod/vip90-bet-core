@@ -184,6 +184,21 @@ The operator's screening settings view (`GET /api/admin/compliance/screening`) a
 TRON addresses are only recorded as `SCREENING_UNSUPPORTED_CHAIN`. The platform view answers
 `status.tron: { capable, reason }` for the platform layer.
 
+**Admin panel.** Compliance → **Wallet screening** (`/admin/compliance?tab=screening`) shows the operator's
+provider and screening mode, whether the provider can screen TRON (with the reason when it cannot), the effective
+TRON rule and where it comes from (policy, legacy, default) and the warning, and sets the operator's own rule
+(`monitor` / `enforce`) through `PUT /api/admin/compliance/policy`, keeping the rest of the operator policy as it
+is. `enforce` can be chosen only while `status.tron.capable` is true; when the API refuses it anyway (the provider
+changed meanwhile) the page shows the API's `409 SCREENING_TRON_VENDOR_REQUIRED` message. Provider and credentials
+are still set through the screening settings API.
+
+**Before go-live: confirm TRON coverage with the vendor.** Which providers can screen TRON
+(`PROVIDER_ADDRESS_KINDS`) is declared from the vendors' public documentation, not tested against a live
+account. Before an operator that screens wallets takes TRC20 deposits or withdrawals, confirm with the screening
+vendor, in writing, that the contracted product covers TRON addresses, and check the request format and the risk
+mapping for TRON with the compliance officer. Until then treat TRON as unscreened (`monitor`): a vendor answer of
+an unsupported chain is an outage, which under `enforce` refuses every TRON request.
+
 ### Providers
 
 | `provider` | What it asks | Needs |

@@ -62,6 +62,7 @@ const CORE_SINGLE_APPLIED = [
   'tenancy-010-compound-indexes-tournaments',
   'tenancy-011-compound-indexes-module-rounds',
   'tenancy-012-compound-indexes-reward-forfeits',
+  'finance-002-module-currency-map-all-modes',
 ];
 const CORE_MULTI_ONLY = [
   'platform-001-bootstrap',
