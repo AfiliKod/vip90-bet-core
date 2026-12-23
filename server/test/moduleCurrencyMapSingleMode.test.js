@@ -1,4 +1,4 @@
-// Migration 0018 (`finance-002-module-currency-map-all-modes`): a single-operator install gets the module
+// Migration 0019 (`finance-002-module-currency-map-all-modes`): a single-operator install gets the module
 // currency rows (`tUSD` / `USDC` → `USD`) multi mode seeds through 0012, through the same seeding function, so
 // tournament scoring converts a product module's token rounds (the NC module's `tUSD`) in a `USD` tournament.
 const savedEnv = {};
@@ -15,7 +15,7 @@ const { default: ModuleCasinoRound } = await import('../src/models/ModuleCasinoR
 const { recordModuleCasinoRound } = await import('../src/services/tournaments/moduleRounds.js');
 const { computeScores } = await import('../src/services/tournaments/scoring.js');
 const { MODULE_CURRENCY_KEY_PREFIX, loadModuleCurrencyMap } = await import('../src/services/moduleCurrencyMap.js');
-const { default: migration } = await import('../migrations/0018_finance_module_currency_map_all_modes.js');
+const { default: migration } = await import('../migrations/0019_finance_module_currency_map_all_modes.js');
 const { default: multiOnly } = await import('../migrations/0012_finance_module_currency_map.js');
 
 const TEST_DB = 'mongodb://127.0.0.1:27017/vip90_test_module_currency_single';
@@ -44,8 +44,8 @@ beforeEach(async () => {
   await ModuleCasinoRound.deleteMany({});
 });
 
-describe('migration 0018: module currency rows in single mode', () => {
-  test('0012 still defers in single mode; 0018 seeds tUSD and USDC → USD there, idempotently', async () => {
+describe('migration 0019: module currency rows in single mode', () => {
+  test('0012 still defers in single mode; 0019 seeds tUSD and USDC → USD there, idempotently', async () => {
     assert.deepEqual(await multiOnly.up(), { deferred: true });
     assert.deepEqual(await migration.up(), { seeded: ['tUSD', 'USDC'] });
     assert.deepEqual(await migration.up(), { seeded: [] }, 'a second run inserts nothing');

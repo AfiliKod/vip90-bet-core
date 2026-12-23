@@ -37,8 +37,10 @@ const REWARD_COLUMNS = ['bonusGranted', 'bonusForfeited', 'tournamentPrizes', 't
  * module took, and `bonusCost`, the net reward cost NGR deducts:
  * bonuses granted + tournament prizes − bonuses forfeited − (entry fees − entry refunds).
  * Entry fees fund the prize pool, so a day of entries without prizes has a negative cost.
+ * `forfeitRows` (`[{ total }]`): promotion bonuses a module took and later reported forfeited
+ * (`RewardPayout.forfeitedAmount`), added to `bonusForfeited` like a custodial `bonus_forfeit` row.
  */
-export function rewardFigures(ledgerRows = [], payoutRows = []) {
+export function rewardFigures(ledgerRows = [], payoutRows = [], forfeitRows = []) {
   const cents = Object.fromEntries(REWARD_COLUMNS.map((c) => [c, 0]));
   for (const row of ledgerRows) {
     const column = REWARD_LEDGER_COLUMNS[row._id];
@@ -52,6 +54,7 @@ export function rewardFigures(ledgerRows = [], payoutRows = []) {
     cents[column] += value;
     payoutCents += value;
   }
+  for (const row of forfeitRows) cents.bonusForfeited += toMinorUnits(row.total || 0);
   const costCents = cents.bonusGranted + cents.tournamentPrizes - cents.bonusForfeited
     - (cents.tournamentEntryFees - cents.tournamentRefunds);
   return {
@@ -99,7 +102,7 @@ export async function aggregateTenantDailyStat(tenantId, dateStr, {
       userId: { $nin: excludedUserIds },
     };
 
-    const [depositRows, withdrawRows, casinoRows, providerCasinoRows, sportsRows, rewardRows, payoutRows, chargebackRows, newPlayers] = await Promise.all([
+    const [depositRows, withdrawRows, casinoRows, providerCasinoRows, sportsRows, rewardRows, payoutRows, forfeitRows, chargebackRows, newPlayers] = await Promise.all([
       Transaction.aggregate([
         { $match: { ...dayMatch, type: { $in: DEPOSIT_TYPES }, status: 'completed', currency } },
         { $group: { _id: null, total: { $sum: '$amount' }, players: { $addToSet: '$userId' } } },
@@ -146,6 +149,12 @@ export async function aggregateTenantDailyStat(tenantId, dateStr, {
       RewardPayout.aggregate([
         { $match: { tenantId: tid, status: 'paid', paidAt: { $gte: start, $lt: end }, currency, userId: { $nin: excludedUserIds } } },
         { $group: { _id: '$kind', total: { $sum: '$amount' } } },
+      ]),
+      // Promotion bonuses such a module reported forfeited (wagering not met): subtracted on the day
+      // CORE recorded the forfeit (recordRewardPayoutForfeit), whatever day the payout was counted.
+      RewardPayout.aggregate([
+        { $match: { tenantId: tid, status: 'paid', forfeitedAt: { $gte: start, $lt: end }, currency, userId: { $nin: excludedUserIds } } },
+        { $group: { _id: null, total: { $sum: '$forfeitedAmount' } } },
       ]),
       Transaction.aggregate([
         { $match: { ...dayMatch, type: 'chargeback', status: 'completed', currency } },
@@ -203,7 +212,7 @@ export async function aggregateTenantDailyStat(tenantId, dateStr, {
           casinoGgr: casinoRows[0]?.ggr ?? 0,
           sportsTurnover: sportsRows[0]?.turnover ?? 0,
           sportsGgrRealized: sportsRows[0]?.ggr ?? 0,
-          ...rewardFigures(rewardRows, payoutRows),
+          ...rewardFigures(rewardRows, payoutRows, forfeitRows),
           chargebacks: chargebackRows[0]?.total ?? 0,
           chargebackCount: chargebackRows[0]?.count ?? 0,
           providerFees: fromMinorUnits(providerFeesCents),
@@ -228,8 +237,11 @@ export async function aggregateTenantDailyStat(tenantId, dateStr, {
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Money columns a finance source may report (major units of the row's currency). */
 const MODULE_MONEY_FIELDS = ['casinoTurnover', 'casinoGgr', 'sportsTurnover', 'sportsGgrRealized', 'bonusCost', 'providerFees', 'feeRevenue'];
-/** GGR may be negative (the players won); every other column is non-negative. */
-const MODULE_SIGNED_FIELDS = new Set(['casinoGgr', 'sportsGgrRealized']);
+/**
+ * GGR may be negative (the players won); `bonusCost` may be negative on a day the module's forfeited
+ * bonuses exceed what it granted (as CORE's own `bonusCost` can). Every other column is non-negative.
+ */
+const MODULE_SIGNED_FIELDS = new Set(['casinoGgr', 'sportsGgrRealized', 'bonusCost']);
 /** Integer count columns. */
 const MODULE_COUNT_FIELDS = ['feeRevenueCount', 'rounds', 'activePlayers'];
 export const MODULE_STAT_FIELDS = Object.freeze([...MODULE_MONEY_FIELDS, ...MODULE_COUNT_FIELDS]);

@@ -14,7 +14,7 @@ import { SEED_MODULE_CURRENCY_MAPPINGS } from './0012_finance_module_currency_ma
  */
 export default {
   name: 'finance-002-module-currency-map-all-modes',
-  // The release after 2.0.0 (any 2.0.x / 2.x target includes it); also orders it after 0016/0017.
+  // The release after 2.0.0 (any 2.0.x / 2.x target includes it); also orders it after the 2.0.0 migrations 0016-0018.
   version: '2.0.1',
   description: 'Seed the platform module currency to reporting currency table in single mode too (tUSD/USDC → USD)',
   async up() {

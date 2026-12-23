@@ -22,12 +22,28 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 **Eklendi**
 - Uyum → **Cüzdan taraması** sekmesi (`/admin/compliance?tab=screening`, `client/src/pages/admin/WalletScreeningSettings.jsx`): operatörün tarama sağlayıcısı, tarama kipi ve hatalı yapılandırması; TRON (TRC20) için sağlayıcının TRON tarayıp tarayamadığı (tarayamıyorsa nedeni), geçerli kural (`monitor` / `enforce`) ve kaynağı (politika, eski politika, varsayılan) ile API'nin uyarısı (`GET /api/admin/compliance/screening` → `status.tron`). Operatörün kendi TRON kuralı burada seçilir ve operatör politikasına yazılır (`PUT /api/admin/compliance/policy`, politikanın diğer kuralları ve tarama kipi korunur, sürüm iyimser kilit olarak gönderilir). **Uygula** yalnız `status.tron.capable` doğruyken seçilebilir; API yine reddederse (`409 SCREENING_TRON_VENDOR_REQUIRED`) API'nin kendi mesajı gösterilir. 8 dilde çeviri.
-- Göç `0018_finance_module_currency_map_all_modes` (`finance-002-module-currency-map-all-modes`, iki kipte): platform modül para birimi tablosunun `tUSD` ve `USDC` → `USD` (oran `1`) satırlarını, çok operatörlü kipteki `0012` ile aynı girdiler ve aynı tohumlama fonksiyonuyla tek operatörlü kipte de ekler. Turnuva puanı modül turlarını (ör. NC modülünün `tUSD` turları) bu tablo üzerinden `USD` turnuvasına çevirdiği için tek operatörlü NC kurulumunda bu turlar sayılmıyordu. Var olan (operatörün düzenlediği dahil) satıra dokunmaz; idempotenttir.
+- Göç `0019_finance_module_currency_map_all_modes` (`finance-002-module-currency-map-all-modes`, iki kipte): platform modül para birimi tablosunun `tUSD` ve `USDC` → `USD` (oran `1`) satırlarını, çok operatörlü kipteki `0012` ile aynı girdiler ve aynı tohumlama fonksiyonuyla tek operatörlü kipte de ekler. Turnuva puanı modül turlarını (ör. NC modülünün `tUSD` turları) bu tablo üzerinden `USD` turnuvasına çevirdiği için tek operatörlü NC kurulumunda bu turlar sayılmıyordu. Var olan (operatörün düzenlediği dahil) satıra dokunmaz; idempotenttir.
 
 **Değişti**
 - Belgeler: canlıya geçiş kontrol listesi (`docs/product/12-cok-operator.md`) ve `docs/product/14-compliance-policy.md` TRON kapsamının canlıya geçmeden önce tarama sağlayıcısıyla doğrulanmasını ister; yönetim araçları (`11`) ve bilinen kısıtlar (`09`) yeni sekmeyi anlatır; ürün modülü API'si (`13`) iki kez bildirimin güvenli olduğunu ve tablonun iki kipte tohumlandığını yazar.
 
 **Operatör için:** `node server/scripts/migrate.js` çalıştırın (`finance-002-module-currency-map-all-modes`). Kripto cüzdan taraması yapan ve TRC20 kabul eden operatör, TRON kapsamını sağlayıcısıyla doğrulamadan **Uygula**'yı seçmemelidir.
+
+### Noncustodial operatörde ödül tasarımı: free-roll turnuva, modülün bonus programı, bonus maliyetinde iptaller
+
+**Eklendi**
+- Admin turnuva ve promosyon listeleri `rewards: { noncustodial, unavailable: [{ id, title, reason }] }` döner (`server/src/services/rewardRestrictions.js`). Noncustodial kiracıda turnuva düzenleyici giriş ücreti ve havuz payı alanlarını, promosyon düzenleyici yatırım eşleştirme (`welcome`) türünü gizler ve nedenini açıklar (8 istemci dili); hâlâ giriş ücreti alan (taslak, yayında, bitmiş) turnuvalar ve yatırım eşleştirme promosyonları uyarıyla listelenir, hiçbiri değiştirilmez. Katılım/talep reddi (`409 PAID_ENTRY_UNAVAILABLE`, `409 DEPOSIT_MATCH_UNAVAILABLE`) yerinde kalır.
+- `recordRewardPayoutForfeit({ idempotencyKey })` (`server/src/services/rewardPayout.js`, modül API'si): modül, çevrimi süresinde tamamlanmadığı için düşürdüğü promosyon bonusunu bildirir; ilgili `paid` `promotion_bonus` ödemesi bir kez işaretlenir (`forfeitedAt`, `forfeitedAmount`), tekrar, başka kiracının anahtarı, ödül/iade ödemesi hiçbir şey değiştirmez.
+- Göç `0018_tenancy_compound_indexes_reward_forfeits.js` (`tenancy-012-compound-indexes-reward-forfeits`, iki modda): `RewardPayout.tenant_forfeitedAt` kiracı bileşik indeksini kurar. Çevrimiçi, hiçbir indeksi silmez, tekrar çalıştırılabilir.
+
+**Değişti**
+- Kiracı günlük rakamları: modülün iptal bildirdiği promosyon bonusu, CORE'un bildirimi kaydettiği gün `bonusForfeited`'a eklenir; `bonusCost` onu düşer. Custodial kiracının rakamları değişmez.
+- Ürün modülü finans kaynağı satırlarında `bonusCost` artık negatif olabilir (iptallerin verilen bonusu aştığı gün), CORE'un kendi `bonusCost`'u gibi. Diğer kolonların negatif olmama kuralı aynı.
+
+**Kırılan Değişiklikler**
+- Finans kaynağı sözleşmesi: modül satırlarındaki negatif `bonusCost` artık reddedilmez; `TenantModuleDailyStat.bonusCost`'u okuyan dış tüketiciler negatif değeri kabul etmelidir (CORE'un birleştirme ve NGR yolu zaten işaretli toplar).
+
+**Operatör için:** `node server/scripts/migrate.js` `0018`'i uygular. Noncustodial operatörde turnuvalar ücretsizdir ve yatırım bonusları modülün kendi programından gelir (NC: ilk beş cüzdan yatırımı); admin sayfasında uyarıyla listelenen eski kayıtları elle kapatın ya da düzenleyin. `docs/product/09`, `10`, `11`, `12`, `13`.
 
 ### Çalışma zamanı bağımlılık denetimi, istemci ESLint temizliği ve DB-IP GeoIP atfı
 
