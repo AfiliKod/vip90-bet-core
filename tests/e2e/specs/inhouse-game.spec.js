@@ -39,11 +39,11 @@ test.describe('In-house oyun açılışı', () => {
     await page.route('**/api/inhouse-provider/launch', async (route) => {
       launchCalls += 1;
       if (confirmCalls === 0) {
-        // Sunucudaki kapının birebir karşılığı
+        // The server gate's real answer (middleware/error.js shape: `{ error: { code, message } }`)
         await route.fulfill({
           status: 403,
           contentType: 'application/json',
-          body: JSON.stringify({ code: 'AGE_CONFIRMATION_REQUIRED', error: 'Casino oyunlarına erişmek için 18 yaşından büyük olduğunu onaylamalısın' }),
+          body: JSON.stringify({ error: { code: 'AGE_CONFIRMATION_REQUIRED', message: 'Casino oyunlarına erişmek için 18 yaşından büyük olduğunu onaylamalısın' } }),
         });
         return;
       }

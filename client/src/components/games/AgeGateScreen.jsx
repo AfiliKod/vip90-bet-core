@@ -13,8 +13,11 @@ import { useTranslation } from '../../i18n';
  *
  * Doğum tarihi girilip 18 yaş altı çıkarsa onay kaydedilmez ve hata mesajı
  * gösterilir (sunucu 422 AGE_NOT_ELIGIBLE döner) — kapı atlanamaz.
+ *
+ * Shown by AgeGateHost whenever a game launch meets the gate (services/ageGate.js); `onCancel` dismisses it
+ * (the launch then fails with the original refusal). Server errors are `{ error: { code, message } }`.
  */
-export default function AgeGateScreen({ onConfirmed, gameName }) {
+export default function AgeGateScreen({ onConfirmed, onCancel, gameName }) {
   const { t } = useTranslation();
   const [showDob, setShowDob] = useState(false);
   const [dateOfBirth, setDateOfBirth] = useState('');
@@ -32,12 +35,10 @@ export default function AgeGateScreen({ onConfirmed, gameName }) {
       });
       onConfirmed?.();
     } catch (err) {
-      const code = err.response?.data?.code;
-      setError(
-        code === 'AGE_NOT_ELIGIBLE'
-          ? t('ageGate.notEligible')
-          : err.response?.data?.error || t('ageGate.failed'),
-      );
+      const body = err.response?.data;
+      const code = body?.error?.code ?? body?.code;
+      const message = typeof body?.error === 'string' ? body.error : body?.error?.message;
+      setError(code === 'AGE_NOT_ELIGIBLE' ? t('ageGate.notEligible') : message || t('ageGate.failed'));
     } finally {
       setBusy(false);
     }
@@ -84,6 +85,17 @@ export default function AgeGateScreen({ onConfirmed, gameName }) {
         >
           {showDob ? t('ageGate.skipDob') : t('ageGate.addDob')}
         </button>
+
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+            className="text-text-3 text-xs hover:text-text-1 transition disabled:opacity-50"
+          >
+            {t('ageGate.cancel')}
+          </button>
+        )}
       </form>
     </div>
   );

@@ -2,6 +2,7 @@ import axios from 'axios';
 import { useToastStore } from '../store/toastStore';
 import { coordinatedRefresh, refreshInFlight } from './refreshCoordinator';
 import { createI18nCore, dictionaries, DEFAULT_LOCALE } from '../i18n';
+import { createAgeGateInterceptor } from './ageGate';
 
 // React dışı (axios interceptor) bağlamda çeviri — useTranslation() burada
 // kullanılamaz, I18nProvider'ın kullandığı aynı locale okuma mantığını
@@ -76,5 +77,10 @@ api.interceptors.response.use(
     return Promise.reject(err);
   }
 );
+
+// 18+ gate on game launches (403 AGE_CONFIRMATION_REQUIRED): one-click confirmation, then ONE retry of the
+// refused request (services/ageGate.js). Registered after the 401 handler, so a refreshed-and-retried launch
+// that meets the gate is handled here too.
+api.interceptors.response.use(r => r, createAgeGateInterceptor({ retry: cfg => api(cfg) }));
 
 export default api;
