@@ -66,6 +66,7 @@ import { getSiteName } from './branding/index.js';
 import { resolveTenantHost } from './middleware/tenantHost.js';
 import { resolveInternalTenant } from './middleware/internalTenant.js';
 import manifestRoutes from './routes/manifest.js';
+import { createHomologationLock } from './middleware/homologationLock.js';
 import { createPlatformRouter } from './platform/routes/index.js';
 import { createPartnerRouter } from './platform/routes/partner.js';
 import { getTenancyMode } from './config/tenancy.js';
@@ -226,6 +227,10 @@ export function createApp() {
 
   // Global rate limit (Phase B1)
   app.use('/api', globalLimiter);
+
+  // HOMOLOGATION_MODE=true: payment and withdrawal routes answer 403 before any
+  // handler runs (middleware/homologationLock.js). No-op when the flag is off.
+  app.use(createHomologationLock());
 
   // KYC belgeleri statik sunulmaz: GET /api/kyc/documents/:id (kimlik doğrulamalı).
 
