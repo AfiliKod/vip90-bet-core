@@ -19,6 +19,7 @@ import SeoManager from './seo/SeoManager.jsx';
 import CurrencyLoader from './utils/CurrencyLoader.jsx';
 import GuestRoute from './components/GuestRoute';
 import ToastSystem from './components/ToastSystem';
+import AgeGateHost from './components/games/AgeGateHost';
 import Navbar from './components/Navbar';
 import BottomNav from './components/BottomNav';
 import Layout from './components/Layout';
@@ -168,6 +169,7 @@ export default function App() {
     <BrowserRouter>
       <SeoManager />
       <ToastSystem />
+      <AgeGateHost />
       <PWAUpdateBanner />
       <SiteChrome />
       <Routes>

@@ -15,6 +15,7 @@ export default {
   'ageGate.skipDob': "Sadece beyan et",
   'ageGate.notEligible': "Bu hesap 18 yaş kontrolünü geçemedi.",
   'ageGate.failed': "Onay kaydedilemedi, lütfen tekrar dene.",
+  'ageGate.cancel': "Vazgeç",
   // Auth
   'auth.username': 'Kullanıcı adı',
   'auth.password': 'Şifre',

@@ -15,6 +15,7 @@ export default {
   'ageGate.skipDob': "確認のみ",
   'ageGate.notEligible': "このアカウントは年齢確認を満たしていません。",
   'ageGate.failed': "確認を保存できませんでした。もう一度お試しください。",
+  'ageGate.cancel': "キャンセル",
   // Auth
   'auth.username': 'ユーザー名',
   'auth.password': 'パスワード',

@@ -15,6 +15,7 @@ export default {
   'ageGate.skipDob': "ยืนยันเท่านั้น",
   'ageGate.notEligible': "บัญชีนี้ไม่ผ่านการตรวจสอบอายุ",
   'ageGate.failed': "ไม่สามารถบันทึกการยืนยันได้ กรุณาลองใหม่",
+  'ageGate.cancel': "ยกเลิก",
   // Auth
   'auth.username': 'ชื่อผู้ใช้',
   'auth.password': 'รหัสผ่าน',
