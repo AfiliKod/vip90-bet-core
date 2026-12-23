@@ -18,6 +18,17 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Yönetim panelinde TRON tarama ayarı; tek operatörlü kurulumda modül para birimi satırları
+
+**Eklendi**
+- Uyum → **Cüzdan taraması** sekmesi (`/admin/compliance?tab=screening`, `client/src/pages/admin/WalletScreeningSettings.jsx`): operatörün tarama sağlayıcısı, tarama kipi ve hatalı yapılandırması; TRON (TRC20) için sağlayıcının TRON tarayıp tarayamadığı (tarayamıyorsa nedeni), geçerli kural (`monitor` / `enforce`) ve kaynağı (politika, eski politika, varsayılan) ile API'nin uyarısı (`GET /api/admin/compliance/screening` → `status.tron`). Operatörün kendi TRON kuralı burada seçilir ve operatör politikasına yazılır (`PUT /api/admin/compliance/policy`, politikanın diğer kuralları ve tarama kipi korunur, sürüm iyimser kilit olarak gönderilir). **Uygula** yalnız `status.tron.capable` doğruyken seçilebilir; API yine reddederse (`409 SCREENING_TRON_VENDOR_REQUIRED`) API'nin kendi mesajı gösterilir. 8 dilde çeviri.
+- Göç `0018_finance_module_currency_map_all_modes` (`finance-002-module-currency-map-all-modes`, iki kipte): platform modül para birimi tablosunun `tUSD` ve `USDC` → `USD` (oran `1`) satırlarını, çok operatörlü kipteki `0012` ile aynı girdiler ve aynı tohumlama fonksiyonuyla tek operatörlü kipte de ekler. Turnuva puanı modül turlarını (ör. NC modülünün `tUSD` turları) bu tablo üzerinden `USD` turnuvasına çevirdiği için tek operatörlü NC kurulumunda bu turlar sayılmıyordu. Var olan (operatörün düzenlediği dahil) satıra dokunmaz; idempotenttir.
+
+**Değişti**
+- Belgeler: canlıya geçiş kontrol listesi (`docs/product/12-cok-operator.md`) ve `docs/product/14-compliance-policy.md` TRON kapsamının canlıya geçmeden önce tarama sağlayıcısıyla doğrulanmasını ister; yönetim araçları (`11`) ve bilinen kısıtlar (`09`) yeni sekmeyi anlatır; ürün modülü API'si (`13`) iki kez bildirimin güvenli olduğunu ve tablonun iki kipte tohumlandığını yazar.
+
+**Operatör için:** `node server/scripts/migrate.js` çalıştırın (`finance-002-module-currency-map-all-modes`). Kripto cüzdan taraması yapan ve TRC20 kabul eden operatör, TRON kapsamını sağlayıcısıyla doğrulamadan **Uygula**'yı seçmemelidir.
+
 ### Çalışma zamanı bağımlılık denetimi, istemci ESLint temizliği ve DB-IP GeoIP atfı
 
 **Eklendi**

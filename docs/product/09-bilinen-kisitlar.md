@@ -340,8 +340,10 @@ items remain "still open" and require an operator decision.
   chosen with a TRON-capable provider; a policy stored before that rule existed
   that enforces screening without one still answers
   `503 SCREENING_UNAVAILABLE` for every TRON request (the admin screening
-  settings view warns). The vendors' TRON coverage is declared from their
-  documentation and must be confirmed before go-live. A deposit held by screening
+  settings view and the admin panel's Compliance → Wallet screening tab warn).
+  The vendors' TRON coverage is declared from their documentation and must be
+  confirmed with the vendor before go-live (see the go-live checklist in
+  [12](12-cok-operator.md#go-live-checklist)). A deposit held by screening
   (`screening_held`) is released or returned by finance staff (Wallet →
   Screening holds); returning it records the decision only, sending the USDT
   back on chain is the operator's own step.
