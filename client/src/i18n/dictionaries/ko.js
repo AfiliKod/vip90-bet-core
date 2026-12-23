@@ -1,5 +1,10 @@
 // 한국어 사전 — 기본 및 대체 언어
+// Redesign strings are not translated to this language yet: the English layer
+// is used so new screens fall back to English rather than Turkish
+// (docs/QA.md → i18n). Keys defined below still win.
+import redesignFallback from './redesign/en.js';
 export default {
+  ...redesignFallback,
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "연령 확인",
   'ageGate.subtitle': "카지노 게임을 이용하려면 18세 이상임을 확인해야 합니다.",

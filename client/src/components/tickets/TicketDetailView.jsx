@@ -126,7 +126,7 @@ export default function TicketDetailView({ ticket, onSendReply, onBack }) {
               <button
                 onClick={handleSend}
                 disabled={!canSend}
-                className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition"
+                className="px-4 py-2 rounded-lg bg-primary text-ds-on-accent text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition"
               >
                 {t('ticket.send')}
               </button>

@@ -1,14 +1,19 @@
+/* Design tokens first: @import must precede every other rule. */
+@import './ds/tokens.css';
+
 :root {
   /* Tema token varsayılanları (A1) — server'dan override gelmezse aynen
      bunlar kullanılır, görsel hiçbir şey değişmez. ThemeStyleInjector
      bunları runtime'da server değerleriyle değiştirebilir. */
-  --color-primary: #63d629;
-  --color-primary-dark: #4fae20;
-  --color-accent: #3a9e18;
+  --color-primary: #70c4b5;
+  --color-primary-dark: #4fa595;
+  --color-accent: #9cd9d0;
   --radius-md: 0.75rem;
   --font-display: system-ui, -apple-system, sans-serif;
-  --game-h: calc(100dvh - 56px);
+  /* Viewport height below the player shell (demo banner + header). */
+  --game-h: calc(100dvh - var(--shell-top, 56px));
 }
+
 
 @tailwind base;
 @tailwind components;
@@ -135,10 +140,19 @@ html.admin-icons .material-symbols-outlined {
   75%     { transform: translate(-9px, -9px) rotate(5deg); }
 }
 
-html { font-size: 110%; }
+/* 100% root size (was 110%): the 4/8 px spacing scale maps to real pixels. */
+html { font-size: 100%; color-scheme: dark; }
 body {
-  background-color: #060d1a;
-  color: #f0f4ff;
-  font-family: Inter, system-ui, -apple-system, sans-serif;
+  background-color: rgb(var(--ds-bg));
+  color: rgb(var(--ds-text));
+  font-family: var(--ds-font-sans);
+  font-weight: 500;
+  line-height: 1.5;
   margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Desktop: the user collapsed the side navigation (shell/AppShell.jsx). */
+@media (min-width: 1024px) {
+  html[data-shell-compact="1"] .shell-main { padding-left: var(--shell-nav-w-compact); }
 }

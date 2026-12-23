@@ -1,5 +1,9 @@
 // English dictionary.
+// Redesign strings (shell, design system, demo pages): ./redesign/en.js
+import redesign from './redesign/en.js';
+
 export default {
+  ...redesign,
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "Age check",
   'ageGate.subtitle': "You must confirm you are over 18 to access casino games.",

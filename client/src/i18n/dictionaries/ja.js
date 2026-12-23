@@ -1,5 +1,10 @@
 // 日本語辞書 — デフォルトおよびフォールバック言語
+// Redesign strings are not translated to this language yet: the English layer
+// is used so new screens fall back to English rather than Turkish
+// (docs/QA.md → i18n). Keys defined below still win.
+import redesignFallback from './redesign/en.js';
 export default {
+  ...redesignFallback,
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "年齢確認",
   'ageGate.subtitle': "カジノゲームにアクセスするには18歳以上であることを確認してください。",

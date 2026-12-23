@@ -86,6 +86,8 @@ export const useAuthStore = create((set) => ({
       ...(extraFields.phone ? { phone: extraFields.phone } : {}),
       ...(extraFields.dateOfBirth ? { dateOfBirth: extraFields.dateOfBirth } : {}),
       ...(extraFields.turnstileToken ? { turnstileToken: extraFields.turnstileToken } : {}),
+      // 18+ declaration (validators/auth.js registerSchema.ageConfirmed); sent only when given.
+      ...(extraFields.ageConfirmed === true ? { ageConfirmed: true } : {}),
     });
     // Task 1: register() artık doğrulanmamış kullanıcı için accessToken döndürmüyor —
     // sadece varsa (ileride backend davranışı değişirse diye login() ile simetrik kalınır) oturum açılır.

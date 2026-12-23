@@ -1,5 +1,10 @@
 // ภาษาไทย — ไฟล์แปลภาษาไทย
+// Redesign strings are not translated to this language yet: the English layer
+// is used so new screens fall back to English rather than Turkish
+// (docs/QA.md → i18n). Keys defined below still win.
+import redesignFallback from './redesign/en.js';
 export default {
+  ...redesignFallback,
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "ตรวจสอบอายุ",
   'ageGate.subtitle': "คุณต้องยืนยันว่าอายุมากกว่า 18 ปี เพื่อเข้าเล่นเกมคาสิโน",

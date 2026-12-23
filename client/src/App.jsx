@@ -17,13 +17,14 @@ import SeoManager from './seo/SeoManager.jsx';
 import CurrencyLoader from './utils/CurrencyLoader.jsx';
 import GuestRoute from './components/GuestRoute';
 import ToastSystem from './components/ToastSystem';
-import Navbar from './components/Navbar';
-import BottomNav from './components/BottomNav';
 import Layout from './components/Layout';
+import { SiteChrome, ShellMain } from './shell/AppShell.jsx';
+import RouteErrorBoundary from './shell/RouteErrorBoundary.jsx';
 import { PWAUpdateBanner } from './components/PWAComponents.jsx';
 
 // Phase E3: Code splitting — initial bundle'dan büyük sayfalar lazy
-const Login = lazy(() => import('./pages/Login'));
+// /login uses the redesigned AuthPage (same authStore contracts). pages/Login.jsx is kept.
+const Login = lazy(() => import('./pages/redesign/AuthPage'));
 const AuthCallback = lazy(() => import('./pages/AuthCallback'));
 const Bahis = lazy(() => import('./pages/Bahis'));
 const Live = lazy(() => import('./pages/Live'));
@@ -63,9 +64,16 @@ const AdminPersonalization = lazy(() => import('./pages/admin/Personalization'))
 const IgamesGame = lazy(() => import('./pages/IgamesGame'));
 const InhouseGameLauncher = lazy(() => import('./pages/games/InhouseGameLauncher'));
 const HomePage = lazy(() => import('./pages/HomePage'));
-// Not lazy: `/` is the usual entry page, and a separate chunk added a
-// request round trip before the first slide (the LCP image) could start.
-import LandingPage from './pages/LandingPage';
+// Redesign (docs/DESIGN-SYSTEM.md). `/` is the demo lobby: the previous
+// sports/casino landing (pages/LandingPage.jsx) depends on premium add-ons and
+// on the winners ticker, which the demo must not show. The file is kept.
+// Not lazy: `/` is the usual entry page (no extra chunk round trip).
+import LobbyPage from './pages/redesign/LobbyPage';
+const CatalogPage = lazy(() => import('./pages/redesign/CatalogPage'));
+const CatalogDetailPage = lazy(() => import('./pages/redesign/CatalogDetailPage'));
+const AccountPage = lazy(() => import('./pages/redesign/AccountPage'));
+const HelpCenterPage = lazy(() => import('./pages/redesign/HelpCenterPage'));
+const NotFoundPage = lazy(() => import('./pages/redesign/NotFoundPage'));
 const Favorites = lazy(() => import('./pages/Favorites'));
 const RecentlyPlayed = lazy(() => import('./pages/RecentlyPlayed'));
 const Terms = lazy(() => import('./pages/legal/Terms'));
@@ -83,31 +91,21 @@ const Contact = lazy(() => import('./pages/company/Contact'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
-const NotFound = lazy(() => import('./pages/NotFound'));
 
 function PageLoader() {
+  const { t } = useTranslation();
   return (
-    <div className="min-h-screen flex items-center justify-center" style={{ background: '#05080f' }}>
+    <div className="min-h-[50vh] flex items-center justify-center" role="status">
       <div className="text-center">
-        <div className="inline-block w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs mt-3" style={{ color: '#8899bb' }}>Yükleniyor...</p>
+        <div aria-hidden="true" className="inline-block w-7 h-7 border-2 border-ds-accent border-t-transparent rounded-full animate-spin" />
+        <p className="text-sm mt-3 text-ds-text-3">{t('common.loading')}</p>
       </div>
     </div>
   );
 }
 
-// Admin rotalarında müşteri Navbar/BottomNav gizlenir: admin shell'in
-// kendi üst barı var, mobilde çift üst bar + alt bar çakışması düzeltilir.
-function SiteChrome() {
-  const { pathname } = useLocation();
-  if (pathname.startsWith('/admin')) return null;
-  return (
-    <>
-      <Navbar />
-      <BottomNav />
-    </>
-  );
-}
+// Player chrome (shell/AppShell.jsx) — the admin panel keeps its own
+// AdminLayout; SiteChrome and ShellMain render nothing extra under /admin.
 
 /** Eski yolu yeni yola taşır; query string ve hash korunur. */
 function LegacyRedirect({ to }) {
@@ -167,10 +165,16 @@ export default function App() {
       <ToastSystem />
       <PWAUpdateBanner />
       <SiteChrome />
+      <ShellMain>
+      <RouteErrorBoundary>
       <Routes>
-        <Route path="/login" element={<GuestRoute><Suspense fallback={<PageLoader />}><Login /></Suspense></GuestRoute>} />
+        <Route path="/login" element={<GuestRoute><Layout><Suspense fallback={<PageLoader />}><Login /></Suspense></Layout></GuestRoute>} />
         <Route path="/auth/callback" element={<Suspense fallback={<PageLoader />}><AuthCallback /></Suspense>} />
-        <Route path="/" element={<Layout><Suspense fallback={<PageLoader />}><LandingPage /></Suspense></Layout>} />
+        <Route path="/" element={<Layout><LobbyPage /></Layout>} />
+        <Route path="/catalog" element={<Layout><Suspense fallback={<PageLoader />}><CatalogPage /></Suspense></Layout>} />
+        <Route path="/catalog/:slug" element={<Layout><Suspense fallback={<PageLoader />}><CatalogDetailPage /></Suspense></Layout>} />
+        <Route path="/account" element={<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><AccountPage /></Suspense></Layout></ProtectedRoute>} />
+        <Route path="/help-center" element={<Layout><Suspense fallback={<PageLoader />}><HelpCenterPage /></Suspense></Layout>} />
         <Route path="/sports-betting" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><Bahis /></Suspense></ModuleGate></Layout>} />
         <Route path="/live-betting" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><Live /></Suspense></ModuleGate></Layout>} />
         {/* Eski Türkçe yollar (1.5.4 öncesi): yer imleri ve kayıtlı slider/kampanya linkleri ölü kalmasın.
@@ -285,8 +289,10 @@ export default function App() {
         {/* Eşleşmeyen yol: ana sayfaya sessizce yönlendirmek yerine 404 sayfası.
             HTTP durumunu SUNUCU verir (server/src/seo/http.js + client/dist/routes.json,
             build'de bu dosyadan türetilir); burada yalnız o yanıt gösterilir. */}
-        <Route path="*" element={<Layout noSidebar><Suspense fallback={<PageLoader />}><NotFound /></Suspense></Layout>} />
+        <Route path="*" element={<Layout noSidebar><Suspense fallback={<PageLoader />}><NotFoundPage /></Suspense></Layout>} />
       </Routes>
+      </RouteErrorBoundary>
+      </ShellMain>
     </BrowserRouter>
     </>
   );

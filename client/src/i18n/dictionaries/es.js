@@ -1,5 +1,9 @@
 // Diccionario español — idioma predeterminado y de respaldo.
+// Redesign strings (shell, design system, demo pages): ./redesign/es.js
+import redesign from './redesign/es.js';
+
 export default {
+  ...redesign,
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "Verificación de edad",
   'ageGate.subtitle': "Debes confirmar que tienes más de 18 años para acceder a los juegos de casino.",

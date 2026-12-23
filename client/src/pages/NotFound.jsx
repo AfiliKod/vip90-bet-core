@@ -44,7 +44,7 @@ export default function NotFound() {
         <p className="mt-2 text-sm text-text-2">{t('notFound.description')}</p>
         <Link
           to="/"
-          className="mt-6 inline-block rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-white"
+          className="mt-6 inline-block rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-ds-on-accent"
         >
           {t('notFound.home')}
         </Link>

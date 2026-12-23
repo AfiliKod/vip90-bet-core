@@ -71,7 +71,8 @@ export default function ChatWidget({
 
   // Nav görünürken (mobil, ~75px) buton onun üstüne demirler — aksi halde bir
   // sekmenin tıklanabilir alanının %85'ini kapatıyordu. Nav yoksa dibe iner.
-  const dockCls = isBottomNavHidden(pathname) ? 'bottom-5' : 'bottom-[5rem] lg:bottom-5';
+  // Redesign shell: side nav sits on the left from md up, mobile bar below md.
+  const dockCls = isBottomNavHidden(pathname) ? 'bottom-5' : 'bottom-[calc(var(--shell-mobile-nav-h)+1rem)] md:bottom-5';
 
   const list = Array.isArray(messages) ? messages : [];
   const canSend = draft.trim().length > 0;
@@ -96,7 +97,7 @@ export default function ChatWidget({
       <button
         onClick={onToggle}
         aria-label={t('chat.title')}
-        className={`fixed ${dockCls} left-5 z-50 w-14 h-14 rounded-full bg-primary text-white text-2xl shadow-lg shadow-black/40 flex items-center justify-center transition hover:scale-105 active:scale-95`}
+        className={`fixed ${dockCls} right-5 z-50 w-14 h-14 rounded-full bg-primary text-ds-on-accent text-2xl shadow-lg shadow-black/40 flex items-center justify-center transition hover:scale-105 active:scale-95`}
       >
         💬
         {showOnline && (
@@ -109,7 +110,7 @@ export default function ChatWidget({
   }
 
   return (
-    <div className={`fixed ${dockCls} left-5 z-50 w-[340px] h-[480px] max-h-[calc(100dvh-6.5rem)] max-w-[calc(100vw-2rem)] flex flex-col rounded-xl bg-bg-card border border-white/10 shadow-2xl shadow-black/50 overflow-hidden animate-slide-up`}>
+    <div className={`fixed ${dockCls} right-5 z-50 w-[340px] h-[480px] max-h-[calc(100dvh-6.5rem)] max-w-[calc(100vw-2rem)] flex flex-col rounded-xl bg-bg-card border border-white/10 shadow-2xl shadow-black/50 overflow-hidden animate-slide-up`}>
       <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10 shrink-0">
         <h2 className="text-sm font-bold text-text-1">{t('chat.title')}</h2>
         {showOnline && (
@@ -164,7 +165,7 @@ export default function ChatWidget({
           onClick={handleSend}
           disabled={!canSend}
           aria-label={t('chat.send')}
-          className="shrink-0 w-9 h-9 rounded-lg bg-primary text-white text-sm flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed transition"
+          className="shrink-0 w-9 h-9 rounded-lg bg-primary text-ds-on-accent text-sm flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed transition"
         >
           <span className="material-symbols-outlined !text-[18px]" aria-hidden="true">send</span>
         </button>

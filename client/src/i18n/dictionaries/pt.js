@@ -1,5 +1,9 @@
 // Dicionário em Português Brasileiro — idioma padrão e fallback.
+// Redesign strings (shell, design system, demo pages): ./redesign/pt.js
+import redesign from './redesign/pt.js';
+
 export default {
+  ...redesign,
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "Verificação de idade",
   'ageGate.subtitle': "Deves confirmar que tens mais de 18 anos para aceder aos jogos de casino.",

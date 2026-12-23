@@ -1,0 +1,90 @@
+/*
+ * Design tokens — provisional palette (see docs/DESIGN-SYSTEM.md).
+ *
+ * One place for colour, type, radius, elevation and motion. Components read
+ * these through Tailwind (tailwind.config.js maps `ds-*` and the legacy
+ * `bg-*`/`text-*` names to them) and never hard-code hex values.
+ *
+ * Colours are stored as space-separated RGB channels so Tailwind's opacity
+ * modifiers keep working (`bg-ds-surface/80`). The accent comes from the
+ * operator theme (`--color-primary`, Admin → Personalisation → Theme), so the
+ * existing theme editor still drives it.
+ *
+ * Values are a neutral placeholder, not a brand: replace them when the final
+ * identity is supplied. Contrast was checked against WCAG 2.2 AA
+ * (client/test/redesign/contrast.test.js).
+ */
+:root {
+  --ds-bg: 16 19 24;              /* #101318 */
+  --ds-surface: 25 30 38;         /* #191E26 */
+  --ds-surface-2: 34 41 51;       /* #222933 — elevated */
+  --ds-surface-3: 43 51 63;       /* #2B333F — hover on elevated */
+  --ds-border: 48 58 70;          /* #303A46 */
+  --ds-border-strong: 69 82 98;   /* #455262 */
+  --ds-text: 241 244 248;         /* #F1F4F8 */
+  --ds-text-2: 165 175 189;       /* #A5AFBD */
+  --ds-text-3: 139 150 166;       /* #8B96A6 — metadata, ≥4.5:1 on surface */
+  --ds-focus: 156 217 208;        /* #9CD9D0 */
+  --ds-danger: 232 121 121;       /* #E87979 */
+  --ds-warning: 227 182 97;       /* #E3B661 */
+  --ds-success: 111 201 151;      /* #6FC997 */
+  --ds-info: 127 178 229;         /* #7FB2E5 */
+  --ds-on-accent: 10 27 24;       /* #0A1B18 — text on the accent fill */
+
+  /* Accent follows the operator theme token; fallback = provisional teal. */
+  --ds-accent: var(--color-primary, #70c4b5);
+  --ds-accent-strong: var(--color-primary-dark, #4fa595);
+  --ds-accent-soft: color-mix(in srgb, var(--ds-accent) 14%, transparent);
+
+  --ds-radius-sm: 8px;
+  --ds-radius-md: 10px;
+  --ds-radius-lg: 14px;
+
+  --ds-shadow-1: 0 1px 2px rgb(0 0 0 / 0.3);
+  --ds-shadow-2: 0 8px 24px rgb(0 0 0 / 0.35);
+
+  --ds-font-sans: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --ds-ease: cubic-bezier(0.2, 0, 0, 1);
+  --ds-duration: 160ms;
+
+  /* Shell geometry, shared with pages that size themselves to the viewport. */
+  --shell-banner-h: 32px;
+  --shell-header-h: 56px;
+  --shell-top: calc(var(--shell-banner-h) + var(--shell-header-h));
+  --shell-nav-w: 248px;
+  --shell-nav-w-compact: 72px;
+  --shell-mobile-nav-h: 60px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --ds-duration: 0ms; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* One visible focus style for every interactive element. */
+:focus-visible {
+  outline: 2px solid rgb(var(--ds-focus));
+  outline-offset: 2px;
+}
+
+.ds-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+.ds-skip-link {
+  position: fixed; left: 12px; top: -48px; z-index: 100;
+  padding: 8px 14px; border-radius: var(--ds-radius-sm);
+  background: rgb(var(--ds-surface-2)); color: rgb(var(--ds-text));
+  border: 1px solid rgb(var(--ds-border-strong));
+}
+.ds-skip-link:focus { top: 8px; }
+
+@keyframes ds-shimmer { 0% { opacity: .55 } 50% { opacity: .9 } 100% { opacity: .55 } }
+.ds-skeleton { background: rgb(var(--ds-surface-2)); animation: ds-shimmer 1.4s ease-in-out infinite; }

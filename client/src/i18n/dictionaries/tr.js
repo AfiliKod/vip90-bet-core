@@ -1,5 +1,9 @@
 // Türkçe sözlük — varsayılan ve fallback dil.
+// Redesign strings (shell, design system, demo pages): ./redesign/tr.js
+import redesign from './redesign/tr.js';
+
 export default {
+  ...redesign,
   // 18+ yaş kapısı (2026-10-08 — bkz. server/src/middleware/ageGate.js)
   'ageGate.title': "18 yaş kontrolü",
   'ageGate.subtitle': "Casino oyunlarına erişmek için 18 yaşından büyük olduğunu onaylamalısın.",

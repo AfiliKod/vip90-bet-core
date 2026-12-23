@@ -104,7 +104,7 @@ export default function Tickets() {
                 className="mt-1 w-full rounded-lg bg-bg-base border border-white/10 px-3 py-2 text-sm text-text-1" />
             </label>
             <div className="flex gap-2">
-              <button onClick={handleCreate} className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium">{t('ticket.create')}</button>
+              <button onClick={handleCreate} className="px-4 py-2 rounded-lg bg-primary text-ds-on-accent text-sm font-medium">{t('ticket.create')}</button>
               <button onClick={() => setShowNewForm(false)} className="px-4 py-2 rounded-lg border border-white/10 text-text-2 text-sm">{t('ticket.cancel')}</button>
             </div>
           </div>
