@@ -18,6 +18,22 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Oyuncu arayüzü yeniden tasarımı ve homologasyon (demo) modu
+
+**Kırılan Değişiklikler**
+- Varsayılan tema renkleri değişti: birincil `#63d629` → `#70c4b5`, koyu `#4fae20` → `#4fa595`, vurgu `#3a9e18` → `#9cd9d0`. Temayı panelden kaydetmiş kurulumlar etkilenmez; kaydetmemiş bir kurulum yeni renkleri görür. Eski görünüm için **Ayarlar → Tema** altından eski değerleri kaydedin.
+- Oyuncu kabuğu değişti: üst `Navbar`, `BottomNav`, `HomeSidebar` ve ana sayfadaki kazanan şeridi yerine yan menü, mobil alt çubuk ve çekmece kullanılır; `/` artık `LobbyPage`, `/login` yeni `AuthPage`. Eski `Landing.jsx`, `Login.jsx`, `Profile.jsx` dosyaları ve tüm mevcut rotalar korunur. Kök yazı boyutu `110%` → `100%`; eski sayfalar biraz daha küçük görünür.
+
+**Eklendi**
+- `HOMOLOGATION_MODE=true`: gerçek para hareket ettirebilecek rotalar sunucuda 403 `PAYMENTS_LOCKED_HOMOLOGATION` ile reddedilir; `GET /api/demo/environment` ortamı (`homologation`, `realMoney`, `paymentsLocked`) bildirir. Varsayılan kapalı; kapalıyken davranış değişmez.
+- Tasarım sistemi (`client/src/ds`, CSS değişkenleri + Tailwind `ds.*`), yeni sayfalar `/catalog`, `/catalog/:slug`, `/account`, `/help-center` ve 404; demo şeridi her sayfada. Katalog, çekirdekte katalog uç noktası olmadığından etiketli demo verisiyle çalışır ve erişilebilirliği `GET /api/modules` cevabından alır.
+- `server/scripts/demo-homologation-seed.mjs`: yalnız homologasyon + yerel veritabanında, kurgusal bir oyuncu ve ledger üzerinden demo bakiyesi oluşturur (idempotent).
+- en, pt-BR, es ve tr için yeni arayüz metinleri.
+
+**Düzeltildi**
+- `vite dev` altında boş sayfa: `I18nProvider` modül düzeyinde `LOCALE_STORAGE_KEY`'i başlatılmadan okuyordu (TDZ).
+- Sohbet düğmesi yan menünün altındaki denetimi örtüyordu; sağ alta taşındı. Birincil renk üzerindeki beyaz yazılar okunur kontrasta çekildi.
+
 ## [2.0.0] — 2026-12-15
 
 ### Banka havalesi ve TR/TRY varsayılanları kaldırıldı
