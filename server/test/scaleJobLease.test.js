@@ -11,7 +11,8 @@ import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import {
-  createDbLease, createLeasedRunner, createLeaseOrphanCheck, leaseSettings, LEASE_DEFAULTS, LEASE_LOST,
+  createDbLease, createLeasedRunner, createLeaseOrphanCheck, leaseNamespaces, leaseSettings, LEASE_DEFAULTS, LEASE_LOST,
+  registerLeaseNamespace,
 } from '../src/scale/jobLease.js';
 import { JobLease } from '../src/models/JobLease.js';
 
@@ -190,6 +191,39 @@ describe('scale/jobLease', () => {
     assert.deepEqual(alerts[0].slice(0, 2), ['CRITICAL', 'job_lease_orphaned']);
     await lease('B').acquire();
     assert.deepEqual(await check(), []);
+  });
+
+  it('orphan check over registered namespaces: a module lease is watched from the next check, others are not', async () => {
+    const alerts = [];
+    const check = createLeaseOrphanCheck({
+      collection: JobLease.collection, prefixes: leaseNamespaces, orphanMs: 200, logger: quiet,
+      alert: (...a) => { alerts.push(a); },
+    });
+    const old = new Date(Date.now() - 60_000);
+    await JobLease.collection.insertMany([
+      { _id: 'testmod:rounds:crash', holder: 'W1', epoch: 3, expiresAt: old },
+      { _id: 'unregistered:job', holder: 'Z', epoch: 1, expiresAt: old },
+    ]);
+    assert.deepEqual(await check(), [], 'an unregistered namespace is not watched');
+    assert.ok(leaseNamespaces().includes('platform:'));
+    registerLeaseNamespace('testmod:rounds:');
+    registerLeaseNamespace('testmod:rounds:');
+    assert.equal(leaseNamespaces().filter((p) => p === 'testmod:rounds:').length, 1, 'registration is idempotent');
+    assert.deepEqual(await check(), ['testmod:rounds:crash'], 'the module namespace is watched once registered');
+    await sleep(10);
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0][3].key, 'testmod:rounds:crash');
+    assert.equal(alerts[0][3].lastHolder, 'W1');
+    // Held again: the spell ends; an orphaned platform lease next to it is still reported.
+    await JobLease.collection.updateOne({ _id: 'testmod:rounds:crash' }, { $set: { expiresAt: new Date(Date.now() + 60_000) } });
+    await JobLease.collection.insertOne({ _id: 'platform:schedulers', holder: 'P', epoch: 1, expiresAt: old });
+    assert.deepEqual(await check(), ['platform:schedulers']);
+    // A fixed prefix list works as well; regex metacharacters in a prefix are literal.
+    const fixed = createLeaseOrphanCheck({ collection: JobLease.collection, prefixes: ['unregistered:', 'a.b:'], orphanMs: 200, logger: quiet });
+    assert.deepEqual(await fixed(), ['unregistered:job']);
+    assert.throws(() => registerLeaseNamespace('Bad Prefix'), /Invalid lease namespace/);
+    assert.throws(() => registerLeaseNamespace('no-colon'), /Invalid lease namespace/);
+    assert.throws(() => createLeaseOrphanCheck({ collection: JobLease.collection }), /prefix/);
   });
 
   it('settings: defaults, env with a prefix, overrides, invalid combinations', () => {

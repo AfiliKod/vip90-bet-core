@@ -28,7 +28,8 @@
  * (`models/JobLease.js`, a platform collection, no tenant).
  *
  * `createLeasedRunner` drives one lease for work that has a start and a stop (it ticks, starts the work on
- * acquisition, stops it on a loss); `createLeaseOrphanCheck` alerts when a lease has had no holder for a while.
+ * acquisition, stops it on a loss); `createLeaseOrphanCheck` alerts when a lease has had no holder for a while, over
+ * the namespaces registered with `registerLeaseNamespace` (`platform:` and the product modules' own).
  */
 import os from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -304,25 +305,56 @@ export function createLeasedRunner({ lease, renewMs, onAcquire = () => {}, onLos
 }
 
 /**
+ * Lease key namespaces the platform's orphan monitor watches in the platform lease collection (`jobleases`).
+ * `platform:` is CORE's own; a product module that keeps a lease there (the in-house round loops:
+ * `inhouse:rounds:`) registers its prefix once, so a lease of its that nobody holds raises the same alert.
+ * A prefix ends with `:` and holds no regex metacharacters beyond what `createLeaseOrphanCheck` escapes.
+ */
+const leaseNamespaceSet = new Set(['platform:']);
+const NAMESPACE_PATTERN = /^[a-z0-9][a-z0-9-]*(?::[a-z0-9][a-z0-9-]*)*:$/;
+
+/** Adds a lease key prefix to the orphan monitor (idempotent). @param {string} prefix e.g. `inhouse:rounds:` */
+export function registerLeaseNamespace(prefix) {
+  if (typeof prefix !== 'string' || !NAMESPACE_PATTERN.test(prefix)) {
+    throw new TypeError(`Invalid lease namespace ${String(prefix)}: expected lowercase segments ending with ':'`);
+  }
+  leaseNamespaceSet.add(prefix);
+}
+
+/** The registered lease key prefixes, `platform:` first. @returns {string[]} */
+export function leaseNamespaces() {
+  return [...leaseNamespaceSet];
+}
+
+/**
  * Alerts when a lease has been expired for longer than `orphanMs`: no process runs that work (every worker is
  * down, or none has it enabled). Meant for every instance, web ones included, so a dead worker is noticed. One
  * alert per lease per orphaned spell; a recovery is logged. Times on the database clock.
  *
  * @param {object} opts
  * @param {object} opts.collection — the lease collection (native driver)
- * @param {string} opts.prefix — lease keys that start with it
+ * @param {string} [opts.prefix] — lease keys that start with it
+ * @param {string[]|(() => string[])} [opts.prefixes] — several prefixes; a function is read on every check, so
+ *   a namespace registered after the monitor started is watched from the next check (`leaseNamespaces`)
  * @param {number} [opts.orphanMs] — default 2 minutes
  * @param {(level: string, category: string, message: string, meta?: object) => unknown} [opts.alert]
  * @param {object} [opts.logger]
  */
-export function createLeaseOrphanCheck({ collection, prefix, orphanMs = 120_000, alert = null, logger = console }) {
+export function createLeaseOrphanCheck({ collection, prefix, prefixes, orphanMs = 120_000, alert = null, logger = console }) {
+  if (prefix == null && prefixes == null) throw new Error('createLeaseOrphanCheck requires a prefix or prefixes');
   const alerted = new Set();
-  const escaped = String(prefix).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escape = (p) => String(p).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const current = () => {
+    const list = typeof prefixes === 'function' ? prefixes() : (prefixes ?? [prefix]);
+    return [...new Set(list.filter((p) => typeof p === 'string' && p !== ''))];
+  };
   return async function checkOrphans() {
+    const watched = current();
+    if (!watched.length) return [];
     let rows;
     try {
       rows = await collection.aggregate([
-        { $match: { _id: { $regex: `^${escaped}` } } },
+        { $match: { _id: { $regex: `^(?:${watched.map(escape).join('|')})` } } },
         { $project: { holder: 1, expiredForMs: { $max: [0, { $subtract: ['$$NOW', '$expiresAt'] }] } } },
       ]).toArray();
     } catch (e) {
@@ -330,7 +362,9 @@ export function createLeaseOrphanCheck({ collection, prefix, orphanMs = 120_000,
       return [];
     }
     const orphaned = [];
+    const seen = new Set();
     for (const r of rows) {
+      seen.add(r._id);
       const expiredForMs = Number(r.expiredForMs) || 0;
       if (expiredForMs > orphanMs) {
         orphaned.push(r._id);
@@ -344,6 +378,8 @@ export function createLeaseOrphanCheck({ collection, prefix, orphanMs = 120_000,
         logger.log(`[job-lease] ${r._id}: held again by ${r.holder}`);
       }
     }
+    // A lease document that is gone (removed by hand, its module uninstalled) ends its spell too.
+    for (const key of alerted) if (!seen.has(key)) alerted.delete(key);
     return orphaned;
   };
 }

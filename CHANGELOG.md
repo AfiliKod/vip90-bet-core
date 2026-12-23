@@ -18,6 +18,18 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Ürün modülü kapanış kancaları ve modül lease ad alanları için sahipsiz-lease uyarısı
+
+**Eklendi**
+- Modüller için kapanış kancası (`server/src/scale/shutdownHooks.js`): `registerShutdownHook(name, fn)` ile kayıtlı geri çağrılar CORE'un zarif kapanışında (SIGTERM, SIGINT, platform lease kaybı) modül işleri, paylaşımlı depo ve MongoDB kapanmadan önce bir kez ve hep birlikte çalışır. Çalışma tek bir süreyle sınırlıdır (`SHUTDOWN_HOOK_TIMEOUT_MS`, varsayılan `5000`, en çok `60000`): asılan ya da hata atan kanca loglanır ve kapanış devam eder. In-house eklentisi bununla `inhouse:rounds:<oyun>` lease'ini bırakır; başka bir web süreci 30 sn TTL'yi beklemeden devralır.
+- `registerLeaseNamespace(prefix)` (`server/src/scale/jobLease.js`): bir modül, `jobleases` koleksiyonundaki kendi lease ad alanını (ör. `inhouse:rounds:`) sahipsiz-lease izleyicisine ekler.
+
+**Değişti**
+- Sahipsiz-lease uyarısı (`job_lease_orphaned`) artık yalnız `platform:` değil, kayıtlı her modül ad alanını izler; ad alanları her kontrolde yeniden okunur. `createLeaseOrphanCheck` sabit bir `prefixes` listesi ya da onu döndüren bir fonksiyon da alır; kaybolan bir lease satırı uyarı dönemini kapatır.
+- Zarif kapanış, modül işlerinin durdurulması hata atsa bile kancaları önce çalıştırır.
+
+**Operatör için:** göç gerekmez. İsteğe bağlı yeni ortam değişkeni `SHUTDOWN_HOOK_TIMEOUT_MS` (`docs/product/02-yapilandirma.md`); servis yöneticisinin durdurma süresi (systemd `TimeoutStopSec`) bu değerin üstünde kalmalıdır. Birden çok web süreci ve in-house eklentisi olan kurulumlarda Crash/Roulette lease'i 2 dakika sahipsiz kalırsa artık CRITICAL uyarı gelir.
+
 ### Çalışma zamanı bağımlılık denetimi, istemci ESLint temizliği ve DB-IP GeoIP atfı
 
 **Eklendi**

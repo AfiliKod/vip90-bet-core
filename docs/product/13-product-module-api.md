@@ -158,6 +158,22 @@ started jobs, and a stop failure does not prevent other module stops. A failing 
 resources it allocated before throwing. This is a process lifecycle hook: deployment selection, per-tenant
 job activation, leases and the tenant stack supervisor are later work (WP3/WP5), owned by the add-on.
 
+### Shutdown hooks and lease namespaces
+
+A module that keeps a lease of its own outside the `jobs` hook (the in-house round loops run in web processes,
+which start no module jobs) uses two CORE helpers; CORE never imports the module:
+
+- `registerShutdownHook(name, fn)` (`server/src/scale/shutdownHooks.js`) returns an unregister function. CORE's
+  graceful shutdown (SIGTERM, SIGINT, a lost platform lease) runs every registered hook once, all at the same
+  time, before it stops module jobs and closes the shared store and MongoDB. The run is bounded by
+  `SHUTDOWN_HOOK_TIMEOUT_MS` (default 5 s): a hook that hangs or throws is logged and shutdown goes on. The
+  typical hook releases the module's lease, so another process takes the work over at once instead of after
+  the lease TTL.
+- `registerLeaseNamespace(prefix)` (`server/src/scale/jobLease.js`) adds a key prefix such as
+  `inhouse:rounds:` to the orphan monitor of the platform lease collection (`jobleases`): a lease of that
+  namespace with no holder for 2 minutes raises the same CRITICAL `job_lease_orphaned` alert as a platform one.
+  Register only a namespace the deployment really runs (an unregistered stale row raises nothing).
+
 ## Platform route body limit
 
 CORE parses JSON bodies with a global `10kb` limit. A platform route that needs larger bodies (for example
