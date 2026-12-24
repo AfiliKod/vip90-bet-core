@@ -22,10 +22,24 @@ export const RUN_AS_PLATFORM_ALLOWLIST = new Set([
 ]);
 
 const RUN_AS_PLATFORM_EXEMPT_PREFIXES = ['server/test/', 'server/migrations/', 'scripts/'];
+const PRODUCT_MODULE_ROOT = /^server\/src\/premium\/[^/]+\//;
+
+/**
+ * Test code may use runAsPlatform (fixtures across tenants, cross-tenant assertions), as CORE's own
+ * `server/test/` does. Inside a product module mounted at `server/src/premium/<key>/` that is any file
+ * under a `test/` directory or named `*.test.js` / `*.test.mjs`; the module's production code is checked.
+ */
+export function isModuleTestPath(norm) {
+  const m = PRODUCT_MODULE_ROOT.exec(norm);
+  if (!m) return false;
+  const rest = norm.slice(m[0].length);
+  return /(^|\/)test\//.test(rest) || /\.test\.m?js$/.test(rest);
+}
 
 export function checkRunAsPlatformUsage(filePath, content) {
   const norm = filePath.replace(/\\/g, '/');
   if (RUN_AS_PLATFORM_EXEMPT_PREFIXES.some((prefix) => norm.startsWith(prefix))) return [];
+  if (isModuleTestPath(norm)) return [];
   if (!content.includes('runAsPlatform(')) return [];
   if (RUN_AS_PLATFORM_ALLOWLIST.has(norm)) return [];
   return [`runAsPlatform is not permitted in ${norm} (spec §4.4 #5)`];
