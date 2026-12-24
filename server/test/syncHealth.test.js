@@ -201,3 +201,125 @@ describe('dayanıklılık', () => {
     assert.doesNotThrow(() => health.reportFail('live', new Error('fetch failed')));
   });
 });
+
+// D-10: only feeds expected to run are watched. An install without sports betting (or without the odds sync jobs)
+// must not log CRITICAL "live senkronizasyonu … güncellenmiyor" or raise alerts; a configured feed that stops must.
+describe('yalnız beklenen feed izlenir (D-10)', () => {
+  function watchedSetup({ offered = false } = {}) {
+    let now = 1_000_000;
+    let answer = offered;
+    const alerts = [];
+    const health = createSyncHealth({ now: () => now, onAlert: a => alerts.push(a), requireStart: true, isExpected: async () => answer });
+    return { health, alerts, advance: ms => { now += ms; }, offer: v => { answer = v; } };
+  }
+
+  test('no sports offered anywhere: disabled, no alert, no block, even with a job that reports failures', async () => {
+    const { health, alerts, advance } = watchedSetup({ offered: false });
+    await health.refreshExpectation();
+    health.markFeedStarted('live');
+    health.reportFail('live', new Error('fetch failed'));
+    advance(60 * MIN);
+    health.evaluate();
+    assert.strictEqual(health.getFeedState('live'), 'disabled');
+    assert.strictEqual(health.getFeedState('upcomingOdds'), 'disabled');
+    assert.strictEqual(health.isBettingBlocked('live'), false);
+    assert.strictEqual(health.snapshot().live.state, 'disabled');
+    assert.deepStrictEqual(alerts, []);
+  });
+
+  test('sports offered but the feed job never started (not installed): disabled and silent, bets still blocked', async () => {
+    const { health, alerts, advance } = watchedSetup({ offered: true });
+    await health.refreshExpectation();
+    advance(60 * MIN);
+    health.evaluate();
+    assert.strictEqual(health.getFeedState('live'), 'disabled');
+    assert.deepStrictEqual(alerts, []);
+    assert.strictEqual(health.isBettingBlocked('live'), true, 'no feed means frozen odds: the gate stays closed');
+  });
+
+  test('a configured feed that stops still alerts and blocks', async () => {
+    const { health, alerts, advance } = watchedSetup({ offered: true });
+    await health.refreshExpectation();
+    health.markFeedStarted('live');
+    health.reportOk('live');
+    advance(3 * MIN);
+    health.evaluate();
+    assert.strictEqual(health.getFeedState('live'), 'stale');
+    assert.strictEqual(alerts.length, 1);
+    assert.strictEqual(alerts[0].feed, 'live');
+    assert.strictEqual(alerts[0].state, 'stale');
+    advance(2 * MIN);
+    assert.strictEqual(health.isBettingBlocked('live'), true);
+    // The other feed's job never started: it stays silent.
+    assert.strictEqual(health.getFeedState('upcomingOdds'), 'disabled');
+  });
+
+  test('a job that reports is watched without markFeedStarted', async () => {
+    const { health, alerts, advance } = watchedSetup({ offered: true });
+    await health.refreshExpectation();
+    health.reportOk('upcomingOdds');
+    advance(30 * MIN);
+    health.evaluate();
+    assert.strictEqual(health.getFeedState('upcomingOdds'), 'stale');
+    assert.strictEqual(alerts.length, 1);
+  });
+
+  test('sports turned on later: the started feed gets a fresh warmup instead of an instant alarm', async () => {
+    const { health, alerts, advance, offer } = watchedSetup({ offered: false });
+    await health.refreshExpectation();
+    health.markFeedStarted('live');
+    advance(60 * MIN);
+    offer(true);
+    await health.refreshExpectation();
+    health.evaluate();
+    assert.strictEqual(health.getFeedState('live'), 'warmup');
+    assert.deepStrictEqual(alerts, []);
+    advance(WARMUP_MS + 3 * MIN);
+    health.evaluate();
+    assert.strictEqual(health.getFeedState('live'), 'stale');
+    assert.strictEqual(alerts.length, 1);
+  });
+
+  test('sports turned off: a stale feed goes quiet without a recovery message; unknown keeps the last answer', async () => {
+    const { health, alerts, advance, offer } = watchedSetup({ offered: true });
+    await health.refreshExpectation();
+    health.reportOk('live');
+    advance(4 * MIN);
+    health.evaluate();
+    assert.strictEqual(alerts.length, 1);
+    offer(false);
+    await health.refreshExpectation();
+    health.evaluate();
+    assert.strictEqual(health.getFeedState('live'), 'disabled');
+    assert.strictEqual(alerts.length, 1, 'no recovered message: nothing recovered');
+    offer(null);
+    assert.strictEqual(await health.refreshExpectation(), false, 'unknown keeps the last known answer');
+    assert.strictEqual(health.getFeedState('live'), 'disabled');
+  });
+
+  test('a throwing or not-yet-answered expectation relaxes nothing', async () => {
+    let now = 1_000_000;
+    const health = createSyncHealth({ now: () => now, onAlert: () => {}, isExpected: async () => { throw new Error('db down'); } });
+    await health.refreshExpectation();
+    now += 6 * MIN;
+    assert.strictEqual(health.getFeedState('live'), 'stale');
+    assert.strictEqual(health.isBettingBlocked('live'), true);
+  });
+
+  test('the defaultAlert path never logs CRITICAL for a disabled feed', async () => {
+    const { errorLogger } = await import('../src/services/errorLogger.js');
+    const original = errorLogger.critical;
+    const critical = [];
+    errorLogger.critical = (...args) => { critical.push(args); };
+    try {
+      let now = 1_000_000;
+      const health = createSyncHealth({ now: () => now, requireStart: true, isExpected: async () => false });
+      await health.refreshExpectation();
+      now += 60 * MIN;
+      health.evaluate();
+      assert.deepStrictEqual(critical, []);
+    } finally {
+      errorLogger.critical = original;
+    }
+  });
+});
