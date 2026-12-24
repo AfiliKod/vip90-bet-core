@@ -4,6 +4,7 @@ import { useTranslation } from '../../i18n';
 import { useBrandingStore } from '../../store/brandingStore';
 import api from '../../services/api';
 import { Icon } from './HomeUI';
+import { useGameHref } from '../../hooks/useGameHref';
 import { resolveSectionOrder, resolveBanners } from '../../pages/home/pageContent';
 import { getPromoSlides, getHeroNavSlides } from '../../pages/home/promoSlides';
 import { HOME_BG } from '../../pages/home/homeTheme';
@@ -32,6 +33,7 @@ export default function PromoHeroSlider() {
   const { t } = useTranslation();
   const siteName = useBrandingStore(s => s.siteName) || '';
   const navigate = useNavigate();
+  const gameHref = useGameHref();
   const [current, setCurrent] = useState(0);
   const timerRef = useRef(null);
   const [pageContent, setPageContent] = useState(null);
@@ -96,7 +98,7 @@ export default function PromoHeroSlider() {
           <h1 className="text-3xl sm:text-[32px] font-extrabold uppercase leading-[1.08] text-white mb-3 font-ui tracking-tight">{slide.title}</h1>
           <p className="text-sm text-white/60 mb-5 max-w-sm font-ui">{typeof slide.desc === 'function' ? slide.desc() : slide.desc}</p>
           <button
-            onClick={() => navigate(slide.path)}
+            onClick={() => navigate(gameHref(slide.path))}
             className="px-6 py-2.5 rounded-lg text-sm font-bold transition-all hover:brightness-110 active:scale-95 font-ui"
             style={{ background: 'var(--color-primary)', color: '#08110b' }}
           >

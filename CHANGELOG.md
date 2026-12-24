@@ -18,6 +18,13 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### NC kiracısında in-house oyun girişleri NC oyun yoluna gider
+
+**Düzeltildi**
+- Saklamasız (NC) bir kiracıda ana sayfa ve casino lobisindeki "Özel Oyunlar" kartları, arama sonuçları, Favoriler, Son Oynananlar ve hero slaytları `/games/<slug>`'a gidiyor, bu da kiracıda etkin olmayan saklamalı in-house modülünün "In-house Oyunlar modülü gerekli" ekranında bitiyordu. Bağlantı hedefi artık tek bir çözücüden gelir (`hooks/useGameHref.js` → istemci kaydı `gamePath(slug, mode)`): kurulu bir modül istemci manifestindeki yeni `gameRoute(slug, mode)` kancasıyla kendi oyun yolunu verebilir (NC modülü: `/nc/play/<slug>`), vermezse `/games/<slug>` kalır. Doğrudan `/games/<slug>` ziyareti `InhouseGameRoute` ile aynı yanıta yönlenir (sorgu ve hash korunur); `gameRoute` kancalı bir modül kuruluyken mod henüz bilinmiyorsa saklamalı launcher hiç bağlanmaz. Favori/son oynanan kayıtlarının kimliği (`/games/<slug>`) değişmedi. Saklamalı kiracıda ve modülsüz kurulumda davranış aynıdır.
+
+**Operatör için:** yapılandırma yok. Modül yazarları için `docs/product/13-product-module-api.md` → Client manifest `gameRoute`.
+
 ### Spor bahsi olmayan kurulumda sahte `sync_health` alarmı yok (D-10)
 
 **Düzeltildi**
