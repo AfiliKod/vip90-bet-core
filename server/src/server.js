@@ -18,7 +18,7 @@ import mongoose from 'mongoose';
 import { createApp, providerCorsOptions } from './app.js';
 import { connectDB } from './db.js';
 import { initSocket } from './socket/handler.js';
-import { startMonitor } from './services/syncHealth.js';
+import { startMonitor, markFeedStarted } from './services/syncHealth.js';
 import { startCleanupJob } from './jobs/cleanup.js';
 import { startBonusExpiryJob } from './jobs/bonusExpiry.js';
 import { startTournamentsJob } from './jobs/tournaments.js';
@@ -108,10 +108,13 @@ try {
 let startOddsSourceLiveSync = () => {};
 let startOddsSourceUpcomingSync = () => {};
 let startStatusTransition = () => {};
+// Whether the odds sync jobs exist here: without them syncHealth never watches the odds feeds (D-10).
+let oddsSyncJobsLoaded = false;
 try {
   ({ startOddsSourceLiveSync } = await import('./premium/betting/jobs/oddsSourceLiveSync.js'));
   ({ startOddsSourceUpcomingSync } = await import('./premium/betting/jobs/oddsSourceUpcomingSync.js'));
   ({ startStatusTransition } = await import('./premium/betting/jobs/statusTransition.js'));
+  oddsSyncJobsLoaded = true;
 } catch {
   // Bahis sonuçlandırma motoru bu kurulumda mevcut değil.
 }
@@ -274,6 +277,11 @@ function startPlatformSchedulers() {
     .catch((err) => console.error('startScheduledSmsJob error:', err.message));
   startWalletCallbackRetryWorker();
   startStatusTransition(io);
+  if (oddsSyncJobsLoaded) {
+    // The feeds are watched from their jobs' start (and only while sports betting is offered somewhere).
+    markFeedStarted('live');
+    markFeedStarted('upcomingOdds');
+  }
   startOddsSourceLiveSync(io);
   startOddsSourceUpcomingSync(io);
   startDemoJobs()

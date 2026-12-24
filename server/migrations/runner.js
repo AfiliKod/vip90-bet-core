@@ -93,23 +93,31 @@ export function createMigrationRunner({ migrations, getApplied, markApplied }) {
    *   install now (the next run would return `{ deferred: true }` and leave it pending);
    * - `beyondTarget`: not recorded, above `targetVersion` (CORE migrations only);
    * - `unknown`: recorded names no discovered migration carries (a removed module, a renamed file).
-   * The probe is evaluated against the database as it is now: a precondition that an earlier
-   * pending migration of the same run would establish (for example a default tenant) is still
-   * reported as deferred until that migration has run.
+   * The probe is evaluated against the database as it is now. A migration whose precondition is
+   * established by another migration declares it in `establishedBy` (migration names): when its
+   * probe defers but one of those is listed pending earlier in the same run, it is listed as
+   * `pending` with `after` (the last such migration) and `reason` (why it would defer if run now),
+   * because the run re-checks it after that migration. Without `establishedBy` a precondition an
+   * earlier pending migration would establish is still reported as deferred.
    * @param {{ targetVersion?: string }} [opts]
    */
   async function report({ targetVersion } = {}) {
     const recorded = await getApplied();
     const appliedSet = new Set(recorded);
     const out = { applied: [], pending: [], deferred: [], beyondTarget: [], unknown: [] };
+    const pendingNames = new Set();
     for (const m of sorted) {
       const entry = { name: m.name, version: m.version, module: m.module ?? null };
       if (appliedSet.has(m.name)) out.applied.push(entry);
       else if (!withinTarget(m, targetVersion)) out.beyondTarget.push(entry);
       else {
         const reason = typeof m.deferredReason === 'function' ? await m.deferredReason() : null;
-        if (reason) out.deferred.push({ ...entry, reason: String(reason) });
-        else out.pending.push(entry);
+        const after = reason ? (m.establishedBy ?? []).filter(n => pendingNames.has(n)).at(-1) : undefined;
+        if (reason && !after) out.deferred.push({ ...entry, reason: String(reason) });
+        else {
+          out.pending.push(after ? { ...entry, after, reason: String(reason) } : entry);
+          pendingNames.add(m.name);
+        }
       }
     }
     const known = new Set(sorted.map(m => m.name));

@@ -18,6 +18,21 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Spor bahsi olmayan kurulumda sahte `sync_health` alarmı yok (D-10)
+
+**Düzeltildi**
+- `services/syncHealth.js` spor bahsi sunulmayan ya da oran sync işleri hiç çalışmayan bir kurulumda (ör. yalnız NC'li, sporu olmayan bir platform) iki dakikalık ısınmadan sonra `[CRITICAL] sync_health: live senkronizasyonu … güncellenmiyor` / `upcomingOdds …` logluyor ve alarm üretiyordu. Artık yalnız çalışması beklenen feed izlenir: feed, sync işi bu süreçte başladığında (`server.js` bahis motorunu yüklediyse `markFeedStarted`) ya da ilk raporunda izlemeye girer ve yalnız spor bahsi bir yerde sunuluyorsa izlenir (`services/syncFeedExpectation.js`: tek modda kurulumun `betting` modülü açık ve lisanslı; çok modda feed platform genelidir, en az bir aktif kiracıda `betting` açıksa). Aksi halde durum `disabled` olur: alarm yok, CRITICAL log yok. Başlamış ve beklenen bir feed durursa eskisi gibi alarm ve bahis kapısı. Beklenti her izleme turunda (30 sn) yeniden okunur; okunamazsa son bilinen değer kalır. Spor sonradan açılırsa feed yeni bir ısınma süresiyle izlenir.
+- Bahis kapısı (`FEED_STALE`) yalnız spor hiçbir yerde sunulmuyorken gevşer; spor sunuluyor ama feed hiç başlamadıysa kupon eskisi gibi bayat oranla kabul edilmez.
+
+**Operatör için:** yapılandırma yok. `/api/health/status` `sync.<feed>.state` artık `disabled` da olabilir (izlenmeyen feed).
+
+### Göç listesi: önceki bir göçün kurduğu ön koşul (`establishedBy`)
+
+**Düzeltildi**
+- `node server/scripts/migrate.js --list` bir göçün ön koşulunu veritabanının şimdiki haline göre okuyordu: aynı koşunun daha önceki bir göçü ön koşulu kuracaksa (ör. platform rollerini) göç `deferred` listeleniyor, ardından aynı koşu onu uyguluyordu (NC `nc:0013`, yükseltme satırı U7). Bir göç artık ön koşulunu kuran göçleri `establishedBy` (göç adları) ile bildirebilir; bunlardan biri aynı koşuda daha önce `pending` ise göç `pending` listelenir, `after` (o göç) ve `reason` (şimdi neden erteleneceği) taşır; metin çıktısı `runs after <id>` yazar. `establishedBy` bildirmeyen göçler eskisi gibi şimdiki duruma göre sınıflanır. Keşif `establishedBy`'ı göç adı dizisi değilse reddeder.
+
+**Operatör için:** yapılandırma yok. `--list --json` tüketicileri `pending` girdilerinde isteğe bağlı `after` / `reason` alanlarını görebilir. `docs/product/01`.
+
 ### Yükseltme düzeltmeleri: port'suz Domain, çok modda yerel `key_1`, denetim TTL'i
 
 **Düzeltildi**

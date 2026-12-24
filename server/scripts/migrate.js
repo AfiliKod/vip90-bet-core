@@ -29,7 +29,9 @@ function printReport(report) {
     return;
   }
   for (const m of report.applied) console.log(`applied   ${m.name} (${m.version})`);
-  for (const m of report.pending) console.log(`pending   ${m.name} (${m.version})`);
+  for (const m of report.pending) {
+    console.log(`pending   ${m.name} (${m.version})${m.after ? `: runs after ${m.after} (now: ${m.reason})` : ''}`);
+  }
   for (const m of report.deferred) console.log(`deferred  ${m.name} (${m.version}): ${m.reason}`);
   for (const m of report.beyondTarget) console.log(`beyond    ${m.name} (${m.version}): above --to ${targetVersion}`);
   for (const name of report.unknown) console.log(`unknown   ${name}: recorded, but no installed migration has this name`);

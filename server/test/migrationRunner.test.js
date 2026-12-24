@@ -143,6 +143,52 @@ describe('createMigrationRunner report() — list mode (U7)', () => {
     multi = true;
     assert.deepStrictEqual((await runner.report()).pending.map(m => m.name), ['b']);
   });
+
+  test('establishedBy: a deferral an earlier pending migration resolves is listed as pending after it', async () => {
+    const recorded = [];
+    let roles = false;
+    const probe = () => (roles ? null : 'roles do not exist yet');
+    const runner = createMigrationRunner({
+      migrations: [
+        { ...mig('0.1.0', 'seed_roles'), up: async () => { roles = true; } },
+        { ...mig('0.2.0', 'mode_only'), deferredReason: () => 'multi only', up: async () => ({ deferred: true }) },
+        { version: '0.1.0', name: 'mod:0001_needs_roles', module: 'mod', sourceRank: 1,
+          establishedBy: ['mode_only', 'seed_roles'], deferredReason: probe,
+          up: async () => (roles ? undefined : { deferred: true }) },
+        { version: '0.1.0', name: 'mod:0002_no_link', module: 'mod', sourceRank: 1, deferredReason: probe,
+          up: async () => (roles ? undefined : { deferred: true }) },
+      ],
+      getApplied: async () => [...recorded],
+      markApplied: async (m) => { recorded.push(m.name); },
+    });
+    const before = await runner.report();
+    // The deferred `mode_only` is not counted; `seed_roles` is pending earlier in the run.
+    assert.deepStrictEqual(before.pending, [
+      { name: 'seed_roles', version: '0.1.0', module: null },
+      { name: 'mod:0001_needs_roles', version: '0.1.0', module: 'mod', after: 'seed_roles', reason: 'roles do not exist yet' },
+    ]);
+    // Without establishedBy the probe is read against the database as it is now.
+    assert.deepStrictEqual(before.deferred.map(m => m.name), ['mode_only', 'mod:0002_no_link']);
+    const run = await runner.applyAll();
+    assert.deepStrictEqual(run.applied.map(m => m.name), ['seed_roles', 'mod:0001_needs_roles', 'mod:0002_no_link']);
+    const after = await runner.report();
+    assert.deepStrictEqual(after.pending, []);
+    assert.deepStrictEqual(after.deferred.map(m => m.name), ['mode_only']);
+  });
+
+  test('establishedBy: a migration that already ran does not turn a deferral into pending', async () => {
+    const runner = createMigrationRunner({
+      migrations: [
+        mig('0.1.0', 'seed_roles'),
+        { ...mig('0.2.0', 'needs_roles'), establishedBy: ['seed_roles'], deferredReason: () => 'roles missing' },
+      ],
+      getApplied: async () => ['seed_roles'],
+      markApplied: async () => {},
+    });
+    const r = await runner.report();
+    assert.deepStrictEqual(r.pending, []);
+    assert.deepStrictEqual(r.deferred, [{ name: 'needs_roles', version: '0.2.0', module: null, reason: 'roles missing' }]);
+  });
 });
 
 describe('createApplyMigration — registerUpdateHandler bağlantısı', () => {
