@@ -18,6 +18,13 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Göç listesi: önceki bir göçün kurduğu ön koşul (`establishedBy`)
+
+**Düzeltildi**
+- `node server/scripts/migrate.js --list` bir göçün ön koşulunu veritabanının şimdiki haline göre okuyordu: aynı koşunun daha önceki bir göçü ön koşulu kuracaksa (ör. platform rollerini) göç `deferred` listeleniyor, ardından aynı koşu onu uyguluyordu (NC `nc:0013`, yükseltme satırı U7). Bir göç artık ön koşulunu kuran göçleri `establishedBy` (göç adları) ile bildirebilir; bunlardan biri aynı koşuda daha önce `pending` ise göç `pending` listelenir, `after` (o göç) ve `reason` (şimdi neden erteleneceği) taşır; metin çıktısı `runs after <id>` yazar. `establishedBy` bildirmeyen göçler eskisi gibi şimdiki duruma göre sınıflanır. Keşif `establishedBy`'ı göç adı dizisi değilse reddeder.
+
+**Operatör için:** yapılandırma yok. `--list --json` tüketicileri `pending` girdilerinde isteğe bağlı `after` / `reason` alanlarını görebilir. `docs/product/01`.
+
 ### Yükseltme düzeltmeleri: port'suz Domain, çok modda yerel `key_1`, denetim TTL'i
 
 **Düzeltildi**

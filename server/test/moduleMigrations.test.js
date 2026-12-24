@@ -20,6 +20,8 @@ let alphaDir;
 let betaDir;
 let emptyDir;
 let badDir;
+let linkedDir;
+let badLinkDir;
 let filePath;
 
 const migrationSource = (version, extra = '') => `export default { version: '${version}', ${extra} async up() {} };\n`;
@@ -38,6 +40,11 @@ before(async () => {
   await writeFile(path.join(betaDir, 'notes.txt'), 'not a migration\n');
   await writeFile(path.join(alphaDir, '0001_alpha.js'), migrationSource('9.9.9'));
   await writeFile(path.join(badDir, '0001_bad.js'), 'export default { up() {} };\n');
+  linkedDir = path.join(tmp, 'linked');
+  badLinkDir = path.join(tmp, 'badlink');
+  await Promise.all([linkedDir, badLinkDir].map(d => mkdir(d, { recursive: true })));
+  await writeFile(path.join(linkedDir, '0001_linked.js'), migrationSource('0.0.1', "establishedBy: ['0001_first'],"));
+  await writeFile(path.join(badLinkDir, '0001_badlink.js'), migrationSource('0.0.1', "establishedBy: '0001_first',"));
   filePath = path.join(tmp, 'file.js');
   await writeFile(filePath, '');
 });
@@ -104,6 +111,14 @@ describe('discoverMigrations with product modules', () => {
     await assert.rejects(() => discoverMigrations(coreDir, {
       modules: [{ key: 'beta', migrationsDir: betaDir }, { key: 'beta', migrationsDir: alphaDir }],
     }), /Duplicate module migrations source/);
+  });
+
+  test('establishedBy is carried through, null when absent, and must be an array of names', async () => {
+    const found = await discoverMigrations(coreDir, { modules: [{ key: 'linked', migrationsDir: linkedDir }] });
+    assert.deepEqual(found.find(m => m.name === 'linked:0001_linked').establishedBy, ['0001_first']);
+    assert.ok(found.filter(m => m.module === null).every(m => m.establishedBy === null));
+    await assert.rejects(() => discoverMigrations(coreDir, { modules: [{ key: 'badlink', migrationsDir: badLinkDir }] }),
+      /badlink:0001_badlink .*establishedBy/);
   });
 
   test('a module file that breaks the contract is an error naming the module', async () => {

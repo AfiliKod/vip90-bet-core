@@ -34,6 +34,9 @@ const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
  * A file that does not meet the `{ version, up }` contract is an ERROR, never skipped.
  * Optional `deferredReason()`: a read-only probe returning why `up()` would defer now
  * (`{ deferred: true }`), or null; the runner's list mode (`report()`) uses it.
+ * Optional `establishedBy`: names of migrations (CORE or module) whose run establishes the
+ * precondition `deferredReason()` checks; list mode then reports the migration as pending after
+ * such a migration when that one is pending earlier in the same run.
  */
 async function loadDefinition(dir, file, label) {
   const mod = await import(pathToFileURL(path.join(dir, file)).href);
@@ -41,8 +44,14 @@ async function loadDefinition(dir, file, label) {
   if (!def || typeof def.version !== 'string' || typeof def.up !== 'function') {
     throw new Error(`Geçersiz migration dosyası: ${label} — { version, up } sözleşmesine uymuyor`);
   }
+  if (def.establishedBy !== undefined
+    && !(Array.isArray(def.establishedBy) && def.establishedBy.every(n => typeof n === 'string' && n))) {
+    throw new Error(`Geçersiz migration dosyası: ${label} — establishedBy must be an array of migration names`);
+  }
   return def;
 }
+
+const establishedByOf = (def) => (def.establishedBy ? Object.freeze([...def.establishedBy]) : null);
 
 async function migrationFiles(dir) {
   return (await readdir(dir)).filter(isMigrationFile).sort(byCodeUnit);
@@ -68,7 +77,7 @@ export async function installedModuleMigrationSources() {
  *   `modules`: the product module sources to include. When omitted, the
  *   installed modules are discovered, but only for the real CORE directory: a
  *   caller that passes its own `dir` gets that directory alone.
- * @returns {Promise<{ version: string, name: string, description: string, up: Function, deferredReason: Function|null, module: string|null, sourceRank: number }[]>}
+ * @returns {Promise<{ version: string, name: string, description: string, up: Function, deferredReason: Function|null, establishedBy: string[]|null, module: string|null, sourceRank: number }[]>}
  *   `module` is the module key (`null` for CORE); `sourceRank` is 0 for CORE and
  *   1.. for modules in key order (the runner orders by it first).
  */
@@ -82,6 +91,7 @@ export async function discoverMigrations(dir = DEFAULT_DIR, { modules } = {}) {
       description: def.description || '',
       up: def.up,
       deferredReason: typeof def.deferredReason === 'function' ? def.deferredReason : null,
+      establishedBy: establishedByOf(def),
       module: null,
       sourceRank: 0,
     });
@@ -107,6 +117,7 @@ export async function discoverMigrations(dir = DEFAULT_DIR, { modules } = {}) {
         description: def.description || '',
         up: def.up,
         deferredReason: typeof def.deferredReason === 'function' ? def.deferredReason : null,
+        establishedBy: establishedByOf(def),
         module: key,
         sourceRank: index + 1,
       });
