@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [3.0.0] — 2026-12-24
+
 ### Spor bahsi olmayan kurulumda sahte `sync_health` alarmı yok (D-10)
 
 **Düzeltildi**
