@@ -20,6 +20,7 @@ import CurrencyLoader from './utils/CurrencyLoader.jsx';
 import GuestRoute from './components/GuestRoute';
 import ToastSystem from './components/ToastSystem';
 import AgeGateHost from './components/games/AgeGateHost';
+import InhouseGameRoute from './components/games/InhouseGameRoute';
 import Navbar from './components/Navbar';
 import BottomNav from './components/BottomNav';
 import Layout from './components/Layout';
@@ -189,23 +190,23 @@ export default function App() {
         <Route path="/casino" element={<Layout><ModuleGate module="casino-content"><Suspense fallback={<PageLoader />}><HomePage /></Suspense></ModuleGate></Layout>} />
         <Route path="/igames/:gameId" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><IgamesGame /></Suspense></ProtectedRoute>} />
         <Route path="/responsible-gaming" element={<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><ResponsibleGamingLimits /></Suspense></Layout></ProtectedRoute>} />
-        <Route path="/games/crash" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="crash" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/mines" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="mines" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/plinko" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="plinko" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/dice" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="dice" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/limbo" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="limbo" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/crazywheel" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="crazywheel" /></Suspense></ProtectedRoute>} />
+        <Route path="/games/crash" element={<InhouseGameRoute gameId="crash"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="crash" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/mines" element={<InhouseGameRoute gameId="mines"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="mines" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/plinko" element={<InhouseGameRoute gameId="plinko"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="plinko" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/dice" element={<InhouseGameRoute gameId="dice"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="dice" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/limbo" element={<InhouseGameRoute gameId="limbo"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="limbo" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/crazywheel" element={<InhouseGameRoute gameId="crazywheel"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="crazywheel" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
         {/* Wheel yayından kalktı (yerine Crazy Wheel): favorilerdeki eski bağlantı ölü kalmasın. */}
         <Route path="/games/wheel" element={<Navigate to="/games/crazywheel" replace />} />
-        <Route path="/games/hilo" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="hilo" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/keno" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="keno" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/blackjack" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="blackjack" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/roulette" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="roulette" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/baccarat" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="baccarat" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/videopoker" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="videopoker" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/dragontiger" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="dragontiger" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/coinflip" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="coinflip" /></Suspense></ProtectedRoute>} />
-        <Route path="/games/kingofmoney" element={<ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="kingofmoney" /></Suspense></ProtectedRoute>} />
+        <Route path="/games/hilo" element={<InhouseGameRoute gameId="hilo"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="hilo" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/keno" element={<InhouseGameRoute gameId="keno"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="keno" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/blackjack" element={<InhouseGameRoute gameId="blackjack"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="blackjack" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/roulette" element={<InhouseGameRoute gameId="roulette"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="roulette" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/baccarat" element={<InhouseGameRoute gameId="baccarat"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="baccarat" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/videopoker" element={<InhouseGameRoute gameId="videopoker"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="videopoker" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/dragontiger" element={<InhouseGameRoute gameId="dragontiger"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="dragontiger" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/coinflip" element={<InhouseGameRoute gameId="coinflip"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="coinflip" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
+        <Route path="/games/kingofmoney" element={<InhouseGameRoute gameId="kingofmoney"><ProtectedRoute><Suspense fallback={<PageLoader />}><InhouseGameLauncher gameId="kingofmoney" /></Suspense></ProtectedRoute></InhouseGameRoute>} />
         <Route path="/my-bets" element={<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><MyBets /></Suspense></Layout></ProtectedRoute>} />
         <Route path="/favorites" element={<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><Favorites /></Suspense></Layout></ProtectedRoute>} />
         <Route path="/recently-played" element={<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><RecentlyPlayed /></Suspense></Layout></ProtectedRoute>} />

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from '../i18n';
 import { useGameActivityStore } from '../store/gameActivityStore';
 import { useLicensedIgamesGames } from '../hooks/useLicensedIgamesGames';
+import { useGameHref } from '../hooks/useGameHref';
 import { getInhouseGames } from '../data/inhouseGames';
 import GameActivityGrid from '../components/gameActivity/GameActivityGrid';
 
@@ -12,6 +13,7 @@ export default function Favorites() {
   const ensureLoaded = useGameActivityStore(s => s.ensureLoaded);
   const { games: igamesGames, loading: igamesLoading } = useLicensedIgamesGames();
   const inhouseGames = useMemo(() => getInhouseGames(t), [t]);
+  const gameHref = useGameHref();
 
   useEffect(() => { ensureLoaded(); }, [ensureLoaded]);
 
@@ -20,7 +22,7 @@ export default function Favorites() {
       .map(f => {
         if (f.kind === 'inhouse') {
           const g = inhouseGames.find(x => x.path === f.gameId);
-          return g ? { kind: 'inhouse', id: g.id, name: g.name, image: g.image, accent: g.accent, to: g.path } : null;
+          return g ? { kind: 'inhouse', id: g.id, name: g.name, image: g.image, accent: g.accent, to: gameHref(g.path) } : null;
         }
         const g = igamesGames.find(x => x.game_code === f.gameId);
         return g ? {
@@ -29,7 +31,7 @@ export default function Favorites() {
         } : null;
       })
       .filter(Boolean);
-  }, [favorites, inhouseGames, igamesGames]);
+  }, [favorites, inhouseGames, igamesGames, gameHref]);
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">

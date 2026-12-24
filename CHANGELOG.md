@@ -18,6 +18,27 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Modül CSP kaynaklı sayfalarda COOP cüzdan açılır pencerelerine izin verir
+
+**Düzeltildi**
+- Yanıtlar helmet'in varsayılan `Cross-Origin-Opener-Policy: same-origin` başlığını taşıyordu; NC kiracısında Privy üzerinden gelen Coinbase Wallet ve Base Account SDK'ları açılır pencerelerinin açan sayfayla bağını koparan bu değerle çalışmadıklarını logluyordu. Ürün modülünün CSP kaynaklarını (`cspDirectives`, NC'de Privy / WalletConnect / Pimlico / kiracı RPC'si) alan sayfa artık `same-origin-allow-popups` ile sunulur (`server/src/seo/http.js` `createModuleCsp`, `MODULE_PAGE_OPENER_POLICY`). Diğer her yanıt (modülsüz kiracı, platform host'u, `/api`, yalnız SEO analytics host'larının genişlettiği sayfa, geliştirme ortamı) `same-origin` kalır.
+
+**Operatör için:** yapılandırma yok. `docs/product/13-product-module-api.md` → Module CSP sources.
+
+### İstemcinin iptal ettiği istek 500 "stream is not readable" olarak loglanmaz
+
+**Düzeltildi**
+- Sayfa açılışında `POST /api/igames/games` sunucu logunda `[error] 500 SERVER_ERROR … stream is not readable` (raw-body → body-parser `jsonParser`) üretiyordu. Gövde iki kez okunmuyordu: her JSON ayrıştırıcısı isteği ayrıştırılmış işaretler ve tek bir body-parser kopyası var. Tarayıcı isteği iptal ettiğinde (sayfa açılışında yeniden yükleme ya da gezinme, iptali ileten vekil sunucu) istek, ayrıştırıcının önündeki asenkron katmanlarda (kiracı host'u, ürün modu, hız sınırı) beklerken soket kapanıyor; ayrıştırıcı başladığında akış zaten yok edilmiş oluyor ve raw-body bunu 500 olarak bildiriyordu. Hata işleyici artık kapanmış bir istekteki `stream.not.readable` / `request.aborted` hatasını istemci olayı sayar: 400 `REQUEST_ABORTED` (kimseye ulaşmaz) ve log satırı yok. Canlı bir istekteki `stream.not.readable` (gerçek ikinci okuma) eskisi gibi loglanan 500'dür (`middleware/error.js` `isClientAbortedBody`).
+
+**Operatör için:** yapılandırma yok. Bu satırlar 5xx alarmlarına artık girmez.
+
+### NC kiracısında in-house oyun girişleri NC oyun yoluna gider
+
+**Düzeltildi**
+- Saklamasız (NC) bir kiracıda ana sayfa ve casino lobisindeki "Özel Oyunlar" kartları, arama sonuçları, Favoriler, Son Oynananlar ve hero slaytları `/games/<slug>`'a gidiyor, bu da kiracıda etkin olmayan saklamalı in-house modülünün "In-house Oyunlar modülü gerekli" ekranında bitiyordu. Bağlantı hedefi artık tek bir çözücüden gelir (`hooks/useGameHref.js` → istemci kaydı `gamePath(slug, mode)`): kurulu bir modül istemci manifestindeki yeni `gameRoute(slug, mode)` kancasıyla kendi oyun yolunu verebilir (NC modülü: `/nc/play/<slug>`), vermezse `/games/<slug>` kalır. Doğrudan `/games/<slug>` ziyareti `InhouseGameRoute` ile aynı yanıta yönlenir (sorgu ve hash korunur); `gameRoute` kancalı bir modül kuruluyken mod henüz bilinmiyorsa saklamalı launcher hiç bağlanmaz. Favori/son oynanan kayıtlarının kimliği (`/games/<slug>`) değişmedi. Saklamalı kiracıda ve modülsüz kurulumda davranış aynıdır.
+
+**Operatör için:** yapılandırma yok. Modül yazarları için `docs/product/13-product-module-api.md` → Client manifest `gameRoute`.
+
 ### Spor bahsi olmayan kurulumda sahte `sync_health` alarmı yok (D-10)
 
 **Düzeltildi**
