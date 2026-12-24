@@ -2,6 +2,84 @@ import GameSettings from '../models/GameSettings.js';
 import { createError } from '../middleware/error.js';
 
 /**
+ * RTP cap (platform-wide, every tenant and operator): a game setting that lets the analytic RTP
+ * reach 99 % is refused with `400 RTP_EXCEEDS_CAP`, the code the in-house provider's operator
+ * route answers with. Two layers, one rule:
+ *
+ * 1. Field bounds. The `min`/`max` of every RTP-affecting field in `models/GameSettings.js` keeps
+ *    the RTP below the cap on its own (house-edge fields by their minimum, payout fields by their
+ *    maximum). A write outside them is refused before anything is read; the RTP side answers
+ *    `RTP_EXCEEDS_CAP`, the other side `INVALID_RANGE`.
+ * 2. Analytic RTP. The paytables and exact probabilities belong to the optional in-house provider
+ *    (`math/rtpCaps.js`, `assertRtpCap`). When it is installed, the merged settings (stored values
+ *    plus the write) must keep its computed RTP below 99 %, so CORE and the provider compute the
+ *    same number. Without the provider there are no in-house games to play and layer 1 applies.
+ */
+export const RTP_CAP_ERROR_CODE = 'RTP_EXCEEDS_CAP';
+
+let rtpCaps = null;
+try {
+  rtpCaps = await import('../premium/inhouse-provider/math/rtpCaps.js');
+} catch (error) {
+  // The in-house provider is not installed in this checkout; a broken installed module still fails.
+  if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+}
+
+/** Whether the provider's analytic RTP check is available (the in-house provider is installed). */
+export function analyticRtpCapAvailable() {
+  return rtpCaps !== null;
+}
+
+// Lower value = higher RTP for house-edge fields; higher value = higher RTP for payout fields.
+const RTP_RAISED_BY_LOWER = /HouseEdgePercent$/;
+const RTP_RAISED_BY_HIGHER = /(PayoutFactor|PayoutScale|PayoutMult|Multiplier|Mult|MaxPayout)$/;
+
+/** Schema bounds `{ lo, hi }` of a numeric GameSettings field, or null when it has none. */
+export function gameSettingBounds(field) {
+  const path = GameSettings.schema.path(field);
+  if (!path || path.instance !== 'Number') return null;
+  const { min: lo, max: hi } = path.options;
+  if (lo === undefined && hi === undefined) return null;
+  return { lo, hi };
+}
+
+/** Refuse a write whose numeric fields leave their schema bounds (layer 1 above). */
+function assertFieldBounds(updateData) {
+  for (const [field, raw] of Object.entries(updateData)) {
+    const bounds = gameSettingBounds(field);
+    if (!bounds) continue;
+    const { lo, hi } = bounds;
+    const range = hi === undefined ? `en az ${lo}` : `${lo}-${hi}`;
+    const value = typeof raw === 'number' ? raw : Number(raw);
+    if (raw === null || raw === '' || typeof raw === 'boolean' || !Number.isFinite(value)) {
+      throw createError(400, 'INVALID_RANGE', `${field} sayı olmalı (${range})`);
+    }
+    const belowLo = lo !== undefined && value < lo;
+    const aboveHi = hi !== undefined && value > hi;
+    if (!belowLo && !aboveHi) continue;
+    const raisesRtp = (belowLo && RTP_RAISED_BY_LOWER.test(field)) || (aboveHi && RTP_RAISED_BY_HIGHER.test(field));
+    if (raisesRtp) {
+      throw createError(400, RTP_CAP_ERROR_CODE, `${field} (${value}) RTP tavanını (%99) aşar; izin verilen aralık ${range}`);
+    }
+    throw createError(400, 'INVALID_RANGE', `${field} ${range} aralığında olmalı`);
+  }
+}
+
+/** Refuse a write whose merged settings reach the analytic RTP cap (layer 2 above). */
+function assertAnalyticRtpCap(gameId, settings, updateData) {
+  if (!rtpCaps) return;
+  const stored = typeof settings?.toObject === 'function' ? settings.toObject() : { ...(settings || {}) };
+  try {
+    rtpCaps.assertRtpCap(gameId, { ...stored, ...updateData }, updateData);
+  } catch (error) {
+    if (error?.code === RTP_CAP_ERROR_CODE || error?.code === 'INVALID_RANGE') {
+      throw createError(400, error.code, error.message);
+    }
+    throw error;
+  }
+}
+
+/**
  * Initialize default game settings if not exist
  */
 export async function initDefaultGameSettings() {
@@ -238,28 +316,6 @@ export async function updateGameSettings(gameId, updates, adminId, options = {})
     throw createError(400, 'NO_VALID_FIELDS', 'Güncellenecek geçerli alan yok');
   }
 
-  // Validate ranges
-  if (updateData.crashHouseEdgePercent !== undefined) {
-    if (updateData.crashHouseEdgePercent < 0 || updateData.crashHouseEdgePercent > 50) {
-      throw createError(400, 'INVALID_RANGE', 'Crash house edge 0-50 aralığında olmalı');
-    }
-  }
-  if (updateData.rouletteHouseEdgePercent !== undefined) {
-    if (updateData.rouletteHouseEdgePercent < 0 || updateData.rouletteHouseEdgePercent > 10) {
-      throw createError(400, 'INVALID_RANGE', 'Roulette house edge 0-10 aralığında olmalı');
-    }
-  }
-  // Coin Flip — ödeme çarpanı koruması: RTP = %50 × mult. Tavan 2.0 → 1.96
-  // (Burak onayı 2026-10-22, madde 7): tavan = default ⇒ operatör yalnız AŞAĞI
-  // oynayabilir; mult > 1.96 yazılamaz olduğu için %100+ RTP (house edge
-  // negatif) vak'ası kapandı. ONAYLI değer 1.96 (RTP %98.00) — tavan değişikliği
-  // dışında spec toleransı hükmü saklı: tabana doğru ∓0.5 pp RTP'lik hareketler
-  // Game Math yeniden onayı gerektirmez.
-  if (updateData.coinflipPayoutMult !== undefined) {
-    if (updateData.coinflipPayoutMult < 1.8 || updateData.coinflipPayoutMult > 1.96) {
-      throw createError(400, 'INVALID_RANGE', 'Coin Flip ödeme çarpanı 1.8-1.96 aralığında olmalı');
-    }
-  }
   if (updateData.crashMinBet !== undefined && updateData.crashMinBet <= 0) {
     throw createError(400, 'INVALID_RANGE', 'Min bet pozitif olmalı');
   }
@@ -267,10 +323,9 @@ export async function updateGameSettings(gameId, updates, adminId, options = {})
     throw createError(400, 'INVALID_RANGE', 'Max bet min betten büyük olmalı');
   }
 
-  // Mines/Dice/Limbo/HiLo/Dragon Tiger — minBet/maxBet çapraz kontrolü.
-  // Tekil alan aralıkları (ör. payoutFactor 0.5-0.99) zaten şema seviyesinde
-  // (models/GameSettings.js) min/max ile korunuyor; burada yalnızca
-  // şemanın ifade edemediği çapraz alan kısıtı (max >= min) kontrol ediliyor.
+  // Mines/Dice/Limbo/HiLo/Dragon Tiger — minBet/maxBet çapraz kontrolü (şemanın
+  // ifade edemediği max >= min kısıtı). Tekil alan aralıkları (house edge, ödeme
+  // çarpanları, Coin Flip 1.8-1.96 dahil) şemadan assertFieldBounds ile gelir.
   for (const prefix of ['mines', 'dice', 'limbo', 'hilo', 'dragonTiger', 'plinko', 'keno', 'baccarat', 'blackjack', 'vp', 'coinflip', 'kingofmoney', 'crazywheel']) {
     const minKey = `${prefix}MinBet`;
     const maxKey = `${prefix}MaxBet`;
@@ -282,8 +337,11 @@ export async function updateGameSettings(gameId, updates, adminId, options = {})
     }
   }
 
+  assertFieldBounds(updateData);
+
   const settings = await GameSettings.findOne({ gameId }).session(session);
   if (!settings) throw createError(404, 'NOT_FOUND', 'Oyun ayarları bulunamadı');
+  assertAnalyticRtpCap(gameId, settings, updateData);
 
   // Build change log
   const changes = [];
@@ -421,7 +479,7 @@ const OPERATOR_GAME_DEFAULTS = {
     coinflipMaxBet: 1000,
   },
   // King of Money — mühürlü matematik (math/kingOfMoneyMath.js), yalnız bet aralığı
-  // + isActive; 0.20–100. percentField/multField BİLEREK yok.
+  // + isActive; 0.20–100. Ödeme alanı BİLEREK yok.
   'inhouse-kingofmoney': {
     gameTitle: 'King of Money',
     kingofmoneyMinBet: 0.20,
@@ -429,7 +487,7 @@ const OPERATOR_GAME_DEFAULTS = {
   },
   // Crazy Wheel — Wheel'in yerine geçti; mühürlü matematik
   // (math/crazyWheelMath.js), yalnız bet aralığı + isActive; 1–1000.
-  // percentField/multField BİLEREK yok.
+  // Ödeme alanı BİLEREK yok.
   'inhouse-crazywheel': {
     gameTitle: 'Crazy Wheel',
     crazywheelMinBet: 1,
@@ -467,17 +525,14 @@ export async function getGameSettingsForOperator(operatorId, gameId) {
 
 // minKey/maxKey: her oyunun min/max bahis alan adları — jenerik çapraz
 // doğrulama (max >= min) ve jenerik bahis-aralığı kontrolü (instantGameEngine.js)
-// için. percentField: varsa [alan, min, max] — house-edge tipi tekil yüzde
-// alanlarının aralık kontrolü. multField: aynı mekanik, ödeme ÇARPANI alanları
-// için (Coin Flip): RTP = kazanma olasılığı × mult olduğundan çarpanın
-// güvenlik aralığı (tavan 1.96 = RTP tavanı %98.00; Burak onayı 2026-10-22)
-// burada tutulur.
+// için. Tekil alan aralıkları (house edge, ödeme çarpanları) burada değil,
+// şemada (models/GameSettings.js) durur ve assertFieldBounds ile doğrulanır.
 const GAME_FIELD_META = {
-  'inhouse-crash':       { minKey: 'crashMinBet', maxKey: 'crashMaxBet', percentField: ['crashHouseEdgePercent', 0, 50] },
-  'inhouse-roulette':    { minKey: 'rouletteMinBet', maxKey: 'rouletteMaxBet', percentField: ['rouletteHouseEdgePercent', 0, 10] },
+  'inhouse-crash':       { minKey: 'crashMinBet', maxKey: 'crashMaxBet' },
+  'inhouse-roulette':    { minKey: 'rouletteMinBet', maxKey: 'rouletteMaxBet' },
   'inhouse-mines':       { minKey: 'minesMinBet', maxKey: 'minesMaxBet' },
   'inhouse-dice':        { minKey: 'diceMinBet', maxKey: 'diceMaxBet' },
-  'inhouse-limbo':       { minKey: 'limboMinBet', maxKey: 'limboMaxBet', percentField: ['limboHouseEdgePercent', 0, 50] },
+  'inhouse-limbo':       { minKey: 'limboMinBet', maxKey: 'limboMaxBet' },
   'inhouse-hilo':        { minKey: 'hiloMinBet', maxKey: 'hiloMaxBet' },
   'inhouse-dragontiger': { minKey: 'dragonTigerMinBet', maxKey: 'dragonTigerMaxBet' },
   'inhouse-plinko':      { minKey: 'plinkoMinBet', maxKey: 'plinkoMaxBet' },
@@ -485,8 +540,8 @@ const GAME_FIELD_META = {
   'inhouse-baccarat':    { minKey: 'baccaratMinBet', maxKey: 'baccaratMaxBet' },
   'inhouse-blackjack':   { minKey: 'blackjackMinBet', maxKey: 'blackjackMaxBet' },
   'inhouse-videopoker':  { minKey: 'vpMinBet', maxKey: 'vpMaxBet' },
-  'inhouse-coinflip':    { minKey: 'coinflipMinBet', maxKey: 'coinflipMaxBet', multField: ['coinflipPayoutMult', 1.8, 1.96] },
-  // MÜHÜR: percentField/multField BİLEREK YOK — kingofmoney'nin ödemesi
+  'inhouse-coinflip':    { minKey: 'coinflipMinBet', maxKey: 'coinflipMaxBet' },
+  // MÜHÜR: ödeme alanı BİLEREK YOK — kingofmoney'nin ödemesi
   // math/kingOfMoneyMath.js sabitlerinde mühürlü (lk-rev1, ölçülen RTP o sabitlerle geçerli).
   'inhouse-kingofmoney':    { minKey: 'kingofmoneyMinBet', maxKey: 'kingofmoneyMaxBet' },
   // MÜHÜR: aynı sebep — crazyWheelMath.js sabitleri; provider'ın
@@ -541,25 +596,14 @@ const OPERATOR_ALLOWED_FIELDS = {
 function validateOperatorUpdate(gameId, updateData) {
   const meta = GAME_FIELD_META[gameId];
   if (!meta) return;
-  const { minKey, maxKey, percentField, multField } = meta;
-  if (percentField) {
-    const [field, lo, hi] = percentField;
-    if (updateData[field] !== undefined && (updateData[field] < lo || updateData[field] > hi)) {
-      throw createError(400, 'INVALID_RANGE', `${field} ${lo}-${hi} aralığında olmalı`);
-    }
-  }
-  if (multField) {
-    const [field, lo, hi] = multField;
-    if (updateData[field] !== undefined && (updateData[field] < lo || updateData[field] > hi)) {
-      throw createError(400, 'INVALID_RANGE', `${field} ${lo}-${hi} aralığında olmalı`);
-    }
-  }
+  const { minKey, maxKey } = meta;
   if (updateData[minKey] !== undefined && updateData[minKey] <= 0) {
     throw createError(400, 'INVALID_RANGE', 'Min bet pozitif olmalı');
   }
   if (updateData[maxKey] !== undefined && updateData[maxKey] < (updateData[minKey] || 0)) {
     throw createError(400, 'INVALID_RANGE', 'Max bet min betten büyük olmalı');
   }
+  assertFieldBounds(updateData);
 }
 
 /** Operatörün KENDİ RTP/min-max/timing ayarını güncellemesi için (bkz. provider/routes/operatorSettings.js). */
@@ -575,6 +619,7 @@ export async function updateOperatorGameSettings(operatorId, gameId, updates, op
   validateOperatorUpdate(gameId, updateData);
 
   const settings = await getOperatorGameSettings(operatorId, gameId);
+  assertAnalyticRtpCap(gameId, settings, updateData);
   const changes = [];
   for (const [key, newValue] of Object.entries(updateData)) {
     if (settings[key] !== newValue) {

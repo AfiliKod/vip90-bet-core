@@ -1,4 +1,5 @@
 import { useToastStore } from '../store/toastStore';
+import { toastMessage } from '../utils/toastMessage.js';
 const icons = { success: '✅', error: '❌', info: 'ℹ️', warning: '⚠️' };
 const colors = {
   success: 'border-success/30 bg-success/10',
@@ -13,7 +14,7 @@ export default function ToastSystem() {
       {toasts.map(t => (
         <div key={t.id} className={`flex items-center gap-2 px-4 py-3 rounded-xl border text-sm text-text-1 shadow-lg animate-fade-in ${colors[t.type] || colors.info}`}>
           <span>{icons[t.type] || icons.info}</span>
-          <span>{t.msg}</span>
+          <span>{toastMessage(t.msg)}</span>
         </div>
       ))}
     </div>

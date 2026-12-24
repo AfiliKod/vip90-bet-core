@@ -1,0 +1,12 @@
+{
+  "level": "platform",
+  "note": "Platform default. Reproduces the behaviour CORE enforced before the policy resolver: 18+ at registration and age confirmation, approved KYC before withdrawal (when the KYC module is enabled), no country, currency, product or deposit-cap restrictions.",
+  "rules": {
+    "blockedCountries": [],
+    "minimumAge": 18,
+    "kycRequiredFor": ["withdraw"],
+    "blockedProducts": [],
+    "depositLimits": { "daily": null, "weekly": null, "monthly": null },
+    "selfExclusionRequired": false
+  }
+}

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import crypto from 'crypto';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAuth, requireAdminAuth, requireAdmin } from '../middleware/auth.js';
 import { createError } from '../middleware/error.js';
 import { assertNoOpenIgamesSession } from '../services/igamesSessionGuard.js';
 import { requirePermission } from '../services/permissions.js';
@@ -19,8 +19,11 @@ import { formatMoney } from '../currency/index.js';
 import { CRYPTO_SETTINGS, shouldAutoCredit, shouldAutoProcessWithdraw } from '../config/crypto.js';
 import { updateDailyStats } from '../services/responsibleGaming.js';
 import { createTransaction, adjustBalance } from '../services/ledger.js';
+import { creditCryptoDeposit } from '../services/cryptoDeposits.js';
 import { withTransactionRetry } from '../utils/transactionRetry.js';
 import { hydrateCryptoSettings, nextDepositIndex } from '../services/cryptoSettings.js';
+import { getWalletScreeningGuard } from '../compliance/screening/guard.js';
+import { addressKind } from '../compliance/screening/address.js';
 
 const r = Router();
 r.use(requireAuth);
@@ -83,17 +86,60 @@ r.post('/check-deposit', enforceRiskCheck('deposit'), async (req, res, next) => 
     const rate     = CRYPTO_SETTINGS.usdtTryRate;
     const credited = [];
     const pendingApproval = [];
+    const screeningHeld = [];
 
+    // Wallet screening of each new deposit's source address (policy `walletScreening`). The money is
+    // already on chain, so a screened-out source is not refused but held: recorded, never credited.
+    // A provider that cannot answer (enforce) stops the whole check with 503 before anything is
+    // credited; the same transactions are looked at again on the next check.
+    const newTxs = [];
     for (const tx of txList) {
+      if (await CryptoDeposit.findOne({ txHash: tx.transaction_id })) continue;
+      newTxs.push(tx);
+    }
+    const held = new Set();
+    const guard = getWalletScreeningGuard();
+    for (const tx of newTxs) {
+      if (!addressKind(tx.from)) {
+        // No screenable source: held whenever screening is on (enforce), logged in report mode.
+        const out = await guard.check({ address: null, action: 'deposit', userId: user._id, unscreenable: true });
+        if (!out.allow) held.add(tx.transaction_id);
+        continue;
+      }
+      const out = await guard.check({ address: tx.from, action: 'deposit', userId: user._id });
+      if (out.allow) continue;
+      if (out.outcome === 'unavailable') return next(createError(503, 'SCREENING_UNAVAILABLE', 'wallet screening is temporarily unavailable'));
+      held.add(tx.transaction_id);
+    }
+
+    for (const tx of newTxs) {
       const txHash = tx.transaction_id;
-      const exists = await CryptoDeposit.findOne({ txHash });
-      if (exists) continue;
 
       const usdtRaw    = Number(tx.value);
       const usdtAmount = usdtRaw / 1_000_000;
       const tryAmount  = +(usdtAmount * rate).toFixed(2);
 
       if (tryAmount <= 0) continue;
+
+      if (held.has(txHash)) {
+        try {
+          await CryptoDeposit.create({
+            userId: user._id,
+            txHash,
+            fromAddress: tx.from || '',
+            toAddress: address,
+            usdtAmount,
+            creditedTRY: tryAmount,
+            status: 'screening_held',
+            creditedAt: null,
+          });
+          screeningHeld.push({ txHash, usdtAmount });
+          console.warn(`[crypto] ${user._id} → HELD by wallet screening: ${usdtAmount} USDT (tx:${txHash.slice(0, 12)})`);
+        } catch (e) {
+          if (e?.code !== 11000) console.error('[crypto] held deposit could not be recorded:', txHash, e.message);
+        }
+        continue;
+      }
 
       const autoCredit = shouldAutoCredit(usdtAmount);
 
@@ -105,10 +151,8 @@ r.post('/check-deposit', enforceRiskCheck('deposit'), async (req, res, next) => 
 
         if (autoCredit) {
           // Otomatik hesaba ekle (atomik; aynı txHash'in ikinci kez işlenmesini
-          // CryptoDeposit.txHash tekilliği ve işlem içi defter koruması engeller)
-          const adjusted = await adjustBalance(fresh._id, tryAmount, { session });
-          fresh.balance = adjusted.balanceAfter;
-
+          // CryptoDeposit.txHash tekilliği ve işlem içi defter koruması engeller).
+          // Defter yolu tek: services/cryptoDeposits.js (tarama tutması serbest bırakma da onu kullanır).
           const [dep] = await CryptoDeposit.create([{
             userId: fresh._id,
             txHash,
@@ -120,18 +164,10 @@ r.post('/check-deposit', enforceRiskCheck('deposit'), async (req, res, next) => 
             creditedAt: new Date(),
           }], { session });
 
-          await createTransaction({
-            userId: fresh._id,
-            type: 'crypto_deposit',
-            amount: tryAmount,
-            balanceBefore: balBefore,
-            balanceAfter: fresh.balance,
-            note: `USDT TRC20 ${usdtAmount.toFixed(2)} USDT (tx: ${txHash.slice(0, 12)}...)`,
-            status: 'completed',
-            cryptoDepositId: dep._id,
-            idempotencyKey: `crypto_deposit_${txHash}`,
-            source: 'system',
+          const creditedRow = await creditCryptoDeposit({
+            userId: fresh._id, txHash, usdtAmount, amount: tryAmount, depositId: dep._id,
           }, { session });
+          fresh.balance = creditedRow.balanceAfter;
 
           await session.commitTransaction();
           user.balance = fresh.balance;
@@ -178,7 +214,7 @@ r.post('/check-deposit', enforceRiskCheck('deposit'), async (req, res, next) => 
       }
     }
 
-    res.json({ credited, pendingApproval, newBalance: user.balance });
+    res.json({ credited, pendingApproval, ...(screeningHeld.length ? { screeningHeld } : {}), newBalance: user.balance });
   } catch (e) { next(e); }
 });
 
@@ -195,6 +231,10 @@ r.post('/withdraw-request', requireKycForWithdrawal(), enforceRiskCheck('withdra
     if (!/^T[A-Za-z0-9]{33}$/.test(address)) {
       return res.status(400).json({ error: 'Geçersiz TRC20 adresi' });
     }
+
+    // Wallet screening of the destination (policy `walletScreening`): enforce refuses with
+    // 403 SCREENING_DENIED, or 503 SCREENING_UNAVAILABLE when the provider cannot answer.
+    await getWalletScreeningGuard().assert({ address, action: 'withdraw', userId: req.user.id });
 
     const rate      = CRYPTO_SETTINGS.usdtTryRate;
     const tryNeeded = +(usdtAmount * rate).toFixed(2);

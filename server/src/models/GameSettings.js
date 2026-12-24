@@ -14,8 +14,12 @@ const schema = new mongoose.Schema({
   // etkilenmeden aynı koleksiyonda operatör-bazlı Crash dokümanları yaşayabilir.
   operatorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Operator', default: null, index: true },
   
-  // Crash settings
-  crashHouseEdgePercent: { type: Number, default: 20, min: 0, max: 50 }, // %20 = 1 in 5 instant crash
+  // RTP cap: every RTP-affecting range below keeps the analytic RTP under 99 % (house-edge fields by their
+  // minimum, payout fields by their maximum), the same ranges as the in-house provider's math/rtpCaps.js
+  // SETTINGS_RANGES. services/gameSettings.js validates writes against these bounds (RTP_EXCEEDS_CAP).
+
+  // Crash settings (min 2 % house edge keeps the 1.01x target below 99 % RTP)
+  crashHouseEdgePercent: { type: Number, default: 20, min: 2, max: 50 }, // %20 = 1 in 5 instant crash
   crashMinBet: { type: Number, default: 1, min: 0.01 },
   crashMaxBet: { type: Number, default: 50000, min: 1 },
   crashAutoCashoutEnabled: { type: Boolean, default: true },
@@ -23,57 +27,57 @@ const schema = new mongoose.Schema({
   crashWaitMs: { type: Number, default: 6000, min: 1000 }, // betting window
   crashShowMs: { type: Number, default: 3000, min: 500 }, // result display
   
-  // Roulette settings
-  rouletteHouseEdgePercent: { type: Number, default: 2.7, min: 0, max: 10 }, // European roulette ~2.7%
+  // Roulette settings (min 1.1 % house edge keeps RTP below 99 %)
+  rouletteHouseEdgePercent: { type: Number, default: 2.7, min: 1.1, max: 10 }, // European roulette ~2.7%
   rouletteMinBet: { type: Number, default: 1, min: 0.01 },
   rouletteMaxBet: { type: Number, default: 50000, min: 1 },
-  rouletteMaxPayout: { type: Number, default: 36 }, // straight up pays 36:1
+  rouletteMaxPayout: { type: Number, default: 36, min: 1, max: 36 }, // straight up pays 36:1
   rouletteWaitMs: { type: Number, default: 5000, min: 1000 }, // betting window
   rouletteSpinMs: { type: Number, default: 4800, min: 1000 }, // animation
   rouletteResultMs: { type: Number, default: 3000, min: 500 }, // result display
 
-  // Mines settings — payoutFactor = RTP (0.78 = %78)
-  minesPayoutFactor: { type: Number, default: 0.78, min: 0.5, max: 0.99 },
+  // Mines settings — payoutFactor = RTP (0.78 = %78; max 0.989 keeps RTP below 99 %)
+  minesPayoutFactor: { type: Number, default: 0.78, min: 0.5, max: 0.989 },
   minesMinBet: { type: Number, default: 1, min: 0.01 },
   minesMaxBet: { type: Number, default: 50000, min: 1 },
 
-  // Dice settings — payoutFactor = RTP (78 = %78, hedeften bağımsız sabit)
-  dicePayoutFactor: { type: Number, default: 78, min: 50, max: 99 },
+  // Dice settings — payoutFactor = RTP (78 = %78, hedeften bağımsız sabit; max 98.9 keeps RTP below 99 %)
+  dicePayoutFactor: { type: Number, default: 78, min: 50, max: 98.9 },
   diceMinBet: { type: Number, default: 1, min: 0.01 },
   diceMaxBet: { type: Number, default: 50000, min: 1 },
 
-  // Limbo settings — crashHouseEdgePercent ile birebir aynı mekanizma
-  limboHouseEdgePercent: { type: Number, default: 20, min: 0, max: 50 },
+  // Limbo settings — crashHouseEdgePercent ile birebir aynı mekanizma (min 2 % keeps RTP below 99 %)
+  limboHouseEdgePercent: { type: Number, default: 20, min: 2, max: 50 },
   limboMinBet: { type: Number, default: 1, min: 0.01 },
   limboMaxBet: { type: Number, default: 50000, min: 1 },
 
-  // HiLo settings — payoutFactor = RTP (0.78 = %78)
-  hiloPayoutFactor: { type: Number, default: 0.78, min: 0.5, max: 0.99 },
+  // HiLo settings — payoutFactor = RTP (0.78 = %78; max 0.989 keeps RTP below 99 %)
+  hiloPayoutFactor: { type: Number, default: 0.78, min: 0.5, max: 0.989 },
   hiloMinBet: { type: Number, default: 1, min: 0.01 },
   hiloMaxBet: { type: Number, default: 50000, min: 1 },
 
-  // Dragon Tiger settings — 3 sabit ödeme oranı
+  // Dragon Tiger settings — 3 sabit ödeme oranı (tie push max 0.82 keeps RTP below 99 % at win = 2)
   dragonTigerWinMultiplier: { type: Number, default: 1.6, min: 1.0, max: 2.0 },
   dragonTigerTieMultiplier: { type: Number, default: 13, min: 5, max: 15 },
-  dragonTigerTiePushMultiplier: { type: Number, default: 0.5, min: 0, max: 1 },
+  dragonTigerTiePushMultiplier: { type: Number, default: 0.5, min: 0, max: 0.82 },
   dragonTigerMinBet: { type: Number, default: 1, min: 0.01 },
   dragonTigerMaxBet: { type: Number, default: 50000, min: 1 },
 
   // Plinko settings — payoutScale, gerçek çarpan tablosuna (routes/inhouse.js
-  // PLINKO_MULT) doğrudan uygulanan çarpan (mult = tabloDeğeri × scale)
-  plinkoPayoutScale: { type: Number, default: 1.0, min: 0.5, max: 1.3 },
+  // PLINKO_MULT) doğrudan uygulanan çarpan (mult = tabloDeğeri × scale; max 1.02 keeps RTP below 99 %)
+  plinkoPayoutScale: { type: Number, default: 1.0, min: 0.5, max: 1.02 },
   plinkoMinBet: { type: Number, default: 1, min: 0.01 },
   plinkoMaxBet: { type: Number, default: 50000, min: 1 },
 
-  // Keno settings — payoutScale, KENO_PAYOUTS tablosuna uygulanır
-  kenoPayoutScale: { type: Number, default: 1.0, min: 0.5, max: 1.3 },
+  // Keno settings — payoutScale, KENO_PAYOUTS tablosuna uygulanır (max 1.02 keeps RTP below 99 %)
+  kenoPayoutScale: { type: Number, default: 1.0, min: 0.5, max: 1.02 },
   kenoMinBet: { type: Number, default: 1, min: 0.01 },
   kenoMaxBet: { type: Number, default: 50000, min: 1 },
 
-  // Baccarat settings — 3 bağımsız ödeme çarpanı, mekanik sabit (oyuncu kararı yok)
-  baccaratBankerMultiplier: { type: Number, default: 1.7, min: 1.5, max: 2.0 },
+  // Baccarat settings — 3 bağımsız ödeme çarpanı, mekanik sabit (oyuncu kararı yok; banker/tie caps keep RTP below 99 %)
+  baccaratBankerMultiplier: { type: Number, default: 1.7, min: 1.5, max: 1.95 },
   baccaratPlayerMultiplier: { type: Number, default: 1.75, min: 1.5, max: 2.0 },
-  baccaratTieMultiplier: { type: Number, default: 8, min: 4, max: 15 },
+  baccaratTieMultiplier: { type: Number, default: 8, min: 4, max: 10.4 },
   baccaratMinBet: { type: Number, default: 1, min: 0.01 },
   baccaratMaxBet: { type: Number, default: 50000, min: 1 },
 
@@ -85,16 +89,17 @@ const schema = new mongoose.Schema({
   blackjackMaxBet: { type: Number, default: 50000, min: 1 },
 
   // Video Poker (Jacks or Better) settings — el tipi başına ödeme çarpanı,
-  // RTP oyuncunun tutma kararına bağlı (Monte Carlo tahmini)
-  vpRoyalFlushMult: { type: Number, default: 656, min: 100, max: 1000 },
-  vpStraightFlushMult: { type: Number, default: 41, min: 10, max: 100 },
-  vpFourKindMult: { type: Number, default: 21, min: 5, max: 50 },
-  vpFullHouseMult: { type: Number, default: 7, min: 1, max: 15 },
-  vpFlushMult: { type: Number, default: 5, min: 1, max: 15 },
-  vpStraightMult: { type: Number, default: 3, min: 1, max: 10 },
-  vpThreeKindMult: { type: Number, default: 2.5, min: 0.5, max: 5 },
-  vpTwoPairMult: { type: Number, default: 1.5, min: 0.5, max: 5 },
-  vpJacksOrBetterMult: { type: Number, default: 0.8, min: 0.5, max: 3 },
+  // RTP oyuncunun tutma kararına bağlı (Monte Carlo tahmini). Tavanlar 9/6 JoB
+  // tablosu: hepsi birden tavanda iken RTP %99'un altında kalır.
+  vpRoyalFlushMult: { type: Number, default: 656, min: 100, max: 800 },
+  vpStraightFlushMult: { type: Number, default: 41, min: 10, max: 50 },
+  vpFourKindMult: { type: Number, default: 21, min: 5, max: 25 },
+  vpFullHouseMult: { type: Number, default: 7, min: 1, max: 9 },
+  vpFlushMult: { type: Number, default: 5, min: 1, max: 6 },
+  vpStraightMult: { type: Number, default: 3, min: 1, max: 4 },
+  vpThreeKindMult: { type: Number, default: 2.5, min: 0.5, max: 3 },
+  vpTwoPairMult: { type: Number, default: 1.5, min: 0.5, max: 2 },
+  vpJacksOrBetterMult: { type: Number, default: 0.8, min: 0.5, max: 1 },
   vpMinBet: { type: Number, default: 1, min: 0.01 },
   vpMaxBet: { type: Number, default: 50000, min: 1 },
 
@@ -103,8 +108,8 @@ const schema = new mongoose.Schema({
   // mult 1.96 = RTP %98.00. Sert aralık 1.8-1.96 — TAVAN 2.0 → 1.96 indirildi
   // (Burak onayı 2026-10-22, madde 7 "1.96 olsun hatta"): tavan = default ⇒
   // operatör yalnız AŞAĞI oynayabilir, yazılabilir RTP %90.00–98.00; %100/negatif
-  // house-edge vak'ası imkânsız. validateOperatorUpdate
-  // (services/gameSettings.js, multField) ile aynı sınırlar.
+  // house-edge vak'ası imkânsız. Bu tavan RTP tavanının (%99, provider'da 1.97)
+  // altında; services/gameSettings.js yazmaları bu şema sınırlarıyla doğrular.
   coinflipPayoutMult: { type: Number, default: 1.96, min: 1.8, max: 1.96 },
   coinflipMinBet: { type: Number, default: 1, min: 0.01 },
   coinflipMaxBet: { type: Number, default: 1000, min: 1 },

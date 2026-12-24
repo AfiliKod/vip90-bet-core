@@ -20,5 +20,9 @@ export function coordinatedRefresh(refreshFn) {
   return inFlight;
 }
 
+// Uçuşta bir refresh varsa onun promise'i, yoksa null. İstek interceptor'ı, bir refresh
+// sürerken eski token'la gidip gereksiz bir 401 (ve ikinci bir rotasyon) almamak için bekler.
+export function refreshInFlight() { return inFlight; }
+
 // Test yardımcısı — modül seviyesindeki in-flight durumunu sıfırlar.
 export function _reset() { inFlight = null; }

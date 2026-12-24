@@ -17,13 +17,33 @@
  *
  * Kullanım: `node scripts/emit-route-manifest.mjs` (npm run build zincirinde).
  */
-import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const APP_JSX = join(HERE, '../src/App.jsx');
 export const MANIFEST = join(HERE, '../dist/routes.json');
+
+/** Static metadata keeps build tools independent of a module's JSX and SDKs. */
+export function extensionRoutePatterns(premiumDir = join(HERE, '../src/premium')) {
+  if (!existsSync(premiumDir)) return [];
+  return readdirSync(premiumDir).sort().flatMap(name => {
+    const dir = join(premiumDir, name);
+    const metadata = join(dir, 'routes.json');
+    if (!existsSync(metadata) || !['module.js', 'module.jsx'].some(entry => existsSync(join(dir, entry)))) return [];
+    const patterns = JSON.parse(readFileSync(metadata, 'utf8'));
+    if (!Array.isArray(patterns) || patterns.some(pattern => typeof pattern !== 'string'
+      || !/^\/(?:[A-Za-z0-9_-]+|:[A-Za-z0-9_]+)(?:\/(?:[A-Za-z0-9_-]+|:[A-Za-z0-9_]+))*$/.test(pattern))) {
+      throw new TypeError(`Invalid extension route metadata: ${name}`);
+    }
+    return patterns;
+  });
+}
+
+export function appRoutePatterns(appPath = APP_JSX, premiumDir = join(dirname(appPath), 'premium')) {
+  return [...new Set([...parseRoutes(readFileSync(appPath, 'utf8')), ...extensionRoutePatterns(premiumDir)])];
+}
 
 /* ── JSX etiket tarayıcı ────────────────────────────────────────────────
  * `<`, `>` ve `{}` içeren öznitelik değerleri (element={<>...</>}, ok
@@ -179,7 +199,7 @@ export function buildManifest(patterns, generatedAt = new Date().toISOString()) 
 /** Parser'ı çalıştırıp manifesti diske yazar; çıktı yolunu döner. */
 export function writeManifest({ appPath = APP_JSX, outPath = MANIFEST } = {}) {
   if (!existsSync(appPath)) throw new Error(`App.jsx bulunamadı: ${appPath}`);
-  const patterns = parseRoutes(readFileSync(appPath, 'utf8'));
+  const patterns = appRoutePatterns(appPath);
   writeFileSync(outPath, buildManifest(patterns));
   return { outPath, patterns };
 }

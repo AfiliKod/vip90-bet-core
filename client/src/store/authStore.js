@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import api from '../services/api';
+import { coordinatedRefresh } from '../services/refreshCoordinator';
 import { socket } from '../services/socket';
 
 function connectUserSocket(userId, role) {
@@ -21,7 +22,9 @@ export const useAuthStore = create((set) => ({
   isLoading: true,
   init: async () => {
     try {
-      const { data } = await api.post('/auth/refresh');
+      // Sayfanın kendi 401'leriyle aynı refresh'i paylaşır: sunucu her refresh'te
+      // ailesini döndürür, eşzamanlı ikinci refresh TOKEN_REVOKED alıp oturumu düşürürdü.
+      const { data } = await coordinatedRefresh(() => api.post('/auth/refresh'));
       localStorage.setItem('accessToken', data.accessToken);
       set({ user: data.user, token: data.accessToken, isLoading: false });
       connectUserSocket(data.user._id || data.user.id, data.user.role);
@@ -61,7 +64,14 @@ export const useAuthStore = create((set) => ({
       throw err;
     }
     const [address] = await window.ethereum.request({ method: 'eth_requestAccounts' });
-    const { data: nonceData } = await api.post('/auth/wallet/nonce', { address });
+    // Cüzdanın zinciri mesaja yazılır (EIP-4361 `Chain ID`); okunamazsa sunucu 1 kullanır.
+    let chainId;
+    try {
+      const parsed = Number.parseInt(await window.ethereum.request({ method: 'eth_chainId' }), 16);
+      if (Number.isInteger(parsed) && parsed > 0) chainId = parsed;
+    } catch { /* zincir bilgisi isteğe bağlı */ }
+    const { data: nonceData } = await api.post('/auth/wallet/nonce', chainId ? { address, chainId } : { address });
+    // Sunucunun verdiği mesaj olduğu gibi imzalanır: sunucu yalnız bu metnin aynısını kabul eder.
     const message = nonceData.message;
     const signature = await window.ethereum.request({
       method: 'personal_sign',

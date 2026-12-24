@@ -6,11 +6,13 @@ import AdminPageHeader, { AdminTabs } from '../../components/admin/AdminPageHead
 const AdminBankRequests = lazy(() => import('./BankRequests.jsx'));
 const AdminCrypto = lazy(() => import('./Crypto.jsx'));
 const AdminSlikair = lazy(() => import('./SlikairPayments.jsx'));
+const AdminScreeningHolds = lazy(() => import('./ScreeningHolds.jsx'));
 
 const TABS = [
   { key: 'bank', labelKey: 'admin.wallet.tabBank' },
   { key: 'crypto', labelKey: 'admin.wallet.tabCrypto' },
   { key: 'slikair', labelKey: 'admin.wallet.tabSlikair' },
+  { key: 'screening', labelKey: 'admin.wallet.tabScreening' },
 ];
 
 export default function AdminWallet() {
@@ -44,6 +46,7 @@ export default function AdminWallet() {
           {tab === 'bank' && <AdminBankRequests />}
           {tab === 'crypto' && <AdminCrypto />}
           {tab === 'slikair' && <AdminSlikair />}
+          {tab === 'screening' && <AdminScreeningHolds />}
         </Suspense>
       </div>
     </div>

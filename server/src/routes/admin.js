@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAdminAuth, requireAdmin } from '../middleware/auth.js';
 import { auditLog } from '../middleware/audit.js';
 import { validate } from '../middleware/validate.js';
 import { createEventSchema, settleEventSchema, createUserSchema, updateBalanceSchema, forfeitBonusSchema, updateThemeSchema, updateBrandingSchema, updateHomeContentSchema, updateFeaturedGamesSchema, applyThemePresetSchema, updateGameSettingsSchema, simulateRtpSchema, updateCurrencySchema, updateTimezoneSchema, updateDefaultLocaleSchema, createRoleSchema, updateRoleSchema, assignRoleSchema, upsertVipLevelSchema, upsertPromotionSchema, createBotSchema, updateBotSchema, upsertStaticPageSchema, toggleStaticPageSchema, updateFakeWinnersSchema, updateUserAdminSchema, updateTaskSchema, createIgamesUserSchema, launchIgamesGameSchema, setIgamesRtpSchema, startIgamesBonusCallSchema, cancelIgamesBonusCallSchema, createFreeRoundSchema, cancelFreeRoundSchema, updateAlertSettingsSchema, updateKycSettingsSchema, approveKycSubmissionSchema, rejectKycSubmissionSchema, updateCryptoSettingsSchema, updateReferralSettingsSchema, updateSlikairSettingsSchema, updateEmailSettingsSchema, updateGoogleAuthSettingsSchema, testEmailSchema } from '../validators/admin.js';
@@ -23,6 +23,7 @@ import seoAdminRouter from './seoAdmin.js';
 import { requirePlatformInMultiMode } from '../middleware/platformOnly.js';
 import { requireDemoFlag, getDemoFlags } from '../config/tenancy.js';
 import partnerGrantsRouter from './partnerGrants.js';
+import complianceRouter from './compliance.js';
 
 // V1 — demo yönetici yıkıcı işlemleri yapamaz (bayrak DB'den taze okunur)
 const blockDemoAdmin = createDemoAdminBlock({
@@ -31,7 +32,9 @@ const blockDemoAdmin = createDemoAdminBlock({
 
 const r = Router();
 r.use('/partner-grants', partnerGrantsRouter);
-r.use(requireAuth, requireAdmin, auditLog('ADMIN_ACTION'));
+// Compliance policy (T2.3): staff tokens, so mounted before the player-admin chain.
+r.use('/compliance', complianceRouter);
+r.use(requireAdminAuth, requireAdmin, auditLog('ADMIN_ACTION'));
 
 // Modül yönetimi (M3) — kendi router'ı, controllers/modules.js'te
 r.use('/modules', modulesAdminRouter);
@@ -51,6 +54,11 @@ r.use('/health', healthRouter);
 // Tournaments (2026-12-05, docs/superpowers/specs/2026-12-05-tournaments-design.md)
 import adminTournamentsRouter from './adminTournaments.js';
 r.use('/tournaments', adminTournamentsRouter);
+
+// Reward payouts handed to a product module (noncustodial tenants): list and retry.
+import * as rewardPayoutsCtrl from '../controllers/rewardPayouts.js';
+r.get('/reward-payouts', requirePermission('admin:transactions:read'), rewardPayoutsCtrl.list);
+r.post('/reward-payouts/:id/retry', requirePermission('admin:transactions:write'), blockDemoAdmin, rewardPayoutsCtrl.retry);
 
 // Player segmentation (Phase 3J)
 import playerSegmentRouter from './playerSegment.js';
@@ -260,6 +268,12 @@ r.get('/bank/stats',                 requirePermission('admin:transactions:read'
 r.get('/crypto/tx-detail/:id',       requirePermission('admin:transactions:read'), ctrl.getCryptoTxDetail);
 r.get('/crypto/tx-verify/:txHash',   requirePermission('admin:transactions:read'), ctrl.verifyCryptoTx);
 r.put('/crypto/settings',            requirePermission('admin:settings:write'), validate(updateCryptoSettingsSchema), ctrl.updateCryptoSettings);
+// Deposits held by wallet screening: list, release (credit as a normal deposit) or return (never credited).
+import * as screeningHoldsCtrl from '../controllers/cryptoScreeningHolds.js';
+import { releaseScreeningHoldSchema, returnScreeningHoldSchema } from '../validators/admin.js';
+r.get('/crypto/screening-holds', requirePermission('admin:transactions:read'), screeningHoldsCtrl.list);
+r.post('/crypto/screening-holds/:id/release', requirePermission('admin:transactions:write'), blockDemoAdmin, validate(releaseScreeningHoldSchema), auditLog('CRYPTO_SCREENING_HOLD_RELEASE', { captureAfter: true, resource: 'crypto-screening-hold' }), screeningHoldsCtrl.release);
+r.post('/crypto/screening-holds/:id/return', requirePermission('admin:transactions:write'), blockDemoAdmin, validate(returnScreeningHoldSchema), auditLog('CRYPTO_SCREENING_HOLD_RETURN', { captureAfter: true, resource: 'crypto-screening-hold' }), screeningHoldsCtrl.returnHold);
 r.post('/crypto/deposits/:id/approve', requirePermission('admin:transactions:write'), ctrl.approveCryptoDeposit);
 r.post('/crypto/deposits/:id/reject',  requirePermission('admin:transactions:write'), ctrl.rejectCryptoDeposit);
 r.post('/crypto/withdrawals/:id/approve', requirePermission('admin:transactions:write'), ctrl.approveCryptoWithdrawal);

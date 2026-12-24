@@ -18,6 +18,481 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Spor bahsi olmayan kurulumda sahte `sync_health` alarmı yok (D-10)
+
+**Düzeltildi**
+- `services/syncHealth.js` spor bahsi sunulmayan ya da oran sync işleri hiç çalışmayan bir kurulumda (ör. yalnız NC'li, sporu olmayan bir platform) iki dakikalık ısınmadan sonra `[CRITICAL] sync_health: live senkronizasyonu … güncellenmiyor` / `upcomingOdds …` logluyor ve alarm üretiyordu. Artık yalnız çalışması beklenen feed izlenir: feed, sync işi bu süreçte başladığında (`server.js` bahis motorunu yüklediyse `markFeedStarted`) ya da ilk raporunda izlemeye girer ve yalnız spor bahsi bir yerde sunuluyorsa izlenir (`services/syncFeedExpectation.js`: tek modda kurulumun `betting` modülü açık ve lisanslı; çok modda feed platform genelidir, en az bir aktif kiracıda `betting` açıksa). Aksi halde durum `disabled` olur: alarm yok, CRITICAL log yok. Başlamış ve beklenen bir feed durursa eskisi gibi alarm ve bahis kapısı. Beklenti her izleme turunda (30 sn) yeniden okunur; okunamazsa son bilinen değer kalır. Spor sonradan açılırsa feed yeni bir ısınma süresiyle izlenir.
+- Bahis kapısı (`FEED_STALE`) yalnız spor hiçbir yerde sunulmuyorken gevşer; spor sunuluyor ama feed hiç başlamadıysa kupon eskisi gibi bayat oranla kabul edilmez.
+
+**Operatör için:** yapılandırma yok. `/api/health/status` `sync.<feed>.state` artık `disabled` da olabilir (izlenmeyen feed).
+
+### Göç listesi: önceki bir göçün kurduğu ön koşul (`establishedBy`)
+
+**Düzeltildi**
+- `node server/scripts/migrate.js --list` bir göçün ön koşulunu veritabanının şimdiki haline göre okuyordu: aynı koşunun daha önceki bir göçü ön koşulu kuracaksa (ör. platform rollerini) göç `deferred` listeleniyor, ardından aynı koşu onu uyguluyordu (NC `nc:0013`, yükseltme satırı U7). Bir göç artık ön koşulunu kuran göçleri `establishedBy` (göç adları) ile bildirebilir; bunlardan biri aynı koşuda daha önce `pending` ise göç `pending` listelenir, `after` (o göç) ve `reason` (şimdi neden erteleneceği) taşır; metin çıktısı `runs after <id>` yazar. `establishedBy` bildirmeyen göçler eskisi gibi şimdiki duruma göre sınıflanır. Keşif `establishedBy`'ı göç adı dizisi değilse reddeder.
+
+**Operatör için:** yapılandırma yok. `--list --json` tüketicileri `pending` girdilerinde isteğe bağlı `after` / `reason` alanlarını görebilir. `docs/product/01`.
+
+### Yükseltme düzeltmeleri: port'suz Domain, çok modda yerel `key_1`, denetim TTL'i
+
+**Düzeltildi**
+- `Domain.host` artık yalnız çıplak host adıdır. Kiracı çözümlemesi port taşımayan `req.hostname`'i eşler; `127.0.0.1:3302` gibi port'lu bir satır hiç eşleşmiyordu (M1 provası F2). `POST /api/platform/tenants` ve partner portalının operatör oluşturması alan adını küçük harfe çevirir, şemayı, yolu ve sondaki noktayı atar (`tenancy/domainHost.js`); port'lu bir alan adını hiçbir şey yazmadan `400 DOMAIN_HOST_PORT` ile, host adı olmayanı `400 DOMAIN_HOST_INVALID` ile reddeder. Model doğrulaması port'u da reddeder. Varsayılan kiracının açılışı `CLIENT_URL` ve marka alan adlarından Domain oluştururken port'u atar.
+- Göç `tenancy-013-domain-host-normalise` (iki mod): port'lu ya da büyük harfli mevcut satırları yerinde düzeltir (aynı `_id`, kiracı, doğrulama, TLS). Çıplak hali başka bir satıra ait olan ya da port'suz bile host adı olmayan satıra dokunmaz, `conflicts` olarak raporlar ve loglar; operatör elle çözer.
+- Göç `tenancy-014-settings-key-not-unique` (yalnız çok mod; tek modda ertelenir): kiracılık öncesi bir veritabanında `tenancy-005` sonrası kalan global benzersiz `settings.key_1`'i, kiracı başına `tenant_setting_scope_brand_key_uniq` varken çok mod şemasının tanımladığı benzersiz olmayan dizinle değiştirir; ikinci bir operatör ilk operatörün tuttuğu ayar anahtarını kaydedemiyordu (F3). Bileşik benzersiz yoksa ertelenir, hiçbir şey silinmez.
+- `auditlogs` / `adminactions` TTL'i yapılandırılmış saklama süresini izler (F3): MongoDB TTL'i dizinin kurulduğu andaki değerde tutar, eski veritabanları `AUDIT_RETENTION_DAYS` ne derse desin 365 günü koruyordu. Göç `tenancy-015-audit-ttl-retention` (çok mod; tek modda ertelenir, kurulum genelde tek moddan geçtiği için) ve her sunucu açılışı (iki mod) canlı TTL'i `collMod` ile `config/auditRetention.js`'teki değere getirir: uzatma her zaman, kısaltma yalnız `AUDIT_RETENTION_DAYS` açıkça verildiyse (varsayılandan asla). Modeller aynı formülü kullanır.
+- Yükseltme koşum takımı: eski fikstür 365 günlük denetim TTL'leri ve şemalı/port'lu bir marka alan adı taşır; varsayılan kontroller çıplak Domain host'larını, moda göre `key_1` benzersizliğini ve denetim TTL'ini sınar.
+
+**Kırılan Değişiklikler**
+- `POST /api/platform/tenants` ve `POST /api/partner/tenants`: `domain` bir port taşıyorsa (`shop.example.com:8443`) artık `400 DOMAIN_HOST_PORT` döner; önce kaydediliyor ama hiç çözümlenmiyordu. Şema, yol ve büyük harf hata değildir, normalleştirilir.
+- Geliştirme ortamında çok mod: `CLIENT_URL=http://localhost:5173` artık `localhost` Domain'i oluşturur; kiracının taban URL'i ve CORS kaynağı `http://localhost` olur (port'suz).
+
+**Operatör için:** yükseltmeden sonra `node server/scripts/migrate.js` (`tenancy-013`; çok modda `tenancy-014` ve `tenancy-015`). `tenancy-013` bir çakışma loglarsa yinelenen Domain satırını silin ya da host'u düzeltin. Denetim TTL'ini kısaltmak isteyen `AUDIT_RETENTION_DAYS`'i açıkça verir. `docs/product/02`, `12`.
+
+### Ürün modülü kapanış kancaları ve modül lease ad alanları için sahipsiz-lease uyarısı
+
+**Eklendi**
+- Modüller için kapanış kancası (`server/src/scale/shutdownHooks.js`): `registerShutdownHook(name, fn)` ile kayıtlı geri çağrılar CORE'un zarif kapanışında (SIGTERM, SIGINT, platform lease kaybı) modül işleri, paylaşımlı depo ve MongoDB kapanmadan önce bir kez ve hep birlikte çalışır. Çalışma tek bir süreyle sınırlıdır (`SHUTDOWN_HOOK_TIMEOUT_MS`, varsayılan `5000`, en çok `60000`): asılan ya da hata atan kanca loglanır ve kapanış devam eder. In-house eklentisi bununla `inhouse:rounds:<oyun>` lease'ini bırakır; başka bir web süreci 30 sn TTL'yi beklemeden devralır.
+- `registerLeaseNamespace(prefix)` (`server/src/scale/jobLease.js`): bir modül, `jobleases` koleksiyonundaki kendi lease ad alanını (ör. `inhouse:rounds:`) sahipsiz-lease izleyicisine ekler.
+
+**Değişti**
+- Sahipsiz-lease uyarısı (`job_lease_orphaned`) artık yalnız `platform:` değil, kayıtlı her modül ad alanını izler; ad alanları her kontrolde yeniden okunur. `createLeaseOrphanCheck` sabit bir `prefixes` listesi ya da onu döndüren bir fonksiyon da alır; kaybolan bir lease satırı uyarı dönemini kapatır.
+- Zarif kapanış, modül işlerinin durdurulması hata atsa bile kancaları önce çalıştırır.
+
+**Operatör için:** göç gerekmez. İsteğe bağlı yeni ortam değişkeni `SHUTDOWN_HOOK_TIMEOUT_MS` (`docs/product/02-yapilandirma.md`); servis yöneticisinin durdurma süresi (systemd `TimeoutStopSec`) bu değerin üstünde kalmalıdır. Birden çok web süreci ve in-house eklentisi olan kurulumlarda Crash/Roulette lease'i 2 dakika sahipsiz kalırsa artık CRITICAL uyarı gelir.
+### Yönetim panelinde TRON tarama ayarı; tek operatörlü kurulumda modül para birimi satırları
+
+**Eklendi**
+- Uyum → **Cüzdan taraması** sekmesi (`/admin/compliance?tab=screening`, `client/src/pages/admin/WalletScreeningSettings.jsx`): operatörün tarama sağlayıcısı, tarama kipi ve hatalı yapılandırması; TRON (TRC20) için sağlayıcının TRON tarayıp tarayamadığı (tarayamıyorsa nedeni), geçerli kural (`monitor` / `enforce`) ve kaynağı (politika, eski politika, varsayılan) ile API'nin uyarısı (`GET /api/admin/compliance/screening` → `status.tron`). Operatörün kendi TRON kuralı burada seçilir ve operatör politikasına yazılır (`PUT /api/admin/compliance/policy`, politikanın diğer kuralları ve tarama kipi korunur, sürüm iyimser kilit olarak gönderilir). **Uygula** yalnız `status.tron.capable` doğruyken seçilebilir; API yine reddederse (`409 SCREENING_TRON_VENDOR_REQUIRED`) API'nin kendi mesajı gösterilir. 8 dilde çeviri.
+- Göç `0019_finance_module_currency_map_all_modes` (`finance-002-module-currency-map-all-modes`, iki kipte): platform modül para birimi tablosunun `tUSD` ve `USDC` → `USD` (oran `1`) satırlarını, çok operatörlü kipteki `0012` ile aynı girdiler ve aynı tohumlama fonksiyonuyla tek operatörlü kipte de ekler. Turnuva puanı modül turlarını (ör. NC modülünün `tUSD` turları) bu tablo üzerinden `USD` turnuvasına çevirdiği için tek operatörlü NC kurulumunda bu turlar sayılmıyordu. Var olan (operatörün düzenlediği dahil) satıra dokunmaz; idempotenttir.
+
+**Değişti**
+- Belgeler: canlıya geçiş kontrol listesi (`docs/product/12-cok-operator.md`) ve `docs/product/14-compliance-policy.md` TRON kapsamının canlıya geçmeden önce tarama sağlayıcısıyla doğrulanmasını ister; yönetim araçları (`11`) ve bilinen kısıtlar (`09`) yeni sekmeyi anlatır; ürün modülü API'si (`13`) iki kez bildirimin güvenli olduğunu ve tablonun iki kipte tohumlandığını yazar.
+
+**Operatör için:** `node server/scripts/migrate.js` çalıştırın (`finance-002-module-currency-map-all-modes`). Kripto cüzdan taraması yapan ve TRC20 kabul eden operatör, TRON kapsamını sağlayıcısıyla doğrulamadan **Uygula**'yı seçmemelidir.
+
+### Noncustodial operatörde ödül tasarımı: free-roll turnuva, modülün bonus programı, bonus maliyetinde iptaller
+
+**Eklendi**
+- Admin turnuva ve promosyon listeleri `rewards: { noncustodial, unavailable: [{ id, title, reason }] }` döner (`server/src/services/rewardRestrictions.js`). Noncustodial kiracıda turnuva düzenleyici giriş ücreti ve havuz payı alanlarını, promosyon düzenleyici yatırım eşleştirme (`welcome`) türünü gizler ve nedenini açıklar (8 istemci dili); hâlâ giriş ücreti alan (taslak, yayında, bitmiş) turnuvalar ve yatırım eşleştirme promosyonları uyarıyla listelenir, hiçbiri değiştirilmez. Katılım/talep reddi (`409 PAID_ENTRY_UNAVAILABLE`, `409 DEPOSIT_MATCH_UNAVAILABLE`) yerinde kalır.
+- `recordRewardPayoutForfeit({ idempotencyKey })` (`server/src/services/rewardPayout.js`, modül API'si): modül, çevrimi süresinde tamamlanmadığı için düşürdüğü promosyon bonusunu bildirir; ilgili `paid` `promotion_bonus` ödemesi bir kez işaretlenir (`forfeitedAt`, `forfeitedAmount`), tekrar, başka kiracının anahtarı, ödül/iade ödemesi hiçbir şey değiştirmez.
+- Göç `0018_tenancy_compound_indexes_reward_forfeits.js` (`tenancy-012-compound-indexes-reward-forfeits`, iki modda): `RewardPayout.tenant_forfeitedAt` kiracı bileşik indeksini kurar. Çevrimiçi, hiçbir indeksi silmez, tekrar çalıştırılabilir.
+
+**Değişti**
+- Kiracı günlük rakamları: modülün iptal bildirdiği promosyon bonusu, CORE'un bildirimi kaydettiği gün `bonusForfeited`'a eklenir; `bonusCost` onu düşer. Custodial kiracının rakamları değişmez.
+- Ürün modülü finans kaynağı satırlarında `bonusCost` artık negatif olabilir (iptallerin verilen bonusu aştığı gün), CORE'un kendi `bonusCost`'u gibi. Diğer kolonların negatif olmama kuralı aynı.
+
+**Kırılan Değişiklikler**
+- Finans kaynağı sözleşmesi: modül satırlarındaki negatif `bonusCost` artık reddedilmez; `TenantModuleDailyStat.bonusCost`'u okuyan dış tüketiciler negatif değeri kabul etmelidir (CORE'un birleştirme ve NGR yolu zaten işaretli toplar).
+
+**Operatör için:** `node server/scripts/migrate.js` `0018`'i uygular. Noncustodial operatörde turnuvalar ücretsizdir ve yatırım bonusları modülün kendi programından gelir (NC: ilk beş cüzdan yatırımı); admin sayfasında uyarıyla listelenen eski kayıtları elle kapatın ya da düzenleyin. `docs/product/09`, `10`, `11`, `12`, `13`.
+
+### Çalışma zamanı bağımlılık denetimi, istemci ESLint temizliği ve DB-IP GeoIP atfı
+
+**Eklendi**
+- `GET /api/branding` yanıtına `geoipAttribution` bayrağı (`server/src/routes/branding.js`): `GEOIP_DB_PATH` ile bir DB-IP ülke veritabanı yüklü olduğunda `true`, aksi halde (tanımsız, yüklenemeyen ya da DB-IP dışı MMDB) `false` döner.
+- İstemci altbilgisi (`client/src/components/Footer.jsx`) ve yasal sayfalar (`client/src/pages/legal/LegalLayout.jsx`), `geoipAttribution` açıkken DB-IP CC BY 4.0 gereği `https://db-ip.com` bağlantılı **"IP geolocation by DB-IP"** atfını otomatik gösterir. Operatör canlıya geçiş kontrol listesi (`docs/product/12-cok-operator.md`), kurulum adımları (`docs/product/01-kurulum.md`), uyum belgesi (`docs/product/14-compliance-policy.md`) ve üçüncü taraf veri notları (`README.md`, `README.tr.md`) güncellendi.
+
+**Güvenlik**
+- Kök, `server` ve `client` paketlerinde `npm audit --omit=dev` bulguları ayıklandı ve uyumlu sürümlere yükseltildi: kök ve `client` çalışma zamanı bağımlılıklarında kritik/yüksek açık kalmadı (`jsdom` kökte, `@capacitor/cli` istemcide yalnızca test/derleme aracı olduğu için `devDependencies`'e taşındı; `react-router-dom`, `follow-redirects`, `ws`, `parse5` güncellendi).
+- `server`'da `mongoose` `8.24.15`, `mongodb` `6.22.0` (`GHSA-77w5-j825-v4qm` kapatıldı), `body-parser`, `engine.io`, `follow-redirects`, `multer`, `nodemailer`, `qs`, `undici`, `ethers`, `axios`, `semver` ve `ws` güncellendi; çalışma zamanı açıkları 16'dan 3'e indi. Kalan `mongodb` (`GHSA-qmhq-mh7j-xr7c`, yalnızca `mongodb+srv://` için geçerli; `mongoose@9` kırıcı geçişi gerektirdiğinden eklentilerle eşgüdümlü yükseltme bekliyor) ve `zod` (`GHSA-mrhx-c7xc-m3w5`, `express.json` 10 KB gövde sınırı nedeniyle CORE'da ulaşılamaz) kayıtları `docs/product/09-bilinen-kisitlar.md` altına işlendi; bu nedenle CI `audit` işi şimdilik raporlama kipinde kaldı.
+
+**Değişti**
+- İstemci ESLint (`client/eslint.config.js` ve 10 istemci dosyası): mekanik 19 hata (kullanılmayan değişkenler, boş `catch` bloğu, Node test/betik dosyalarında `process` tanımı) giderildi; yalnızca 4 yapısal `react-refresh/only-export-components` hatası kaldı.
+
+**Operatör için:** göç gerekmez. `GEOIP_DB_PATH` ile DB-IP IP to Country Lite kullanan kurulumlarda CORE istemcisi atfı otomatik gösterir; özel ön yüz kullanan operatörler `GET /api/branding` → `geoipAttribution` değerini okuyarak atfı kendileri göstermelidir. `MONGODB_URI` için `mongodb+srv://` yerine doğrudan `mongodb://` bağlantı dizesi kullanılması önerilir.
+### Oyun başlatmada tek tıkla 18+ onayı (istemci)
+
+**Eklendi**
+- Platform API istemcisi (`client/src/services/api.js`) bir oyun başlatmasının `403 { error: { code: 'AGE_CONFIRMATION_REQUIRED' } }` cevabını tek yerde karşılar (`client/src/services/ageGate.js`): uygulama kökündeki `AgeGateHost` mevcut `AgeGateScreen`'i gösterir, onay `POST /api/auth/age-confirm` ile kaydedilince reddedilen istek **bir kez** yeniden gönderilir. Onayın reddi (`422`, ör. asgari yaşın altını kanıtlayan doğum tarihi) ekranda mesajıyla gösterilir ve hiçbir şey yeniden denenmez; ekran kapatılırsa (`Vazgeç`) başlatma özgün `403` ile düşer; onaydan sonra yine `403` gelen istek bir daha sorulmaz (döngü yok). Eşzamanlı retler tek ekranı paylaşır. Casino aggregator (`/igames/game/launch`), in-house (`/inhouse-provider/launch`) ve ürün modülü başlatmaları (NC `/nc/games/launch`, modül istemcileri aynı `api`'yi kullanır) aynı işleyiciden geçer; bir istek `ageGate: false` ile dışarıda kalabilir.
+- `ageGate.cancel` çevirisi (8 dil).
+
+**Düzeltildi**
+- `AgeGateScreen` sunucu hata gövdesini (`{ error: { code, message } }`) doğru okur: `AGE_NOT_ELIGIBLE` çevrilmiş mesajı, diğer retler sunucunun mesajını gösterir (önceden `data.code` okunduğu için `422` her zaman genel hata metnine düşüyordu).
+- `tests/e2e/specs/inhouse-game.spec.js`: sahte `403` gövdesi sunucunun gerçek biçimine (`{ error: { code, message } }`) çevrildi.
+
+**Operatör için:** yapılandırma ve göç yok. Yaş onayı kaydı olmayan oyuncu ilk oyun başlatmasında onay ekranını görür ve onaydan sonra oyun açılır.
+
+### Turnuvalar ürün modülü turlarını da sayar (noncustodial oyuncular puan alır)
+
+**Eklendi**
+- `recordModuleCasinoRound` (`server/src/services/tournaments/moduleRounds.js`, `docs/product/13-product-module-api.md` § Module casino rounds): bir ürün modülü, platform bakiyesine hiç yazılmayan kesinleşmiş casino turunu (oyuncu, oyun, bahis, kazanç, para birimi, kesinleşme zamanı) CORE'a bildirir. Kayıt kiracıya kapsamlı `ModuleCasinoRound` satırıdır, para hareket ettirmez; `(module, roundId)` kiracı başına tekildir, aynı turun tekrar bildirimi hiçbir şey yazmaz (`{ recorded: false }`). Bozuk bildirim `400 INVALID_MODULE_ROUND`.
+- Turnuva puanlaması (`scope` `casino`/`all`, `scoring` `wager`/`wins`) bu turları CORE casino turlarıyla aynı kurallarla sayar: katılımdan sonra, pencere içinde, `minBet` üstü bahisler; turnuva para biriminde ya da platform modül para birimi tablosunda (`finance.moduleCurrency.<kod>`) ona eşlenmiş bir modül para biriminde (tablodaki kurla çevrilerek). Bir kiracının bildirdiği tur başka kiracının turnuvasında hiç sayılmaz.
+- Göç `0017_tenancy_compound_indexes_module_rounds.js` (`tenancy-011-compound-indexes-module-rounds`, iki modda): `ModuleCasinoRound` (`tenant_module_roundId_uniq`) ve `RewardPayout` (`tenant_idempotencyKey_uniq`) kiracı bileşik indekslerini, `0016`'yı daha önce kaydetmiş kurulumlarda da oluşturur. Çevrimiçi, hiçbir indeksi silmez, tekrar çalıştırılabilir.
+
+**Değişti**
+- Custodial turnuva puanları değişmez; modül turu olmayan kiracıda puanlama ek sorgu olarak yalnız bir varlık kontrolü yapar.
+
+**Operatör için:** `node server/scripts/migrate.js` `0017`'yi uygular. Noncustodial operatörde turnuva puanı için modülün turları bildirmesi gerekir (NC modülü bunu tur kesinleşince yapar). `docs/product/09-bilinen-kisitlar.md`'deki "noncustodial oyuncu puan almaz" kısıtı kaldırıldı.
+
+### TRON (TRC20) cüzdan taraması varsayılan olarak `monitor`; hız sınırları kiracı + IP başına
+
+**Eklendi**
+- Tarama sağlayıcıları tarayabildikleri adres türlerini bildirir (`server/src/compliance/screening/config.js` `PROVIDER_ADDRESS_KINDS`): Sanctions Oracle yalnız EVM; Chainalysis (iki API), TRM, Elliptic ve mock EVM + TRON. Sağlayıcısı adresin zincirini tarayamayan katman sağlayıcıyı çağırmadan `503 SCREENING_UNSUPPORTED_CHAIN` döner.
+- Uyum politikasına `walletScreening.tron` kuralı (`monitor` | `enforce`). `monitor` (varsayılan): TRON adresini tarayamayan katman atlanır, kiracının karar kaydına `SCREENING_UNSUPPORTED_CHAIN` (`allowed: true`, kural `walletScreening.<katman>.<sağlayıcı>.tron (monitor)`) yazılır ve yatırım/çekim geçer; TRON tarayabilen katman taramaya devam eder. `enforce`: eksik cevap kesinti sayılır (`mode: enforce` iken 503). `enforce` yalnız operatör seviyesinde ve operatörün TRON tarayabilen, tam yapılandırılmış bir sağlayıcısı varken (platform katmanı kapalı ya da TRON tarayabilir) yazılabilir; aksi halde `409 SCREENING_TRON_VENDOR_REQUIRED`, platform/yargı bölgesi seviyesinde `400 SCREENING_TRON_ENFORCE_OPERATOR_ONLY`. TRON'u zorlayan bir operatörü (ya da platform katmanını) EVM-only sağlayıcıya geçiren tarama ayarı `PUT`'u da aynı `409` ile reddedilir.
+- Operatör tarama ayarları görünümü (`GET /api/admin/compliance/screening`) `status.tron` döner (`capable`, `reason`, `mode`, `rule`, `source: policy|legacy|default`, `warning`); platform görünümü platform katmanı için `status.tron: { capable, reason }`.
+- `staffLoginLimiter`: `POST /api/staff/auth/login` başarısız denemeleri 15 dakikada 10 (kiracı + IP; platform alanında `platform` kovası), oyuncu girişinden ayrı sayaçla. Önceden personel girişinin yalnız genel API sınırı vardı.
+
+**Değişti**
+- `walletScreening.mode: enforce` yazıp `tron` belirtmeyen yeni politika yazımı `tron: monitor` saklar: TRON sağlayıcısı olmayan operatörde TRON yatırımları artık 503 almaz, kayda geçip ilerler. Bu kural yokken saklanmış seviye (`mode: enforce`, `tron` yok) eski davranışını korur (TRON sağlayıcısı yoksa her TRON isteği 503), `tron` belirtilmeden yeniden kaydedildiğinde de eski haliyle kalır; ayarlar görünümü uyarır. Göç yoktur.
+- `report` modunda TRON adresini tarayamayan sağlayıcı artık `WALLET_SCREENING_UNAVAILABLE` yerine `SCREENING_UNSUPPORTED_CHAIN` olarak kaydedilir. Tarama servisini doğrudan kullanan kod TRON adresi için EVM-only sağlayıcıda `SCREENING_UNAVAILABLE` yerine `SCREENING_UNSUPPORTED_CHAIN` (yine `status: 503`) alır.
+- Multi modda oyuncuya ve operatör personeline dönük hız sınırları (`globalLimiter`, `registerLimiter`, `loginLimiter`, `emailFlowLimiter`, `authLimiter`, `spinLimiter`, `adminLimiter`, `emailTestLimiter`, bağlı olmayan `financialLimiter`/`chatLimiter`/`bonusLimiter`) kiracı + IP başına sayılır: bir operatörün trafiği başka operatörün bütçesini tüketmez. Önlerinde aynı pencere ve sayma kurallarıyla, sınırın 4 katı (`IP_CEILING_MULTIPLIER`) platform genelinde IP başına tavan durur. Platform alanındaki istekler ayrı `platform` kovasında sayılır. `igamesCallbackLimiter` IP başına kalır. Single modda anahtar eskisi gibi IP'dir, tavan yoktur. Sınırlar platformundur; operatör değiştiremez.
+
+**Operatör için:** göç gerekmez. TRC20 yatırımlarını gerçekten taramak için operatöre TRON tarayabilen bir sağlayıcı (Chainalysis API, TRM, Elliptic) tanımlayın; sağlayıcıların TRON kapsamı canlıya çıkmadan teyit edilmeli. `REDIS_URL` ile hız sınırı anahtarları `rl:<sınır>:t:<kiracı>|<ip>` ve `rl:<sınır>-ip-ceiling:<ip>` olur (eski anahtarlar pencere bitince düşer). Ayrıntı: `docs/product/14-compliance-policy.md` § TRON (TRC20), `docs/product/05-api-referansi.md` § Rate limiting.
+
+### Belgeler: birden çok app sunucusunda in-house Crash/Roulette masaları
+
+**Değişti**
+- `docs/product/02-yapilandirma.md` § Several app servers: in-house eklentisi artık Crash ve Roulette tur döngülerini `REDIS_URL` varken tek bir web sürecinde, `jobleases` koleksiyonundaki oyun başına bir kira (`inhouse:rounds:crash`, `inhouse:rounds:roulette`) altında çalıştırır; diğer süreçlerdeki oyuncuların bahisleri kira sahibine iletilir. "Known limits" paragrafındaki "her web süreci kendi turlarını oynatır" sınırı kaldırıldı. CORE kodu değişmedi; davranış eklentinin kendi değişikliğidir.
+
+**Operatör için:** göç gerekmez; `REDIS_URL` olmadan hiçbir şey değişmez.
+
+### Cüzdan taraması ayarı değişikliği her depoya hemen ulaşır
+
+**Değişti**
+- Tarama ayarı yazıldığında (`PUT /api/admin/compliance/screening`, `PUT /api/platform/compliance/screening-settings`) katmanın 30 sn'lik önbelleği yalnız yazan depoda değil, süreçteki her tarama deposunda hemen düşer (CORE'un fabrikalarıyla kurulan bir ürün modülünün depoları dahil; operatör katmanında yalnız o kiracınınki) ve değişiklik paylaşılan deponun `compliance:screening-settings:invalidate` kanalında yayımlanır; `REDIS_URL` ile her uygulama sunucusu da kendi kopyasını düşürür. Kaçan bir mesaj 30 sn'lik süreye geri düşer. `notifyScreeningSettingsChanged(layer, tenantId)` (`server/src/compliance/screening/settings.js`). (`docs/product/14-compliance-policy.md`)
+
+**Operatör için:** göç yok; yapılandırma değişmez.
+
+### Tarama tutmalı kripto yatırımlar için personel akışı, noncustodial operatörde elle bakiye değişikliği yok
+
+**Eklendi**
+- Cüzdan taramasıyla tutulan (`screening_held`) kripto yatırımlar için admin uçları: `GET /api/admin/crypto/screening-holds?state=held|released|returned` (`admin:transactions:read`; durum başına sayılarla), `POST /api/admin/crypto/screening-holds/:id/release` (`{ note? }`; yatırımı normal yatırım olarak bakiyeye ekler) ve `POST /api/admin/crypto/screening-holds/:id/return` (`{ reason }` zorunlu; `returned` olarak işaretler, hiç eklenmez). İkisi de `admin:transactions:write` ister, demo admin'e kapalıdır, idempotenttir (tekrar ilk sonucu `duplicate: true` ile döner, karşıt işlem `409 SCREENING_HOLD_RESOLVED`), kiracıya kapsamlıdır ve admin denetim kaydına yazılır (`CRYPTO_SCREENING_HOLD_RELEASE` / `CRYPTO_SCREENING_HOLD_RETURN`). Karar yatırımın üzerinde saklanır (`CryptoDeposit.screeningReview`); `status` değerlerine `returned` eklendi.
+- Admin paneli: Wallet → **Screening holds** sekmesi (serbest bırak / iade et) ve Engagement → **Reward payouts** sayfası (`/api/admin/reward-payouts` listesi, durum filtresi, başarısız ödemeyi yeniden deneme; menüde yalnız ürün modu `noncustodial` iken görünür).
+
+**Değişti**
+- Kripto yatırımın defter yazımı tek fonksiyondur (`server/src/services/cryptoDeposits.js` `creditCryptoDeposit`, anahtar `crypto_deposit_<txHash>`): `check-deposit`'in otomatik eklemesi ve tutmanın serbest bırakılması aynı yolu kullanır; bir transfer en çok bir kez eklenir.
+- Admin kripto kuyruk sayısı (rozet) tarama tutmalarını da sayar.
+- Noncustodial kiracıda promosyon talebinin başarı mesajı ödülün bakiyeye eklendiğini değil, zincir üstü ödül havuzuna sıraya alındığını söyler (`promotions.claimQueuedRewardPool`, sekiz dil).
+
+**Güvenlik**
+- Ürün modu `noncustodial` olan kiracıda elle bakiye değişikliği (`PATCH /api/admin/users/:id/balance`: `credit`, `debit`, `bonus`) ve bonus iptali (`POST /api/admin/users/:id/bonuses/:wageringId/forfeit`) artık `410 CUSTODIAL_DISABLED` ile reddedilir: oyuncunun parası zincirdedir, platform bakiyesine yazılan tutarı hiçbir sözleşme bilmez. Kullanıcı panelindeki bakiye formu bu modda bir uyarıyla değişir. Custodial kiracılar etkilenmez.
+
+**Operatör için:** göç gerekmez. Tutulan yatırımı iade etmek yalnız kararı kaydeder; USDT'nin zincirde geri gönderimi operatörün kendi adımıdır. Ayrıntı: `docs/product/14-compliance-policy.md` § Wallet screening, `docs/product/11-admin-araclari.md`.
+
+### In-house: debit katmanları yalnız imzalı geri çağrıda çalışır, reddedilen başlatma oturum bırakmaz
+
+**Güvenlik**
+- In-house oturum tavanı (`enforceInhouseSessionLimit`, debit kolu) ve tur limitleri (`enforceInhouseRoundLimits`) `/api/inhouse-provider` bağlantısında, in-house yönlendiricisinin HMAC imza denetiminden önce, gövdesinde `type: 'debit'` olan her POST'a uygulanıyordu. İmzasız bir istek başka bir oyuncunun `externalPlayerId`'sini yazarak o oyuncunun oturum sayaçlarını artırabiliyor ya da tavanı geçmiş oturumunu kapatabiliyordu. CORE artık bu katmanlardan önce geri çağrının imzasını eklentinin kendi doğrulayıcısıyla (`hmacSign.verifySignature`, `Operator.walletCallbackSecret`; yönlendiricinin yaptığı aynı operatör araması) denetler (`server/src/middleware/inhouseCallbackSignature.js`, `verifyInhouseCallback`); debit katmanları yalnız imzası doğrulanmış geri çağrıda çalışır. İmzasız ya da hatalı imzalı istek dokunulmadan yönlendiriciye gider ve eskisi gibi `401 INVALID_SIGNATURE` alır. İmzalı debit eskisi gibi sayılır ve tavanda `403 SESSION_LIMIT_REACHED` ile reddedilir.
+
+**Düzeltildi**
+- In-house oturumu `/launch`'ta yönlendiricinin kendi başlatma denetimlerinden (risk, sorumlu oyun, sıfır bakiye) önce açılıyordu; orada reddedilen başlatma aktif bir oturum bırakıyordu. Oturum artık yalnız başlatma başarılı yanıt verdiğinde (`res.json`, durum < 400) ve yanıt gönderilmeden önce açılır; hata yanıtı oturum açmaz. Oturum defteri hatası yanıtı tutmaz (fail-open).
+- Test: `createApp({ inhouseCallbackVerifier })` eklentisiz testlerde geri çağrı imza doğrulayıcısının yerine test doğrulayıcısı bağlamayı sağlar.
+
+### Çekirdek sır politikası, anahtar döndürme (keyring) ve çok kiracılı CSP/statik sayfa kapsamı
+
+**Kırılan Değişiklikler**
+- `NODE_ENV=production` altında CORE'un sıcak cüzdan sırları (`CRYPTO_SEED_PHRASE`, `HOT_WALLET_PRIVATE_KEY`) ortam değişkeninde düz metin (`.env` / `EnvironmentFile`) olarak verildiyse sunucu açılışta 1 koduyla durur. Geçiş: her sırrı `SECRETS_DIR` veya systemd `LoadCredential=` (`$CREDENTIALS_DIRECTORY`, mod `0400` veya `0440`) altındaki bir dosyaya taşıyın; acil geri dönüş için geçici olarak `ALLOW_PLAINTEXT_WALLET_KEYS=1` kullanılabilir (her açılışta uyarı basar ve `GET /api/admin/health` → `secrets.breakGlass` alanında görünür).
+- Aynı CORE sırrının hem ortam değişkeninde hem de credential dosyasında tanımlı olması (çift kaynak) veya credential dosyasının dünya erişimine/grup yazmasına/çalıştırmaya açık olması artık açılışı durdurur.
+- `OPERATOR_SECRET_CURRENT_KEY_ID` etkinleştirildiğinde yeni yazılan şifreli değerler `k:<id>:…` biçimini alır ve önceki sürümler tarafından okunamaz; boş bırakıldığında eski biçim birebir korunur.
+
+**Güvenlik**
+- CORE sır kaynak politikası (`server/src/config/secrets.js`, `secretPolicy.js`, `secretBoot.js`, `bootSecrets.js`): CORE'un sahip olduğu sırlar (`CRYPTO_SEED_PHRASE`, `HOT_WALLET_PRIVATE_KEY`, `OPERATOR_SECRET_ENCRYPTION_KEY`, `OPERATOR_SECRET_KEYRING`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_STAFF_SECRET`, `JWT_STAFF_REFRESH_SECRET`) sır adı başına tek bir kaynaktan (`env` veya `SECRETS_DIR` / systemd `$CREDENTIALS_DIRECTORY` credential dosyası) okunur. Dosya izin denetimi `0400`, `0440` (systemd `LoadCredential=` varsayılanı), `0600` ve `0640` kiplerini kabul eder; dünya erişimli, grup yazılabilir, çalıştırılabilir veya normal dosya olmayan girdileri reddeder. `NODE_ENV=production`'da ortam değişkeninde kalan diğer CORE sırları açılışta uyarılır ve `GET /api/admin/health` yanıtındaki `secrets` alanında (değersiz, yalnız kaynak adlarıyla) raporlanır. Non-custodial zincir imza anahtarları (`NC_*_KEY`) ve AWS KMS imza arka uçları isteğe bağlı NC modülüne aittir ve CORE kapsamı dışında bırakılmıştır.
+- Çok kiracılı (multi) modda temel güvenlik başlıkları (`createSecurityHeaders`) kiracı çözümlenmeden önce artık SEO ayarlarını okumaz; yalnızca temel CSP politikasını uygular. Kiracıya özel SEO analitik CSP alan adları `resolveTenantHost` sonrasında `createModuleCsp` içinde (varsa ürün modülü CSP kaynaklarıyla birlikte) uygulanır ve `seoStore` multi modda platform/kapsamsız satırlara düşmez — böylece A kiracısının veya genel ayarların CSP alan adları B kiracısına, bilinmeyen hostlara, platform hostuna ya da `/api/*` yollarına sızmaz.
+
+**Eklendi**
+- `OPERATOR_SECRET_ENCRYPTION_KEY` için döndürülebilir AES-256-GCM anahtar halkası (`server/src/utils/secretKeyring.js`, `utils/secretReencrypt.js`, `server/scripts/reencrypt-secrets.mjs`): `OPERATOR_SECRET_KEYRING` (`id:hex64,…`) ve isteğe bağlı `OPERATOR_SECRET_CURRENT_KEY_ID` ile yeni şifrelemeler sürüm kimliğiyle (`k:<id>:…`) yazılırken eski değerler `OPERATOR_SECRET_ENCRYPTION_KEY` ile çözülmeye devam eder. `reencrypt-secrets.mjs` (varsayılan kuru çalışma, `--commit` ile koşullu yazma) `users`, `staffaccounts` ve `settings` koleksiyonlarındaki şifreli değerleri güncel anahtara taşır.
+- `hasEncryptionKey()` (`utils/secretCrypto.js`): SMS ayarları ve multi-mod açılış doğrulaması şifreleme/JWT anahtarlarını yalnızca `process.env`'de değil credential dosyalarında ve keyring'de de tanır.
+
+**Düzeltildi**
+- `server/scripts/migrate-static-pages-neutral.mjs` çok kiracılı kurulumlarda operatörün düzenlediği statik sayfaları artık asla ezmez: yalnız `updatedBy` alanı boş olan ve tüm başlık/giriş/bölüm metni 2026-12-15 öncesi dağıtılan varsayılan metinle (`__LEGAL_NAME__` ikamesi dahil) birebir eşleşen sayfaları kiracı bazında günceller; değişen/atlanan/değişmeyen sayfaları kiracı bazında raporlar ve isteğe bağlı `--tenant <id>` kapsamını destekler.
+
+**Operatör için:** `CRYPTO_SEED_PHRASE` veya `HOT_WALLET_PRIVATE_KEY` kullanan üretim kurulumları bu sırları credential dosyalarına (`SECRETS_DIR` / systemd `LoadCredential=`) taşımalıdır. Ayrıntı: `docs/product/02-yapilandirma.md`, `server/.env.example`.
+
+### Ödüller noncustodial operatörlerde: `rewardPayout` kancası ve günlük ödül maliyetleri
+
+**Kırılan Değişiklikler**
+- `TenantDailyStat.bonusCost` artık net ödül maliyetidir: verilen bonuslar + turnuva ödülleri − iptal edilen (forfeit) bonuslar − (turnuva giriş ücretleri − iadeleri). Önce yalnız `bonus` defter satırlarını sayıyordu; bu alanı NGR'de `stat_field: bonusCost` ile düşen tanımların ve partner metriklerinin rakamları değişir (giriş ücreti olup ödül ödenmeyen bir gün negatif olabilir). Günlük iş dün ve bugünü yeniden hesaplar; daha eski satırlar yeniden hesaplanana kadar eski değerini korur.
+
+**Eklendi**
+- Ürün modülü kancası `rewardPayout` (`docs/product/13-product-module-api.md` § Reward payouts) ve tek ödül yolu `server/src/services/rewardPayout.js`: turnuva ödülü, turnuva iadesi ve promosyon bonusu, ürün modu `noncustodial` olan ve kancayı bildiren modüle yetkili kiracıda platform bakiyesine değil kancaya gider (kancasız noncustodial kiracıda `409 REWARD_PAYOUT_UNAVAILABLE`). Ödeme `RewardPayout` satırı olarak aynı Mongo işleminde yazılır (custodial defter satırının idempotency anahtarıyla), commit sonrası teslim edilir; başarısız teslim `failed` + hata + geri çekilmeli yeniden deneme olarak görünür kalır, hiçbir anahtar iki kez yazılmaz.
+- Dakikalık `reward-payout` işi (platform zamanlayıcıları; aktif, askıda ve kapalı kiracılar) ve admin uçları `GET /api/admin/reward-payouts`, `POST /api/admin/reward-payouts/:id/retry`.
+- `TenantDailyStat` alanları `bonusGranted`, `bonusForfeited`, `tournamentPrizes`, `tournamentEntryFees`, `tournamentRefunds`, `rewardPayouts`; noncustodial kiracıda kancaya teslim edilen ödüller teslim günü bu sütunlara ve `bonusCost`'a girer (faturalama noncustodial ödülleri de görür).
+
+**Değişti**
+- Noncustodial kiracıda ücretli turnuvaya katılım `409 PAID_ENTRY_UNAVAILABLE`, depozito eşleşmeli (`welcome`) promosyon `409 DEPOSIT_MATCH_UNAVAILABLE` ile reddedilir (platform bakiyesinden borç/depozito gerektirir); ücretsiz turnuvalar ve sabit tutarlı promosyonlar çalışır. Noncustodial promosyon claim yanıtı `balance` yerine `payout: { id, status }` taşır. Custodial kiracıların davranışı değişmez.
+
+**Operatör için:** göç gerekmez; `RewardPayout` koleksiyonu ilk ödemede oluşur. Bilinen eksikler: `docs/product/09-bilinen-kisitlar.md` § Rewards on noncustodial operators.
+
+### Birden çok uygulama sunucusu: Redis paylaşılan durum, web/worker rolleri ve kiralı zamanlayıcılar
+
+**Eklendi**
+- `REDIS_URL` (isteğe bağlı, `REDIS_KEY_PREFIX`, `REDIS_CONNECT_TIMEOUT_MS`): tanımlıysa Socket.IO yayınları (`@socket.io/redis-adapter`), OAuth `state` değerleri (kiracısıyla; tek kullanımlık, her sunucuda, yalnız kendi kiracısında), oyuncu ve personel 2FA challenge'ının tek kullanım işareti, hatalı deneme sayısı ve eşzamanlılık kilidi, tüm hız sınırlayıcıların sayaçları, token sürümü ve personel sürümü geçersizleştirmeleri (pub/sub) ve eklentilerin oturum kilitleri Redis'te tutulur (`server/src/scale/`). Boşken her şey eskisi gibi süreç içindedir. Online oyuncu sayısı sunucu başınadır (`io.local`).
+- `ROLE=all|web|worker` (varsayılan `all`) ve `npm run worker` (`server/src/worker.js`): `web` HTTP ve soket sunar, iş ve tohumlama çalıştırmaz; `worker` genel port açmadan işleri çalıştırır (`WORKER_HEALTH_PORT` / `WORKER_HEALTH_HOST` ile `GET /healthz`). `PLATFORM_JOBS=off` bir iş sürecini platform zamanlayıcılarının dışında tutar.
+- Platform zamanlayıcıları için MongoDB lider kirası (`jobleases`, `platform:schedulers`, `server/src/scale/jobLease.js`: `$$NOW`, epoch ile çitleme, yerel süre sınırı, temiz durdurmada bırakma; `JOB_LEASE_TTL_MS` / `JOB_LEASE_RENEW_MS` / `JOB_LEASE_MARGIN_MS`). Yalnız birden çok süreç olabilen kurulumda (`ROLE` `all` değilse ya da `REDIS_URL` tanımlıysa) kullanılır; kirayı kaybeden süreç kritik `job_lease_lost` uyarısı verip 1 koduyla çıkar, sahipsiz kira 2 dakikada `job_lease_orphaned` uyarısı üretir.
+- `tests/load/`: yalnız staging'e karşı çalışan k6 yük testi (`platform-load.js`, `issue-tokens.mjs`); üretim gibi görünen sunucuyu reddeder (`staging-guard.js`).
+- Bağımlılıklar: `redis` ^4, `@socket.io/redis-adapter` ^8 (`server/package.json`; `package-lock.json` artık `package.json`'da olmayan eski girdilerden de arındırıldı).
+
+**Değişti**
+- Ürün modüllerinin `jobs.start` kancası yalnız `ROLE=all|worker` süreçlerinde çağrılır; bağlama `role` eklendi (`docs/product/13-product-module-api.md`).
+- Bir token'ın sürümü önbellektekinden yeniyse oturum kontrolü veritabanını yeniden okur (başka sunucuda yenilenen token reddedilmez).
+
+**Operatör için:** göç gerekmez. `REDIS_URL` ve `ROLE` tanımlamayan kurulum değişmez. Ayrıntı: `docs/product/02-yapilandirma.md` § Several app servers.
+
+### 18+ kapısı ve in-house oturum tavanı oyun başlatmada gerçekten çalışır
+
+**Güvenlik**
+- 18+ onay kapısı (`enforceAgeGate`) oyun başlatmada hiç uygulanmıyordu. Kapı `/api/igames` ve `/api/inhouse-provider` bağlantılarında yönlendiricilerden önce çalışıyordu, ama kimlik doğrulama yönlendiricilerin içinde yapıldığı için kapı oturumu görmüyor ve her isteği geçiriyordu: yaş onayı kaydı olmayan oturumlu bir oyuncu `POST /api/igames/game/launch` ve `POST /api/inhouse-provider/launch` ile oyun açabiliyordu. CORE artık bu başlatma uçlarında (`GAME_LAUNCH_ROUTES`) kimliği kapıdan önce, istek başına bir kez doğrular (`server/src/middleware/routeAuth.js`, `authenticateRoutes`); onay kaydı olmayan oyuncu `403 AGE_CONFIRMATION_REQUIRED` alır, oturumsuz başlatma eskisi gibi `401` alır. Yalnız başlatma kapılıdır: oyun kapatma (`/game/close`), açık oturumu okuma, katalog ve sağlayıcının HMAC imzalı `/callback`'i değişmedi. Onay kaydı olan oyuncular etkilenmez; kaydı olmayanlar istemcideki tek tıklık onay ekranını (`POST /api/auth/age-confirm`) görür.
+
+**Düzeltildi**
+- In-house oturum tavanı (`enforceInhouseSessionLimit`) aynı nedenle `/launch`'ta oturumu hiç başlatmıyordu; tavan yalnız debit geri çağrılarında denetleniyordu. Artık oturum başlatmada açılır/devam ettirilir. Katman sırası: kimlik doğrulama → 18+ kapısı → coğrafi engel → oturum tavanı → tur limitleri; reddedilen başlatma oturum açmaz. `/launch` eşleşmesi büyük/küçük harf ve sondaki `/` farkını yönlendirici gibi yok sayar.
+- `geoBlockRoutes(..., { authenticate })` önceki bir katmanın doğruladığı isteği yeniden doğrulamaz.
+- Test: `createApp({ gameRouters })` isteğe bağlı oyun yönlendiricilerinin yerine test yönlendiricisi bağlamayı sağlar.
+
+### Coğrafi engel: GeoIP yedeği; sosyal/cüzdan kaydı ve oyun başlatma kapılı
+
+**Kırılan Değişiklikler**
+- Kiracının uyum politikasında `geoBlock.mode` `report` ya da `enforce` ise, coğrafi engel artık e-posta kaydının yanında Google ve Telegram geri çağrısıyla (`GET /api/auth/google/callback`, `GET /api/auth/telegram/callback`) ve cüzdanla (`POST /api/auth/wallet/login`) **yeni hesap açılmasını** (`register`) ve oyuncu oyun başlatmayı (`play`: `POST /api/igames/game/launch`, `POST /api/inhouse-provider/launch`) da kapılar. `enforce` modunda reddedilen sosyal kayıt `/auth/callback?error=geo_blocked`'a, cüzdan kaydı ve oyun başlatma `403 GEO_BLOCKED`'a döner. Mevcut hesaba giriş (otomatik e-posta bağlama dahil) e-posta girişi gibi hiçbir zaman kapılanmaz. Modu `off` olan kurulumlarda davranış değişmez.
+
+**Eklendi**
+- GeoIP yedeği: güvenilen bir ülke başlığı yoksa ülke, `GEOIP_DB_PATH` ile gösterilen yerel MMDB ülke veritabanında (ör. DB-IP IP to Country Lite, CC BY 4.0, "IP Geolocation by DB-IP") `req.ip` ile aranır (`TRUST_PROXY` mantığı; ham `X-Forwarded-For` okunmaz). Güvenilen başlık her zaman önce gelir. Dosya değişince (mtime/boyut, en çok dakikada bir) yeniden başlatmadan okunur; açılmayan ya da eksik dosya yüklü veritabanını korur. `GEOIP_DB_PATH` tanımsızsa davranış öncekiyle aynıdır (ülke bilinmiyor). Okuyucu: `mmdb-lib` (MIT, bağımlılıksız; yeni sunucu bağımlılığı).
+- `scripts/geoip-update.mjs --out <dosya> [--month YYYY-MM]`: o ayın DB-IP Lite ülke veritabanını indirir (henüz yayımlanmadıysa önceki ayınkini), açılıp açılmadığını denetler, hedefe geçici dosya + yeniden adlandırma ile atomik yazar ve derleme tarihini basar. Aylık cron örneği `docs/product/14-compliance-policy.md`'de. Depoda veritabanı yoktur (`*.mmdb` yok sayılır).
+- `GET /api/platform/compliance/geo-settings` yanıtına `geoip` (yapılandırıldı mı, yüklendi mi, tür, derleme tarihi; dosya yolu hiç gösterilmez).
+- `geoBlockRoutes(action, { paths, authenticate })` ve `GAME_LAUNCH_ROUTES` (`server/src/middleware/geoBlock.js`): CORE'un bağladığı sağlayıcı yönlendiricilerinin seçili uçlarını kimlik doğrulamadan sonra kapılar.
+- Oyuncu arayüzü: `auth.geoBlocked` iletisi (8 dil), sosyal ve cüzdan kaydı reddinde gösterilir.
+- README "Third-party data" / "Üçüncü taraf verisi": DB-IP atfı.
+
+### Cüzdan taraması (wallet screening) CORE yeteneği oldu
+
+**Eklendi**
+- `server/src/compliance/screening/`: kripto cüzdan adresleri için yaptırım / blokzincir analitiği taraması. Sağlayıcılar: `chainalysis-oracle` (Chainalysis Sanctions Oracle, zincir üstü `isSanctioned(address)` okuması, hesap ya da anahtar gerekmez; üretimde sağlayıcı seçilmemiş operatör katmanının varsayılanı), `chainalysis-sanctions`, `chainalysis-risk`, `trm`, `elliptic`, yalnız geliştirme/test/testnet demosu için `mock`. Oracle sözleşme adresi zincir kimliğine göre veri olarak tutulur (bugün Arbitrum One `42161`); kaydı olmayan zincirde katman açık bir hatayla yanlış yapılandırılmış sayılır. Sonuçlar katman başına önbelleğe alınır; sağlayıcı hatası, zaman aşımı ya da beklenmeyen yanıt taramayı reddeder (fail closed). EVM (`0x…`) ve TRON (`T…`) adresleri kabul edilir.
+- Operatör başına sağlayıcı ve kimlik bilgileri CORE'un şifreli ayar deposunda (`screening.<alan>`, kiracı kapsamı; `apiKey`, `apiSecret`, `rpcUrl` şifreli ve maskeli): `GET` / `PUT /api/admin/compliance/screening` (`admin:settings:read` / `admin:settings:write`, `SCREENING_SETTINGS_UPDATED` denetim kaydı). Platformun her operatörden önce sorulan isteğe bağlı sağlayıcısı: `GET` / `PUT /api/platform/compliance/screening-settings` (`platform:tenants:manage`, `PLATFORM_SCREENING_SETTINGS_UPDATED`). Ayar değişikliği yeniden başlatma gerektirmez.
+- Uyum politikasına `walletScreening.mode` kuralı (`off` | `report` | `enforce`, platform → yargı bölgesi → operatör, en katı kazanır). Hiçbir seviye bir şey söylemezse `off`: mevcut kurulumların davranışı değişmez. Ret ve "reddedilirdi" kararları kiracının uyum karar kaydına yazılır (`source: screening.<action>`, `WALLET_SCREENED_OUT` / `WALLET_SCREENING_UNAVAILABLE`).
+- `POST /api/crypto/withdraw-request` hedef adresi tarar (`enforce`: `403 SCREENING_DENIED`, sağlayıcı yanıt veremezse `503 SCREENING_UNAVAILABLE`; hiçbir şey düşülmez). `POST /api/crypto/check-deposit` her yeni transferin kaynak adresini tarar: taramadan çıkamayan kaynaktan gelen yatırma `screening_held` durumuyla kaydedilir, bakiyeye hiç eklenmez ve yanıtta `screeningHeld` altında listelenir; sağlayıcı yanıt veremezse kontrol `503` ile durur, hiçbir şey eklenmez.
+- Ortam değişkenleri (platform geneli): `SCREENING_ORACLE_RPC_URLS` (`<chainId>=<url>,…`), `SCREENING_ORACLE_CHAIN_ID`, `SCREENING_TIMEOUT_MS`, `SCREENING_CACHE_TTL_SECONDS`, `SCREENING_CACHE_MAX`, `SCREENING_FAIL_MODE` (yalnız geliştirme), `SCREENING_ALLOW_MOCK_IN_PRODUCTION` (`testnet-demo`, yalnız testnet zincirinde), `SCREENING_DENYLIST` (mock). Tek operatör modunda operatör alanları `SCREENING_<ALAN>`, platform alanları `PLATFORM_SCREENING_<ALAN>` ile de verilebilir. Ürün modülleri tarama servisini CORE köprüsünden kullanır.
+- `docs/product/05-api-referansi.md`: `GEO_BLOCKED`, `SCREENING_DENIED`, `SCREENING_UNAVAILABLE` kodları, anlamları ve dönen CORE uçları.
+
+**Değişti**
+- `CryptoDeposit.status` yeni değer alır: `screening_held`. Bu kaydı serbest bırakan ya da iade eden bir personel akışı henüz yok (`docs/product/09-bilinen-kisitlar.md`).
+
+### Oyun ayarlarında RTP tavanı (%99)
+
+**Kırılan Değişiklikler**
+- RTP'yi %99'a ya da üstüne çıkaran oyun ayarı artık reddedilir (`400 RTP_EXCEEDS_CAP`), platform genelinde ve her operatör için: yönetici yolu (`updateGameSettings`, `PATCH /api/admin/game-settings/:gameId`) ve operatör yolu (`updateOperatorGameSettings`, in-house provider'ın `PUT /api/provider/v1/settings/:gameId` ucu). `GameSettings` şema aralıkları daraldı (ör. Dice `dicePayoutFactor` 50–98.9, Mines/HiLo 0.5–0.989, Crash/Limbo house edge 2–50, rulet house edge 1.1–10 ve `rouletteMaxPayout` 1–36, Plinko/Keno ölçeği 0.5–1.02, Dragon Tiger beraberlik iadesi 0–0.82, Baccarat banker 1.5–1.95 ve beraberlik 4–10.4, Video Poker tablosu en çok 9/6 JoB). Önceden bu aralıkların dışında kaydedilmiş bir ayar, belge bir sonraki kayda kadar çalışmaya devam eder; o belgeye yapılan her kayıt (yalnız bahis limiti değişse de) değeri aralığa çekmeyi gerektirir. Göç yok: değerleri kendiliğinden değiştirmek bir RTP değişikliği olurdu.
+
+**Değişti**
+- Alan aralıkları tek yerde, şemada (`server/src/models/GameSettings.js`) durur; `services/gameSettings.js` her sayısal alanı şema sınırlarıyla doğrular (RTP tarafı `RTP_EXCEEDS_CAP`, diğer taraf `INVALID_RANGE`) ve önceki elle yazılmış aralık denetimleri (Crash/rulet house edge, Coin Flip çarpanı, `GAME_FIELD_META` `percentField`/`multField`) kaldırıldı. In-house provider kuruluysa kaydedilmiş değerlerle birleşen ayarın analitik RTP'si de provider'ın `math/rtpCaps.js` hesabıyla %99'un altında kalmalıdır; böylece CORE ile provider aynı sayıyı hesaplar. Provider yoksa şema sınırları uygulanır.
+- Admin oyun ayarları sayfası tavanı gösterir: sayfa başında tavan notu, her sınırlı alanın altında izin verilen aralık, aralık dışı alan ve %99'a ulaşan RTP önizlemesi kırmızı, kayıt düğmesi kapalı; sunucunun `RTP_EXCEEDS_CAP` yanıtı kendi mesajıyla gösterilir. Plinko ve Keno RTP önizleme tabloları provider'ın güncel ödeme tablolarına eşitlendi.
+
+### Ürün modülleri Content-Security-Policy'ye kaynak ekleyebilir
+
+**Eklendi**
+- Ürün modülü manifestinde `cspDirectives(tenant)`: modül, yetkili olduğu kiracının sayfa yanıtlarında Content-Security-Policy'ye kaynak ekler (`connectSrc`, `imgSrc`, `scriptSrc`, `styleSrc`, `fontSrc`, `frameSrc`, `mediaSrc`, `workerSrc`). Kaynak yalnız şema (`blob:`) ya da origin olabilir; yol, sorgu, kimlik bilgisi, tırnaklı anahtar sözcük ve yalın `*` reddedilir, kural dışı yanıt politikayı genişletmek yerine isteği düşürür. Kısıtlayıcı yönergeler (`default-src`, `frame-ancestors`, `object-src`, `base-uri`, `form-action`) CORE'da kalır. Kiracı çözümlendikten sonra `createModuleCsp` uygular; katkı yoksa politika CORE'un politikasıdır. CORE hiçbir modüle özel alan adı taşımaz. (`docs/product/13-product-module-api.md`)
+
+### Uyum politikasından yapılandırılan coğrafi engel (geo-block)
+
+**Eklendi**
+- Uyum politikasına `geoBlock` kuralı (`mode`: `off` | `report` | `enforce`, `blockedRegions` ISO 3166-2, `unknownCountry` / `unknownRegion`: `allow` | `deny`). Engellenen ülkeler mevcut `blockedCountries` listesidir. Platform → yargı bölgesi → operatör birleşiminde en katı değer kazanır (`enforce` > `report` > `off`, bölgeler birleşim, `deny` kazanır); operatör üst seviyenin açtığı engeli kapatamaz. Hiçbir seviye bir şey söylemezse mod `off`'tur, yani mevcut kurulumların davranışı değişmez.
+- `server/src/compliance/geo/` ve `geoBlock(action)` ara katmanı: istek ülkesini Cloudflare `CF-IPCountry` / `cf-region-code` başlığından yalnız platform bu başlığa güveniyorsa okur; aksi halde yerel GeoIP aramasına sorar (veritabanı gelmez, saplama "bilinmiyor" döner). `enforce` modunda reddedilen istek `403 GEO_BLOCKED` alır; `report` modunda yalnız loglanır. Ret ve "reddedilirdi" kararları kiracının uyum karar kaydına politika sürümleriyle yazılır (`source: geo.<action>`); IP adresi loglanmaz. Politika ya da platform ayarı okunamazsa kapılı istek `503` ile reddedilir.
+- Kapılı uçlar: `POST /api/auth/register` ve `POST /api/transactions/deposit`. Giriş, çekim, kapanış ve itiraz hiçbir zaman kapılanmaz. Ürün modülleri `geoBlock`'u CORE köprüsünden kullanır.
+- Platform ayarı "ülke başlığına güven": `GET` / `PUT /api/platform/compliance/geo-settings` (`platform:tenants:manage`, `{ trustCountryHeader, trustedProxyCidrs? }`, denetim kaydı `GEO_TRUST_SETTINGS_UPDATED`). Platform kapsamlı `Setting` satırlarında (`geo.*`) tutulur; yedeği sunucu ortamındaki `GEO_TRUST_CF_HEADER` ve `GEO_TRUSTED_PROXY_CIDRS`'dir. Kiracı satırları okunmaz.
+
+**Operatör için:** göç gerekmez. Geo-block'u açmak için platform, yargı bölgesi ya da operatör politikasına yeni bir sürüm yazın (`geoBlock.mode` ve `blockedCountries`). Başlığa güveni yalnız origin'e Cloudflare dışından ulaşılamıyorsa açın; aksi halde `geoBlock.unknownCountry: allow` ya da `mode: report` kullanın, yoksa açık geo-block her kapılı isteği "ülke bilinmiyor" diye reddeder.
+
+### Turnuvalar çok modda kiracı içinde kalır
+
+**Düzeltildi**
+- Çok modda (`TENANCY_ENFORCEMENT=enforce`) turnuva skorları hiç güncellenmiyordu: dakikalık iş ve yöneticinin "Şimdi bitir"/"Yenile" işlemi sıralamayı `TournamentEntry.bulkWrite` ile yazıyordu; tenancy koruması kiracı bağlamında `bulkWrite`'ı denetleyemediği için reddediyordu (`[tenancy] unscoped bulkWrite on TournamentEntry`, yönetici çağrısında 500). Sıralama ve demo skor güncellemeleri artık kiracıya kapsamlı `updateOne` çağrılarıyla yazılır. Tek modda davranış değişmedi.
+- Turnuva yönetim uçları (`/api/admin/tournaments`) yalnız oyuncu hesabı tabanlı `requireAuth` kullanıyordu; çok modda kiracı personelinin token'ı reddediliyordu. Diğer admin route'ları gibi artık `requireAdminAuth` kullanır.
+
+**Eklendi**
+- Göç `0016_tenancy_compound_indexes_tournaments.js` (`tenancy-010-compound-indexes-tournaments`, iki modda): `Tournament` ve `TournamentEntry` kiracı bileşik indekslerini, `0013`'ü daha önce kaydetmiş kurulumlarda da oluşturur. Çevrimiçi, hiçbir indeksi silmez, tekrar çalıştırılabilir.
+
+**Operatör için:** güncellemeden sonra `node server/scripts/migrate.js` çalıştırın.
+
+### Platform konsolu çoklu modda açılır
+
+**Düzeltildi**
+- Çoklu modda platform konsolu (`/console`) beyaz sayfa olarak açılıyordu. CORS izin listesi yalnızca doğrulanmış kiracı alan adlarından oluşuyordu; platform alanı (`PLATFORM_HOST`) bir kiracı alan adı olmadığı için listede yoktu. Tarayıcı modül script'lerinde ve aynı origin'den yapılan POST isteklerinde `Origin` başlığı gönderdiğinden, konsolun kendi JS ve CSS dosyaları `500 CORS: …` ile reddediliyordu. Davet kabulü ve konsol girişi bu yüzden çalışmıyordu. Artık çoklu modda `PLATFORM_HOST`'un origin'i yapılandırıldığı biçimiyle listeye eklenir: `www` genişletmesi yapılmaz, yalnız https kabul edilir, yerel adreslerde http de kabul edilir. Tek mod değişmedi. Göç gerekmez.
+
+### Kiracı admin API'si personel token'ını kabul eder
+
+**Düzeltildi**
+- Çok modda kiracı personeli `/api/staff/auth` ile giriş yapıp StaffAccount token'ı alıyordu, ancak `/api/admin/*` yalnız oyuncu hesabı tabanlı `requireAuth` ile korunduğu için bu token reddediliyordu; personel admin panelini kullanamıyordu. Admin route'ları artık `requireAdminAuth` kullanıyor: personel token'ı kiracı personel kurallarıyla doğrulanıyor (2FA, kiracılar arası ret, platform personeline yazma izni olmadan salt-okuma, admin IP listesi). İzinler personelin kendi kiracı rollerinden geliyor. Diğer token'lar eskisi gibi `requireAuth` ile doğrulanıyor.
+
+**Eklendi**
+- `AdminAction.actorKind` (`user` | `staff`, varsayılan `user`): denetim kaydı, işlemi yapanın oyuncu-admin mi personel mi olduğunu ve personelin kapsamını yazar. Göç gerekmez; eski kayıtlar `user` sayılır.
+
+### 5xx hataları sunucu log'una yazılır
+
+**Düzeltildi**
+- Genel hata işleyicisi (`server/src/middleware/error.js`) 5xx yanıtlarını yalnız istemciye dönüyordu, log'a hiçbir şey yazmıyordu. Soak staging'de bir NC oturum açılışı `SERVER_ERROR` döndü ve nedeni hiçbir yerde görünmedi. 5xx artık `[error] <status> <code> <method> <path>: <mesaj>` biçiminde, kısa yığın izi ile loglanır. Mesajdaki URL'ler yalnız origin olarak yazılır (RPC anahtarı, kullanıcı:parola, sorgu dizesi atılır); yol sorgu dizesi olmadan yazılır. 4xx loglanmaz. İstemciye dönen 5xx mesajında da URL'ler artık yalnız origin olarak yer alır: önceden bir RPC hatası uç nokta URL'sini, varsa anahtarıyla birlikte, oyuncuya iletebiliyordu. Yanıt biçimi değişmedi.
+
+### Çok modda açılış tohumu atlanır
+
+**Düzeltildi**
+- Çok modda her açılışta tek operatörlü varsayılan veri işlevleri (VIP seviyeleri, statik sayfalar, sohbet odası, risk kuralları, segmentler, SMS ve e-posta şablonları, varsayılan yönetici rolleri) kiracı bağlamı olmadan çalışıyordu. Tenancy koruması her birini reddediyordu (`[tenancy] unscoped …`, işlev başına bir hata satırı). Bu işlevler artık yalnız tek modda çalışır (`server/src/services/bootSeed.js`). Çok modda her kiracı varsayılanlarını açılışta (`platform/services/tenantSeed.js`), platform rolleri ise platform bootstrap göçünden alır; açılışta tek bir bilgi satırı yazılır. Tek modda davranış değişmedi.
+
+### Platform bootstrap CLI'ı `.env`'i modellerden önce yükler; kiracı bazlı kullanıcı benzersizliği onarımı
+
+**Düzeltildi**
+- `scripts/platform-bootstrap.mjs`, `.env`'i modelleri içe aktardıktan sonra yüklüyordu. Modeller `TENANCY_MODE`'u yüklenirken okur, bu yüzden çok modlu bir kurulumda `User` tek mod gibi derleniyordu ve Mongoose `autoIndex`, 0010'un kaldırdığı global kimlik unique'lerini (`username_1`, `email_1`, `walletAddress_1`, …) yeniden kuruyordu. Sonuç: aynı cüzdan veya e-posta ikinci kiracıda `E11000` veriyordu. Env artık ilk içe aktarılan `scripts/lib/platformBootstrapEnv.mjs` modülünde yükleniyor. Aynı sıra hatası `server/scripts/add-deneme-bonusu-promotion.mjs` ve `server/scripts/migrate-bonus-to-balance.mjs` betiklerinde de düzeltildi; ikisi artık `./lib/env.mjs`'i kullanıyor.
+
+**Eklendi**
+- Göç `tenancy-009-user-unique-reapply` (`server/migrations/0015_tenancy_user_unique_reapply.js`, `1.6.0`) yalnız çok modda çalışır: 0010'u yeniden uygulayarak bootstrap CLI'ının geri kurduğu global `User` unique'lerini kaldırır. İdempotenttir; tek modda ertelenir. Çok modlu kurulumlarda yükseltmeden sonra `node server/scripts/migrate.js` çalıştırın.
+
+### Çok mod: ikinci kiracı tohum verisiyle açılabilir
+
+**Düzeltildi**
+- Çok modda ikinci kiracının açılışı (`POST /api/platform/tenants`) `500 E11000 … viplevels index: level_1` ile düşüyordu. Kiracı tohum verisi (VIP seviyeleri, statik sayfalar, sistem e-posta ve SMS şablonları, genel sohbet odası, risk kuralları, oyuncu segmentleri) her kiracıya aynı değerlerle yazılıyor, ama bu modellerde tek alanlı global unique indeksler kalmıştı (`level`, `slug`, `event`, `key`, `name`). Bu modeller artık global unique'i yalnız tek modda tanımlar; çok modda kiracı bileşik unique indeksleri geçerlidir. Yeni `tenancy-008-seed-unique-per-tenant` migration'ı (yalnız çok mod; tek modda bekler) bileşik indeksleri kurup doğrular, sonra yalnız bu alanlardaki tek alanlı global unique indeksleri düşürür. Tek mod değişmedi. Çok modlu kurulumda yükseltmeden sonra `node server/scripts/migrate.js` çalıştırın. (`docs/product/02-yapilandirma.md`)
+
+### Lisans: VIP90 ürün modülleri için AGPL 7. bölüm ek izni
+
+**Eklendi**
+- `LICENSE-EXCEPTION.md`: telif hakkı sahibi, VIP90'ın yayımladığı ürün modüllerinin (In-house Games, Sports Betting, Casino Content, NC) çekirdekle aynı süreçte birleştirilip çalıştırılmasına, modülün kendisi AGPL'e tabi olmadan izin verir (AGPL-3.0 7. bölüm ek izni). Çekirdek ve her değiştirilmiş sürümü AGPL kalır; izin bir modülün kullanım lisansını vermez. Operatör kurulumunda değişen bir şey yok.
+
+### Personel 2FA: kayıt ve giriş HTTP üzerinden tamamlanır
+
+**Düzeltildi**
+- Personel 2FA HTTP akışı uçtan uca çalışır. Önceden `/api/staff/auth/2fa/setup` ve `/confirm` girişin verdiği `setupToken`'ı tanımıyordu (`401 UNAUTHORIZED "Personel kimliği gerekli"`), bu yüzden çok modda hiçbir personel ilk girişte 2FA kuramıyor ve konsola giremiyordu. `/2fa/challenge-verify` de kodu doğrulayıp oturum açmıyordu (`accessToken` ve yenileme çerezi yoktu), yani 2FA'sı açık personel tek modda da giriş yapamıyordu. Artık kurulum ve onay uç noktaları `setupToken`'ı (çok mod) ya da geçerli bir personel oturumunu (tek mod) kabul eder; `challenge-verify` başarılı kodla `amr: ["pwd","otp"]` içeren erişim token'ı ve `staffRefreshToken` çerezi döndürür. İstek biçimleri değişmedi; konsol istemcisi zaten bu yanıtı bekliyordu.
+- Personel oturum durumu önbelleği (süreç başına 30 sn) yeni bir oturumu reddetmez. Giriş ve token yenileme `tokenVersion`'ı artırıyordu, ama önbellek eski sürümü tutmaya devam ediyordu. Bu yüzden önceki oturum son 30 saniyede kullanıldıysa yeni erişim token'ı (`/login`, `challenge-verify`, `/refresh`) o süre boyunca `401 INVALID_TOKEN` alıyordu; konsolda her 15 dakikalık yenilemeden sonra oturum düşebiliyordu. Token'ın taşıdığı sürüm önbellektekinden büyükse durum veritabanından yeniden okunur (HTTP ve Socket.IO personel kimlik doğrulaması).
+
+**Güvenlik**
+- Etkin bir 2FA, kayıt uç noktasıyla değiştirilemez (`400 ALREADY_ENABLED`); kaydın tamamlanması personelin `tokenVersion` değerini artırır, böylece kurulum token'ı ve yalnız parolayla açılmış eski oturumlar geçersizleşir. `setupToken` bir oturum değildir: `aud` taşımaz, korumalı personel uç noktalarında `401` alır.
+
+### Çok modda sıfırdan kurulum: personel göçü boş kurulumda durmuyor
+
+**Düzeltildi**
+- `TENANCY_MODE=multi` ile boş bir veritabanına kurulumda `tenancy-004-staff-accounts` göçü "Cannot migrate staff without a default tenant" hatasıyla duruyor, sonraki bütün göçler (ayarlar, kiracı başına tekillik, uyum politikaları, NC modül göçleri) uygulanmıyordu: çok modda varsayılan kiracı oluşturulmaz. Taşınacak yönetici kullanıcı yoksa göç artık hiçbir şey yapmadan tamamlanır; bekleyen bir yönetici kullanıcı varsa eskisi gibi varsayılan kiracıyı ister.
+
+### Çok operatörlü program açık maddeleri: modül gövde sınırı, kiracısız kayıt onarımı, cüzdan mesajları MongoDB'de (T9.1 F-8)
+
+**Kırılan Değişiklikler**
+- `server/src/services/web3Auth.js` içindeki `issueAuthMessage`, `setAuthNonce`, `getAuthMessage`, `getAuthNonce` ve `consumeAuthNonce` artık Promise döndürür (mesaj deposu MongoDB'ye taşındı). HTTP API'si (`/api/auth/wallet/nonce`, `/login`, `/link`) değişmedi; yalnız bu fonksiyonları doğrudan çağıran modül kodu `await` eklemelidir (NC modülü yalnız `createSignInMessage`'ı kullanır, etkilenmez). (T9.1 F-8)
+
+**Eklendi**
+- Ürün modülü manifestinde `platformRoutes[].bodyLimit` (ör. `'256kb'`, en çok `1mb`): çok modda yalnız o platform yolu (`/api/platform/modules/<key><path>`) ve yalnız `PLATFORM_HOST` üzerinde, global 10 kB JSON sınırından önce o sınırla bir JSON ayrıştırıcı bağlar. Diğer yollar ve kiracı ana makineleri 10 kB'de kalır; sınırı aşan gövde `413` alır, geçersiz ya da 1 MB üstü değer modül kaydını (açılışı) durdurur. Global sınır değişmedi. NC'nin dağıtım içe aktarıcısı (~16 kB kanıt yükü) bunu kullanabilir. (`docs/product/13-product-module-api.md`)
+- `node server/scripts/tenancy-restamp.mjs [--dry-run]` (fonksiyon: `restampTenantId`): tenancy backfill'inden sonra `tenantId`'siz kalan belgelere (eski süreç, geri yüklenen döküm, elle içe aktarma) varsayılan kiracıyı yazar; backfill ile aynı koleksiyonlar ve kural, koleksiyon başına sayım raporu, damgalı belgeye dokunmaz, tekrar çalıştırılabilir. Yalnız tek modda çalışır; çok modda reddeder (çıkış kodu 2). Tek modda sunucu, `tenantId`'siz kullanıcı hesabı varsa açılışta bir kez uyarı yazar. (`docs/product/01-kurulum.md`, `02-yapilandirma.md`)
+
+**Değişti**
+- Yükseltme paketi U2: `tenantId`'siz hesap kontrolü önce onarımı (`restampTenantId`) çalıştırır, hesabın varsayılan kiracıyla damgalandığını ve ikinci çalıştırmanın hiçbir şey bulmadığını doğrular, sonra in-house turunun geçmesini bekler.
+
+**Güvenlik**
+- Cüzdanla giriş mesajları süreç belleği yerine MongoDB'de (`walletauthmessages`, `expiresAt` üzerinde TTL) kiracı + adres anahtarıyla saklanır ve `/login`/`/link` mesajı tek atomik silmeyle (tam metin eşleşmesi) tüketir. Birden çok süreçli kurulumda bir süreçte verilen mesaj diğerinde kabul edilir ve tüm süreçlerde yalnız bir kez kullanılabilir; süresi dolmuş mesaj reddedilir. Uyum (compliance) politika önbelleği taşınmadı: diğer süreçlerde en çok 30 saniyelik gecikme belgelenmiş bir sınır, doğruluk hatası değil (hard-stop listesi her denetimde MongoDB'den okunur). (T9.1 F-8)
+
+### Güvenlik incelemesi T9.1: cüzdan girişi mesaj bağı ve platform ana makinesi (F-2, F-7)
+
+**Kırılan Değişiklikler**
+- `TENANCY_MODE=multi` artık `PLATFORM_HOST` olmadan başlamaz: değer boşsa ya da yalın bir ana makine/`http(s)://` origin'i değilse (yol, sorgu ya da kimlik bilgisi içeriyorsa) sunucu `[tenancy] TENANCY_MODE=multi requires PLATFORM_HOST …` yazıp çıkar. Önceden boş bırakıldığında `/api/platform`, `/api/partner` ve `/console` her ana makinede (bir kiracının alan adında da) yoldan tanınıyordu. Yükseltmeden önce çok modlu kurulumun `.env`'ine `PLATFORM_HOST=platform.example.com` gibi bir değer ekleyin. Tek mod etkilenmez. (T9.1 F-7)
+- Cüzdanla girişte `/api/auth/wallet/nonce` artık EIP-4361 (Sign-In with Ethereum) biçiminde bir mesaj döndürür (ana makine, adres, URI, zincir kimliği, nonce, düzenlenme ve son geçerlilik zamanı) ve `/login` ile `/link` yalnız sunucunun verdiği metnin bayt bayt aynısını kabul eder. Mesajı kendisi üreten ya da değiştiren bir istemci artık `401 INVALID_NONCE` alır; sunucunun mesajını olduğu gibi imzalayan istemciler (bu depodaki istemci dahil) etkilenmez. İstek ve yanıt biçimi aynıdır; `nonce` isteği isteğe bağlı `chainId` alanını kabul eder. (T9.1 F-2)
+
+**Güvenlik**
+- Cüzdanla giriş mesajı operatöre bağlandı: önceden sunucu, imzalı metnin yalnızca nonce'u içermesine bakıyordu; başka bir operatör ya da oltalama sitesi bir operatörün nonce'unu alıp cüzdana kendi metnini imzalatarak o operatördeki oturumu ele geçirebiliyordu. Sunucu artık düzenlediği mesajı (alan adı = isteğin ana makinesi) saklar ve yalnız onun aynısını kabul eder; reddedilen deneme bekleyen mesajı tüketmez. Mesaj `Chain ID` taşır; giriş `chainId` göndermezse kullanıcıya bu değer yazılır. İstemci cüzdanın `eth_chainId` değerini nonce isteğiyle gönderir. (T9.1 F-2)
+- Platform yolları (`/api/platform`, `/api/partner`, `/console`) çok modda yalnız `PLATFORM_HOST` üzerinde sunulur; kiracı alan adında `404` döner (`/api/partner` önceden ana makine denetimi olmadan bağlıydı). `PLATFORM_HOST` karşılaştırması ana makine adıyla yapılır (`Host` başlığındaki port yok sayılır) ve şemalı origin biçimi de kabul edilir. Üretimde `PLATFORM_HOST` olmadan yol hiçbir ana makinede platform isteği sayılmaz. (T9.1 F-7)
+
+**Eklendi**
+- `TRUST_PROXY` ortam değişkeni (Express `trust proxy`): boşsa eskisi gibi `1`; bir sayı, `false` ya da virgülle ayrılmış proxy adres/CIDR'leri ya da Express adları (`loopback` gibi). Node origin'i proxy dışında da erişilebiliyorsa sekme sayısı yerine gerçek proxy adresi verilmelidir; aksi halde doğrudan bağlanan istemci `X-Forwarded-Host` ile ana makineyi ve kiracıyı seçebilir. `true` başlangıçta reddedilir. (T9.1 F-7)
+
+### Çok operatörlü emanetli regresyon matrisi (T10.2)
+
+**Düzeltildi**
+- Çok kiracılı modda Google girişi: panelde yönlendirme adresi (redirect URI) boş bırakılan kiracı için varsayılan artık kiracının birincil doğrulanmış alan adı + `/api/auth/google/callback`'tir; önceden platformun `CLIENT_URL` adresi kullanılıyordu, Google oyuncuyu başka bir alan adına döndürüyor ve OAuth state o kiracıda reddedildiği için giriş `INVALID_STATE` ile başarısız oluyordu. Doğrulanmış birincil alan adı olmayan kiracıda Google girişi kapalı görünür. Yönetim kartının gösterdiği varsayılan adres de aynı kuralı izler. Tek modda davranış değişmez.
+- Cüzdanla giriş nonce'u artık kiracı ve adres başına saklanır (OAuth state gibi): aynı cüzdan iki operatörde aynı anda giriş açtığında ikinci nonce birincinin yerine geçmez, bir operatörün alan adında imzalanan mesaj diğerinde `401 INVALID_NONCE` alır. Tek modda davranış değişmez.
+
+**Eklendi**
+- `server/test/multiOperatorMatrix.test.js`: kabul satırları M1, M2, M5 iki kiracı ve iki alan adıyla gerçek uygulama üzerinden HTTP ile (aynı e-posta/kullanıcı adı/cüzdan, şifre sıfırlama, Google girişi, defter verisinden günlük istatistik, NGR, iş ortağı ekstreleri, raporlar ve metrikler).
+
+### Ürün modülleri için kiracı yaşam döngüsü kancaları
+
+**Eklendi**
+- Sunucu ürün modülü manifesti isteğe bağlı `windDownRoutes` kancasını kabul eder: `/api/` ile başlayan yol önekleri. Askıya alınmış (`suspended`) ya da kapatılmış (`closed`) bir kiracının alan adına gelen istek, kiracı o modüle yetkiliyse ve yol bu öneklerden birinin altındaysa artık reddedilmez: kiracıya bağlanır, `req.tenant.status` askı/kapanış durumunu taşır ve modül neyi hâlâ sunacağına kendisi karar verir (ör. oyuncuya borçlu olunan para çekme ve çıkışlar). Kiracının diğer tüm istekleri eskisi gibi `503 TENANT_SUSPENDED` / `404 TENANT_CLOSED` alır; kanca tanımlı değilse davranış değişmez. (T8.4)
+- Sunucu ürün modülü manifesti isteğe bağlı `goLiveGates` kancasını kabul eder: `[{ key, evaluate(tenant) }]`. Kiracının canlıya alma listesi (`evaluateGoLiveChecklist`) modüle yetkili kiracılar için bu kapıları `<modül>.<anahtar>` adıyla ekler; hata fırlatan kapı başarısız sayılır. `transitionTenantStatus` her `active` geçişinde listeyi çalıştırdığından başarısız bir modül kapısı hem canlıya almayı hem askıdaki kiracının yeniden etkinleştirilmesini `409 CHECKLIST_INCOMPLETE` ile reddeder; platformun gerekçeli `force` geçersiz kılması eskisi gibi çalışır ve denetim kaydına yazılır. Ayrıntılar: `docs/product/13-product-module-api.md` „Tenant lifecycle hooks". (T8.4)
+
+### Zorunlu yükseltme test takımı (T10.7)
+
+**Eklendi**
+- `npm run test:upgrade` (`scripts/upgrade-harness/suite.mjs`): kabul satırları U1–U8'i yükseltme düzeneğiyle yalıtılmış test MongoDB'sinde (`sh scripts/test-env.sh up`) koşturur ve JSON özet basar; bir satır başarısızsa çıkış kodu 1'dir. L1 (sentetik, kiracılık öncesi kurulum) her zaman; L2 (temizlenmiş üretim anlık görüntüsü) depo dışındaki arşiv varsa (`--l2`, `$UPGRADE_L2_ARCHIVE` ya da `$UPGRADE_FIXTURES_DIR/L2-*.archive`) koşar. Her satır yalnız CORE migration'larıyla ve kurulu ürün modülleriyle ayrı ayrı denenir. Kapsam: tek modda yükseltme (her migration tasarlandığı gibi uygulanır ya da ertelenir, `E11000` yok, eski yönetici ve oyuncu gerçek giriş denetleyicileriyle girer, L2'de eski hesap ve `tenantId`'siz hesap için in-house tur), çok moda geçiş (`0009` şimdi koşar, global User tekilleri düşer, başka belge değişmez), birkaç noktada yarıda kesip yeniden koşma ve iki kez koşma (koleksiyon sayıları, indeks tanımları ve belge karmaları aynı), listeleme kipi, önceki sürümün yükseltilmiş L2 veritabanında açılması (`scripts/upgrade-harness/rollback.mjs`, varsayılan `origin/main`).
+- `node server/scripts/migrate.js --list [--json]`: hiçbir şey uygulamadan her migration'ı `applied` / `pending` / `deferred` (gerekçesiyle) / `unknown` olarak listeler. Migration tanımları isteğe bağlı salt okunur `deferredReason()` yoklaması taşıyabilir; `0009`–`0012` çok mod gerektirdiğini bildirir. Koşucuda `report()`; düzenekte `run.mjs --list`, `--no-modules`, `--hashes`.
+- CI'da `upgrade suite (synthetic)` işi: L1 üzerinde U1, U3, U6, U6b, U7 (modülsüz). L2 satırları arşiv gerektirdiği için yerelde elle koşar.
+
+**Düzeltildi**
+- Yeni migration `0013_tenancy_compound_indexes_refresh.js` (`tenancy-007-compound-indexes-refresh`, 1.6.0, tek ve çok mod): G4 kaydedildikten sonra kayda giren kiracı bileşik indeksleri, G4'ü daha önce koşmuş kurulumlara hiç ulaşmıyordu (1.5.x üretim görüntüsünde tek modda `compliancedecisions.tenant_*`). Aynı çevrimiçi kurucuyu yeniden koşar: eksikleri `createIndex` ile kurar, mevcutları korur, hiçbir şey düşürmez; idempotenttir. Yükseltmeden sonra `node server/scripts/migrate.js` çalıştırın.
+
+**Değişti**
+- `server/test/upgrade/legacyUpgrade.test.js` kurulu ürün modüllerinin migration'larını da bekler: CORE beklentileri birebir, her modül migration'ı bir kez uygulanmış ya da ertelenmiş olmalıdır (önceden NC modülü kuruluyken başarısız oluyordu).
+- Kurulum belgesi (`docs/product/01-kurulum.md`) listeleme kipini ve yükseltme doğrulamasını anlatır: tek modda yükseltilen kurulum önceki sürümle açılabilir; çok moda geçiş tek yönlüdür (geri dönüş, geçişten önce alınan yedekten yapılır).
+
+### NGR, gelir paylaşımı ve faturalama ürün modülü rakamlarını içerir
+
+**Değişti**
+- İş ortağı ekstreleri ve gelir paylaşımı, NGR, platformlar arası ve spor bahsi oran raporları ile iş ortağı metrikleri günlük satırlarını tek ortak birleştirmeden (`server/src/services/financeDailyRows.js`) okur: modül kaynaklarının `casinoTurnover`, `casinoGgr`, `sportsTurnover`, `sportsGgrRealized`, `bonusCost` ve `providerFees` değerleri aynı kiracı, gün ve raporlama para biriminin emanetli değerlerine bir kez eklenir; böylece GGR, NGR bileşenleri ve kesintileri ile ciro tabanlarına girer. Yalnız modül rakamı olan bir gün, emanetli sütunları sıfır olan bir satır olur. Modül satırı olmayan kiracının çıktıları birebir aynıdır. (T7.3)
+- `feeRevenue` / `feeRevenueCount` operatör geliridir; GGR, NGR ya da komisyon tabanı değildir. Ekstrede `metadata.feeRevenue` (`{ amount, count }`), raporlarda `feeRevenue` sütunu ve toplamı, iş ortağı metriklerinde `totals.feeRevenue` / `feeRevenueCount` olarak ayrı gösterilir; bu alanlar yalnız dönemde modül rakamı varsa bulunur. Modül rakamı içeren günden hesaplanan ekstre satırı modül payını `metadata.moduleFigures` alanında taşır. (T7.3)
+
+**Eklendi**
+- Platform düzeyinde modül para birimi → raporlama para birimi tablosu: modül para birimi başına bir platform ayarı `finance.moduleCurrency.<sembol>` = `{ "currency": "<CORE kodu>", "rate": <sayı> }`. `finance-001-module-currency-map` migration'ı (çok kiracılı modda; tek modda ertelenir) `tUSD` ve `USDC` için `USD`, oran `1` kayıtlarını ekler, var olan kaydı değiştirmez. Ne CORE para birimi ne de geçerli eşlemesi olan modül satırı hiçbir toplama girmez; raporlar ve iş ortağı metrikleri `warnings` (`MODULE_CURRENCY_UNMAPPED`), ekstreler `metadata.moduleCurrencyWarnings` döndürür. (T7.3)
+- Günlük toplama işi: sunucu her gün 00:30 UTC'de etkin ve askıdaki her kiracı için dün ve bugünün istatistiklerini (kiracının etkin para biriminde emanetli satır, ardından yetkili modül kaynakları kendi geriye bakış günleriyle) yeniden hesaplar. İdempotenttir; dağıtık kilit olmadığından tek uygulama örneği varsayılır (`docs/product/12-cok-operator.md`). (T7.3)
+
+**Kırılan Değişiklikler**
+- Ürün modülü rakamı olan kiracılar için iş ortağı ekstre tutarları, rapor toplamları ve metrikler artık modül GGR'ını içerir; rapor/metrik yanıtlarına isteğe bağlı `feeRevenue`, `feeRevenueCount` ve `warnings` alanları, ekstre `metadata`'sına `feeRevenue` ve `moduleCurrencyWarnings` eklenebilir. Modül rakamı olmayan kurulumlarda yanıt biçimi ve tutarlar değişmez. Düzenlenmiş (`issued`/`settled`) ekstreler yeniden hesaplanmaz. (T7.3)
+
+### Ürün modülleri için finans kaynakları
+
+**Eklendi**
+- Sunucu ürün modülü manifesti isteğe bağlı `financeSources` kancasını kabul eder: `[{ key, dailyStats(tenantId, aralık), lookbackDays? }]`. Kayıt sırasında doğrulanır (benzersiz anahtar, fonksiyon, `lookbackDays` 0–31). `aggregateTenantDailyStat` önce emanetli `TenantDailyStat` satırını eskisi gibi hesaplar, ardından yalnız modüle yetkili kiracılar için kurulu modüllerin kaynaklarını kiracı bağlamında çağırır ve gelen gün/para birimi satırlarını ayrı `TenantModuleDailyStat` koleksiyonuna `(tenantId, source, date, currency)` anahtarıyla yazar. Kaynağın aralıktaki satırları öncekilerin yerini alır, bu yüzden yeniden çalıştırma idempotenttir ve modül rakamları emanetli rakamlara iki kez eklenemez. Sütunlar `TenantDailyStat` adlarını ve birimlerini kullanır; GGR dışı operatör geliri `feeRevenue` sütunundadır. NGR, gelir paylaşımı, faturalama, raporlar ve iş ortağı metrikleri `TenantDailyStat`'ı okumaya devam eder, toplamları değişmez; modül rakamlarını dahil etmek tüketici başına ayrı bir karardır. Modül kurulu değilse davranış aynıdır (`docs/product/13-product-module-api.md`). (T7.2)
+
+### Ürün modülleri için platform rotaları
+
+**Eklendi**
+- Ürün modülleri `platformRoutes` ile `/api/platform/modules/<modülAnahtarı>` altında platform rotaları sunabilir. Bu rotalar kiracı yetkisinden bağımsızdır; çok kiracılı modda platform ana makinesi, platform personeli ve `platform:tenants:manage` yetkisiyle korunur.
+
+### Ürün modülleri kendi migration'larını getirebilir
+
+**Eklendi**
+- Sunucu ürün modülü manifesti isteğe bağlı `migrationsDir` alanını (mutlak dizin yolu) kabul eder; kayıt sırasında var olan bir dizin olduğu doğrulanır. Migration koşucusu (`node server/scripts/migrate.js`, sağlık denetimi, güncelleme işleyicisi) CORE migration'larından sonra kurulu modüllerin migration'larını da bulur: önce CORE, sonra modül anahtarı, sonra dosya adı sırasıyla. Modül migration'ları aynı `Migration` kaydına `<modülAnahtarı>:<dosya>` adıyla yazılır, böylece CORE adlarıyla çakışmaz; idempotentlik ve `{ deferred: true }` davranışı aynıdır. `--to` hedef sürümü yalnız CORE migration'larını sınırlar. Modül kurulu değilse davranış değişmez (`docs/product/13-product-module-api.md`). (T2.2)
+
+### Ürün modüllerinin betikle kurulması, doğrulanması ve kaldırılması
+
+**Eklendi**
+- Ayrı sürümlenen bir ürün modülü artık `node scripts/install-module.mjs <ad> <git-adresi|dizin> --ref <etiket>` ile kurulur: modül `server/src/premium/<ad>` altına klonlanır (`--submodule` ile git alt modülü olarak eklenir), istemci girişi `client/src/premium/<ad>` göreli bağlantısıyla bağlanır ve modülün kendi `module:install` / `client:install` betikleri çalıştırılır. `node scripts/verify-module.mjs [<ad>…]` manifest sözleşmesini, anahtar–ad eşleşmesini, istemci bağlantısını, `routes.json` kurallarını ve çekirdek dosyalarının modül yolu içe aktarmadığını denetler; `node scripts/remove-module.mjs <ad>` kurulumu geri alır (kaydedilmemiş modül değişikliği varsa `--force` olmadan durur). Betikler geneldir, çekirdekte modüle özgü ad yoktur; merkezi (çok operatörlü) kurulumda modül bir kez kurulur ve yalnız `entitlements.modules` alanında modül anahtarı bulunan kiracılarda etkinleşir. Kurulum veya kaldırmadan sonra istemci yeniden derlenmeli ve sunucu yeniden başlatılmalıdır (`docs/product/13-product-module-api.md`). (T1.6)
+
+### Üç düzeyli uyum politikası ve karar günlüğü
+
+**Eklendi**
+- Uyum kuralları artık veridir ve üç düzeyde tanımlanır: platform → yetki alanı (`Jurisdiction` kataloğu + `Tenant.jurisdictionIds`) → operatör. Engellenen ülkeler, asgari yaş, KYC gereken işlemler, izinli para birimleri, engellenen ürünler, zorunlu yatırım üst sınırları ve kendini dışlama şartı birleştirilirken en katı değer kazanır; operatör platform ya da yetki alanı kuralını yalnız sıkılaştırabilir, gevşetemez. Her değişiklik yeni bir politika sürümü olarak eklenir (yerinde güncelleme yok, eşzamanlı yazımda `409 POLICY_VERSION_CONFLICT`). Kodda hiçbir ülke ya da lisans adı geçmez. (T2.3 / D6)
+- Her uyum kararı, onu üreten her düzeyin politika sürümüyle birlikte operatöre ait, yalnız eklenebilir `compliancedecisions` günlüğüne yazılır; günlükte kimlik dışında kişisel veri (doğum tarihi, ülke, tutar) tutulmaz. Karar okunamaz ya da günlüğe yazılamazsa işlem reddedilir. (T2.3 / D6)
+- Platform API'si (`/api/platform/compliance/*`, `platform:tenants:manage`): platform ve yetki alanı politikalarını okuma/yazma, operatörün etkin politikası, operatörü yetki alanlarına bağlama. Operatör yönetim API'si (`/api/admin/compliance`, personel token'ı, `admin:settings:read`/`write`): etkin politika, operatör düzeyi yazımı ve karar günlüğü. Ayrıntı: `docs/product/14-compliance-policy.md`. (T2.3)
+- Curaçao (`CW`) ilk lisans adayı olarak veri dosyasıyla gelir (`server/src/compliance/policies/jurisdictions/cw.json`): 18+, çekimden önce onaylı KYC, kendini dışlama seçeneği zorunlu. Migration `0011` (`compliance-001-policies`) yalnız çok kiracılı kurulumlarda platform varsayılanını ve Curaçao politikasını tohumlar, karar günlüğü indekslerini kurar; tekrar çalıştırmak güvenlidir. Çok kiracılı kurulumlar yükseltmede `node server/scripts/migrate.js` çalıştırmalıdır; tek kiracılı kurulumlarda migration ertelenir. (T2.3)
+
+**Değişti**
+- Kayıt ve 18+ onayındaki asgari yaş, para yatırma (banka ve `transactions` uçları) ve çekim KYC kapısı artık etkin uyum politikasından okunur ve her karar günlüğe yazılır. Politika tanımlanmamışsa gelen platform varsayılanı (sürüm 0) önceki davranışın aynısıdır: kayıtta 18+, KYC modülü açıkken yalnız çekimde onaylı KYC, başka kısıt yok. Yatırma artık yetki alanı ya da operatör politikası isterse KYC, asgari yaş ve zorunlu üst sınır nedeniyle `403 KYC_REQUIRED` / `AGE_NOT_ELIGIBLE` / `LIMIT_EXCEEDED` / `COMPLIANCE_BLOCKED` dönebilir. (T2.3)
+
+### İstemci eklentilerinin HTTP ve PWA rota bildirimi
+
+**Eklendi**
+- Kurulu istemci eklentileri `routes.json` ile kendi rota desenlerini derlemeye ekleyebilir; HTTP rota bildirimi ve servis çalışanı aynı listeyi kullanır. Böylece eklenti sayfasına doğrudan giriş 404'e düşmez; eklenti kaldırıldığında desenleri sonraki derlemeden çıkar. Çekirdek, eklenti JSX dosyalarını veya SDK bağımlılıklarını bu işlem için yüklemez. (T1.4)
+
+### Tek modda kiracısız eski hesaplar için `$in` filtresi kabul ediliyor
+
+**Düzeltildi**
+- Tek modlu bir kurulumda kiracı backfill'i tamamlandıktan sonra (`TENANCY_ENFORCEMENT` varsayılanı `log`), filtresi `tenantId: { $in: [<geçerli kiracı>, null] }` olan sorgular (`tenantId`'si olmayan eski hesapları da kapsamak için) kiracılar arası sayılıp `500 TENANT_SCOPE` ile reddediliyordu; bu yüzden ev içi sağlayıcının her turu 500 dönüyordu. `tenantScoped` eklentisi tek modda tam olarak bu biçimi (sıra fark etmez) aynı kiracı filtresi olarak kabul eder ve olduğu gibi bırakır. Fazladan değer, başka operatör ya da başka kiracı içeren filtreler reddedilmeye devam eder; çok modda bu filtre önceki gibi reddedilir (`server/src/tenancy/tenantScoped.js`).
+
+### Karışık tenancy modu açılış koruması
+
+**Kırılan Değişiklikler**
+- `TENANCY_MODE` tanımsız (veya `single`) başlatılan bir süreç, birden çok açık (`closed` olmayan) kiracı barındıran bir veritabanına karşı artık açılışta durur: `TENANCY_MODE_MISMATCH` hatası loglanır ve süreç çıkar; çözüm sunucuyu `TENANCY_MODE=multi` ile başlatmaktır. Önceden aynı hatalı kurulum, Mongoose autoIndex üzerinden `User`'ın kiracıdan bağımsız eski genel benzersiz indekslerini yeniden oluşturup kiracı başına benzersizliği sessizce bozuyordu (migration 0010). Tek kiracıyla çalışan single kurulumlar ve doğru yapılandırılmış multi kurulumlar etkilenmez; açılışta otomatik indeks oluşturma yalnız mod denetimi bitene kadar duraklatılır, geçince kaldığı yerden devam eder (`server/src/tenancy/modeGuard.js`).
+
+### Çok kiracılı kurulumlarda kimlikler kiracı başına benzersiz
+
+**Kırılan Değişiklikler**
+- Çok kiracılı kurulumlarda oyuncu kullanıcı adı, e-posta, cüzdan adresi, telefon, Google/Telegram kimliği ve `palaceUserCode` artık kiracı başına benzersizdir; aynı kimlik farklı operatörlerde kullanılabilir (D3 / T2.1). Yükseltmede yedek aldıktan sonra `node server/scripts/migrate.js` çalıştırın: `0010` (`tenancy-006-user-unique-per-tenant`) kiracı içi tekrarları denetler, yedi bileşik benzersiz indeksi oluşturup doğrular ve yalnız bu kimliklerin eski genel benzersiz indekslerini kaldırır. Tekrar varsa işlem durur ve migration kaydedilmez; tekrarları düzeltip yeniden çalıştırın. Çok modda model eski genel benzersiz indeksleri yeniden oluşturmaz. Tek modun genel benzersizliği aynen korunur; migration ertelenir ve daha sonra çok moda geçilince uygulanır. Eşzamanlı kayıt çakışmaları mevcut `USER_EXISTS` / `PHONE_EXISTS`, e-posta değişikliği çakışmaları `EMAIL_TAKEN` kodlarını döndürür.
+
+### Zincir (vip90-chain) düzeltmelerinin çekirdeğe taşınması
+
+**Düzeltildi**
+- Bir bildirime (toast) API hata nesnesi (`{ code, message }` — admin ekranlarının `e.response?.data?.error` ile geçtiği nesne) verildiğinde uygulama "Objects are not valid as a React child" hatasıyla düşüyordu. Bildirim deposu ve `ToastSystem` artık mesajı normalize eder: metin korunur, nesne ise önce `message`, yoksa `code` gösterilir (`client/src/utils/toastMessage.js`). (T1.5 / UF-7)
+- Erişim token'ının süresi dolmuşken sayfa yenilendiğinde oturum düşüyor ve oyuncu "oturum sona erdi" uyarısıyla girişe gönderiliyordu: sayfa yüklenişi (`authStore.init`), sohbet soketi ve normal istekler aynı anda ayrı ayrı yenileniyordu; sunucu her yenilemede aile döndürdüğü için ikincisi `TOKEN_REVOKED` alıp oturumu düşürüyordu. Artık üçü de tek uçuşta yenilemeyi paylaşır ve bekleyen bir yenileme varsa istekler bitmesini bekleyip taze token'la gider (`client/src/store/authStore.js`, `client/src/services/chatSocket.js`, `client/src/services/api.js`). (T1.5 / UF-1)
+
+**Eklendi**
+- `sendEmail` ve `sendTestEmail` isteğe bağlı `replyTo` alır: SMTP'de düz adres, Mailtrap API'sinde `{ email }` nesnesi olarak gönderilir; verilmezse mesajda `replyTo` alanı hiç bulunmaz. İletişim formu gibi "gönderen şu adres" akışları artık göndericinin adresini yanıt adresi olarak geçirebilir (`server/src/services/email.js`). (T1.5 / UF-4)
+- `GET /api/vip/levels` herkese açık (oyuncu token'ı gerekmez): isteğin operatörünün etkin VIP seviyelerini sırayla (`level`, `name`, `xpRequired`, `cashbackPercent`, `rewardAmount`, `rewardType`, `benefits`, `color`) ve casino XP oranını (`xpPerUnit`) döner; yanıt 60 saniye genel önbelleğe alınabilir. Seviyeler operatöre ait olduğundan yanıt yalnız isteğin host'una çözülen operatörün seviyelerini içerir (`server/src/routes/vip.js`; zincir sitesinin VIP sayfası için). (T1.5 / UF-5)
+
+**Değişti**
+- Sorumlu oyun günlük/haftalık/aylık sayaçları olayın gerçekleştiği ana göre yazılır (`applyStatsDelta(…, { at })`, `server/src/services/responsibleGaming.js`): geç gelen bir olay (yeniden denenen bir kayıp/yatırım, önceki güne ait serbest bırakılan rezervasyon) artık içinde bulunmadığı haftaya/aya yazılmaz ve bugünün periyodunu yeni başlamış gibi damgalamaz; süresi geçmiş periyot aynı kurala göre ilk yazılışta sıfırlanır. Tutarlar 6 ondalığa yuvarlanır. `getWeekStart`/`getMonthStart` testler için dışa açıldı. Yatırım/bahis akışları bugünün zamanıyla çağırdığı için davranışları değişmez. (T1.5 / UF-2)
+
+### Ürün eklentileri için genişletme API'si
+
+**Eklendi**
+- İsteğe bağlı ürün eklentileri için sunucu ve istemci manifest API'si eklendi: kiracı yetkisine göre ürün modu, ham gövdeli geri çağrı ve profil rotaları, iş başlatma/durdurma, sağlayıcı/rota grupları ve sözlük kaydı desteklenir. Emanetçi işlemleri HTTP ile sohbet bahşiş/yağmur yollarında aynı kiracı moduna göre engellenir; yönetim ekranları yalnız sunucudan gelen kapalı API öneklerine göre gizlenir. Eklentisiz ve yetkisiz tekli kurulumlar emanetçi varsayılanını korur. (T1.2)
+
 ## [2.0.0] — 2026-12-15
 
 ### Banka havalesi ve TR/TRY varsayılanları kaldırıldı

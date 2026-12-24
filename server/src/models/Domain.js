@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { DOMAIN_HOST_RE } from '../tenancy/domainHost.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -13,8 +14,9 @@ const domainSchema = new mongoose.Schema({
     unique: true,
     trim: true,
     lowercase: true,
-    // Bare host with optional port: no scheme, path or spaces.
-    match: /^[a-z0-9.-]+(:\d{1,5})?$/,
+    // Bare host name: no scheme, port, path or spaces. Tenant resolution matches `req.hostname`, which carries no
+    // port, so a host with a port could never resolve (writers normalise with `tenancy/domainHost.js`).
+    match: [DOMAIN_HOST_RE, 'Domain host must be a bare host name without scheme, port or path'],
   },
   tenantId: { type: ObjectId, ref: 'Tenant', required: true, index: true },
   brandId: { type: ObjectId, ref: 'Brand', default: null },

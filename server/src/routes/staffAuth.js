@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { requireStaff } from '../middleware/auth.js';
 import * as controller from '../controllers/staffAuth.js';
-import { emailFlowLimiter } from '../middleware/rateLimit.js';
+import { emailFlowLimiter, staffLoginLimiter } from '../middleware/rateLimit.js';
 import { acceptStaffInvite } from '../platform/services/staffInvite.js';
 
 const router = Router();
 
-router.post('/login', controller.login);
+// Failed sign-ins per tenant + IP (multi) / per IP (single); the 2FA challenge has its own attempt count.
+router.post('/login', staffLoginLimiter, controller.login);
 router.post('/refresh', controller.refresh);
 router.get('/me', requireStaff(), controller.me);
 router.post('/logout', controller.logout);

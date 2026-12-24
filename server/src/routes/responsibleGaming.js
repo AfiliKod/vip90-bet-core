@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAuth, requireAdminAuth, requireAdmin } from '../middleware/auth.js';
 import { requirePermission } from '../services/permissions.js';
 import { validate } from '../middleware/validate.js';
 import { auditLog } from '../middleware/audit.js';
@@ -30,7 +30,7 @@ export default r;
 
 // Admin routes
 export const adminRouter = Router();
-adminRouter.use(requireAuth, requireAdmin, requirePermission('admin:rg:manage'));
+adminRouter.use(requireAdminAuth, requireAdmin, requirePermission('admin:rg:manage'));
 
 // Get restricted players
 adminRouter.get('/players', requirePermission('admin:rg:read'), ctrl.getRestrictedPlayers);

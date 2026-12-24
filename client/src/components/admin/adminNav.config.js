@@ -68,7 +68,7 @@ export const ADMIN_NAV_GROUPS = [
     labelKey: 'admin.nav.groupFinance',
     topLevel: true,
     items: [
-      { id: 'wallet', labelKey: 'admin.nav.wallet', to: '/admin/wallet', icon: 'account_balance_wallet', badge: 'wallet' },
+      { id: 'wallet', labelKey: 'admin.nav.wallet', to: '/admin/wallet', icon: 'account_balance_wallet', badge: 'wallet', custodialFeature: 'wallet' },
     ],
   },
   {
@@ -86,7 +86,7 @@ export const ADMIN_NAV_GROUPS = [
     id: 'products',
     labelKey: 'admin.nav.groupProducts',
     items: [
-      { id: 'igames', labelKey: 'admin.nav.igames', to: '/admin/igames', icon: 'casino' },
+      { id: 'igames', labelKey: 'admin.nav.igames', to: '/admin/igames', icon: 'casino', custodialFeature: 'igames' },
       { id: 'game-settings', labelKey: 'admin.nav.gameSettings', to: '/admin/game-settings', icon: 'tune' },
       { id: 'events', labelKey: 'admin.nav.events', to: '/admin/events', icon: 'sports_soccer' },
     ],
@@ -98,6 +98,8 @@ export const ADMIN_NAV_GROUPS = [
     items: [
       { id: 'promotions', labelKey: 'admin.nav.promotions', to: '/admin/promotions', icon: 'redeem' },
       { id: 'tournaments', labelKey: 'admin.nav.tournaments', to: '/admin/tournaments', icon: 'emoji_events' },
+      // Rewards handed to a noncustodial product module (custodial tenants credit the balance: nothing to list).
+      { id: 'reward-payouts', labelKey: 'admin.nav.rewardPayouts', to: '/admin/reward-payouts', icon: 'payments', nonCustodialOnly: true },
       { id: 'vip', labelKey: 'admin.nav.vip', to: '/admin/vip', icon: 'workspace_premium' },
       // Tek iletişim yüzeyi: e-posta + SMS + kampanya/otomasyon/segment.
       // Eski `sms-templates` + `mail-templates` öğeleri buraya taşındı.
@@ -133,3 +135,19 @@ export const ADMIN_NAV_GROUPS = [
     ],
   },
 ];
+
+/**
+ * Product-mode visibility of a nav item (`mode`: store/productMode.js useProductMode()): a
+ * `custodialFeature` item is hidden once the server says the feature is disabled, a
+ * `nonCustodialOnly` item is shown only when the mode is known to be noncustodial.
+ */
+export function hiddenByProductMode(item, mode) {
+  if (item.custodialFeature && mode?.isDisabled?.(item.custodialFeature)) return true;
+  return Boolean(item.nonCustodialOnly) && mode?.productMode !== 'noncustodial';
+}
+
+/** Preserve groups unless the supplied predicate hides an item. */
+export function filterNavGroups(groups, isHidden) {
+  if (!groups.some(g => g.items.some(isHidden))) return groups;
+  return groups.map(g => ({ ...g, items: g.items.filter(i => !isHidden(i)) })).filter(g => g.items.length > 0);
+}

@@ -42,21 +42,21 @@ describe('Social Auth Service', () => {
   });
 
   describe('OAuth state management', () => {
-    it('should set and retrieve state, tied to provider', () => {
-      const state = setOAuthState('google');
-      const entry = getOAuthState(state);
+    it('should set and retrieve state, tied to provider', async () => {
+      const state = await setOAuthState('google');
+      const entry = await getOAuthState(state);
       assert.equal(entry.provider, 'google');
     });
 
-    it('should return null for unknown state', () => {
-      assert.equal(getOAuthState('does-not-exist'), null);
+    it('should return null for unknown state', async () => {
+      assert.equal(await getOAuthState('does-not-exist'), null);
     });
 
-    it('should be single-use — consumeOAuthState removes it', () => {
-      const state = setOAuthState('telegram');
-      const first = consumeOAuthState(state);
+    it('should be single-use — consumeOAuthState removes it', async () => {
+      const state = await setOAuthState('telegram');
+      const first = await consumeOAuthState(state);
       assert.equal(first.provider, 'telegram');
-      assert.equal(getOAuthState(state), null);
+      assert.equal(await getOAuthState(state), null);
     });
   });
 
@@ -119,7 +119,7 @@ describe('Social Auth Service', () => {
 
   describe('handleTelegramCallback', () => {
     it('should authenticate end-to-end with a validly signed widget payload', async () => {
-      const state = setOAuthState('telegram');
+      const state = await setOAuthState('telegram');
       const authDate = Math.floor(Date.now() / 1000);
       const data = { id: '555444333', first_name: 'Widget', username: 'widgetuser', auth_date: String(authDate) };
       const hash = signTelegramData(data, process.env.TELEGRAM_LOGIN_BOT_TOKEN);
@@ -140,7 +140,7 @@ describe('Social Auth Service', () => {
     });
 
     it('should reject tampered widget data even with a valid state', async () => {
-      const state = setOAuthState('telegram');
+      const state = await setOAuthState('telegram');
       const authDate = Math.floor(Date.now() / 1000);
       const data = { id: '222', first_name: 'X', auth_date: String(authDate) };
       const hash = signTelegramData(data, 'wrong-token');

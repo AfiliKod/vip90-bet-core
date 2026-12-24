@@ -13,6 +13,17 @@ This document lists features that are **defined but not end-to-end connected** o
 
 **Resolved since the last pass, no longer limitations:** the Agent/reseller admin UI (previously only an HTTP API existed with no way to use it — `client/src/pages/admin/Agents.jsx` now provides agent creation, player assignment, commission transfer, internal PR #76), Agent-to-player fund transfer is now fully atomic on BOTH sides (the player-side credit was still read-modify-write outside any DB transaction until the 2026-09-17 final review caught it — both legs now run inside a `mongoose` session via `withTransactionRetry`, mirroring `bank.js approve`), Responsible Gaming daily/weekly/monthly limit tracking (previously dead code — `updateDailyStats` is now wired into the deposit and bet-placement flows, rewritten with an atomic reset+`$inc` pattern that is safe under concurrent requests, and extended to weekly/monthly buckets), the RG player-facing UI (previously nonexistent — `client/src/pages/ResponsibleGaming.jsx` now lets players set deposit/loss/wager limits and activate cool-off/self-exclusion), the Reconciliation admin UI (previously nonexistent despite a complete backend — `client/src/pages/admin/Reconciliation.jsx` now provides job creation, start, item review and resolution), and the Sumsub webhook timestamp header (previously optional — now mandatory, closing a replay-protection gap). Full detail is in the internal plan document `docs/superpowers/plans/2026-09-16-pam-risk-completion.md` (internal planning files are not published to this repository).
 
+## Rewards on noncustodial operators
+
+Tournament prizes and refunds and fixed-amount promotion bonuses reach a noncustodial operator's players through the product module's `rewardPayout` hook ([Reward payouts](13-product-module-api.md#reward-payouts)), and a module player's settled rounds score in tournaments through `recordModuleCasinoRound` ([Module casino rounds](13-product-module-api.md#module-casino-rounds)). By design (owner decision 2026-12-22), not a gap:
+
+- **Tournaments are free-roll** on a noncustodial operator: a paid join is refused (`PAID_ENTRY_UNAVAILABLE`). **Deposit bonuses come from the product module's own programme** (for NC: the first five wallet deposits), so a CORE deposit-match promotion (`welcome`) is refused (`DEPOSIT_MATCH_UNAVAILABLE`). The admin tournament and promotion editors hide both options there and list existing records that still carry one with a warning ([Admin tools](11-admin-araclari.md)); those records are not changed.
+
+Remaining limits:
+
+- **Cost timing:** a payout counts as a reward cost on the day it was handed to the module; a promotion bonus the module later reports as forfeited (wagering not met before its deadline) is subtracted on the day CORE records the report, not on the day it was granted.
+- **Game weights on module play:** a module applies a promotion's `gameWeights` to its own play by game type (NC: all chain rounds are `inhouse`); per-game weights finer than CORE's game types are not available.
+
 ## Commercial scope: what is core and what is a paid add-on
 
 The core platform (accounts, wallet, bonus/wagering, KYC, risk, admin) is the base product. **In-house Games (15 games), Sports Betting and Casino Content are separate paid add-ons** (private submodules under `server/src/premium/`); the core starts without them (`503 MODULE_NOT_INSTALLED` on their routes). Installation steps: [01 — Installation § Add-on modules](01-kurulum.md#add-on-modules-in-house-games-sports-betting-casino-content). The game front end (`game-host`) is a separate app, not in Docker Compose; it is built, deployed and restarted on its own, independently of the main application.
@@ -44,7 +55,7 @@ Both are implemented and **off by default**. Turnstile turns on when `TURNSTILE_
 
 ## KYC — withdrawal gate RESOLVED 2026-10-03
 
-With the `kyc-verification` module enabled, every player withdrawal (bank, transactions, crypto) requires an approved KYC (`403 KYC_REQUIRED`, `server/src/middleware/kycGate.js`), and `expireOldKyc()` now runs daily. What remains: with the module disabled (a new install starts with it enabled, but the operator can switch it off in the wizard or under Settings → Modules) nothing is required; deposits and bets are never gated by KYC; the older `checkKycRequired`/`requireKyc` helpers (amount-based `KYC_REQUIREMENTS`) are still unused.
+With the `kyc-verification` module enabled, every player withdrawal (bank, transactions, crypto) requires an approved KYC (`403 KYC_REQUIRED`, `server/src/middleware/kycGate.js`), and `expireOldKyc()` now runs daily. Which actions need KYC is now set by the compliance policy (`kycRequiredFor`, [14 — Compliance Policy](14-compliance-policy.md)); the platform default lists only withdrawal, and a jurisdiction or operator policy can add deposits (bank and transactions deposit routes). What remains: with the module disabled (a new install starts with it enabled, but the operator can switch it off in the wizard or under Settings → Modules) nothing is required; bets and game launches are not gated by KYC yet; the older `checkKycRequired`/`requireKyc` helpers (amount-based `KYC_REQUIREMENTS`) are still unused.
 
 ## Casino provider routes and setup wizard keys — RESOLVED 2026-10-03
 
@@ -226,7 +237,10 @@ items remain "still open" and require an operator decision.
   `server/src/middleware/ageGate.js` now runs as `enforceAgeGate()` on the
   `/api/inhouse-provider` (`/launch`) and `/api/igames` mounts: an account
   without a record receives `403 AGE_CONFIRMATION_REQUIRED`, the client shows
-  `client/src/components/games/AgeGateScreen.jsx` with one click, and
+  `client/src/components/games/AgeGateScreen.jsx` with one click (one handler
+  in the platform API client, `client/src/services/ageGate.js`, for every
+  launch including module clients': confirm → the launch is retried once; a
+  `422` is shown and retries nothing; a second `403` is not asked again), and
   `POST /api/auth/age-confirm` (`requireAuth`) writes the record. If the date
   of birth proves the user is over 18, `ageVerifiedAt` is also written; if it
   proves the user is under 18, no record is written (`422 AGE_NOT_ELIGILE`).
@@ -235,6 +249,15 @@ items remain "still open" and require an operator decision.
   written before). **No migration:** the fields already existed in the schema
   but were not populated; older accounts can proceed after confirming once.
   To see the user count, run `node server/scripts/inhouse-audit-report.mjs` (R7).
+  **Correction (2026-12-22):** until then the gate did not actually run on a
+  launch. The mounted routers authenticate inside, per route, so the gate in
+  front of them saw no `req.user` and let every launch through. CORE now
+  authenticates the launch routes (`GAME_LAUNCH_ROUTES`:
+  `POST /api/igames/game/launch`, `POST /api/inhouse-provider/launch`) in front
+  of the gate (`server/src/middleware/routeAuth.js`, once per request); an
+  anonymous launch still answers `401`. Only the launch is gated: closing a game,
+  reading the open session, the catalogue and the provider's HMAC-signed
+  callback are not authenticated by CORE and never see the gate.
 - **Responsible-gaming limits were not measured on every round — RESOLVED.**
   `enforceResponsibleGaming` ran only at the `/launch` endpoint
   (`action: 'play'`), so a player could continue betting on in-house games in
@@ -258,6 +281,9 @@ items remain "still open" and require an operator decision.
   `closeReason: 'max_duration'`, and a new launch starts a new session. Session
   recording is fail-open (game flow does not stop if Mongo is down); limit
   resolution falls back to the platform default on a DB error.
+  Until 2026-12-22 the session was not actually begun at `/launch` (the layer
+  saw an anonymous launch, see the 18+ correction above); it is now, after the
+  18+ gate and the geo-block, so a refused launch begins no session.
   **Checking only launch was insufficient:** long-lived socket games such as
   crash/roulette can remain open without the player leaving the screen; only
   checking every round imposes a real limit. The round counter (`rounds`,
@@ -297,10 +323,34 @@ items remain "still open" and require an operator decision.
   decided: add `requireKycForPlay` to `kycGate.js` and mount it (the mechanism
   is not ready and was deliberately not written, to avoid leaving unused code
   that will never be run).
-- **There is no jurisdiction/geo restriction.** No country/IP restriction is
-  applied at game launch (`Jurisdiction` model exists, but no `isBlocked`-like
-  game gate). The permitted-country list is a legal decision and must not be
-  invented.
+- **The geo-block covers few CORE routes.** A configurable geo-block exists
+  (compliance policy `geoBlock` + `blockedCountries`, [14 — Compliance
+  Policy](14-compliance-policy.md#geo-block)). In CORE it gates sign-up (email,
+  Google, Telegram, wallet: only when an account would be created),
+  `/api/transactions/deposit` and the player game launches (casino aggregator,
+  in-house provider); product modules gate their own routes. Bets and the other
+  deposit routes (`/api/bank/deposit`, Slikair, crypto) are not geo-gated.
+  Without a trusted Cloudflare header the country comes from the local GeoIP
+  database when `GEOIP_DB_PATH` is set, and is unknown otherwise; the country
+  database has no regions. No blocked-country list ships: it is a legal decision
+  and must not be invented.
+- **Wallet screening of TRC20 crypto needs a TRON-capable provider to
+  actually screen.** Wallet screening ([14 — Compliance Policy](14-compliance-policy.md#tron-trc20),
+  off by default) defaults in production to the Chainalysis Sanctions Oracle,
+  which answers EVM addresses only; CORE's crypto routes are TRC20. Without a
+  TRON-capable provider (Chainalysis API, TRM, Elliptic) TRON addresses are not
+  screened: by default (`walletScreening.tron: monitor`) each is recorded as
+  `SCREENING_UNSUPPORTED_CHAIN` and let through. `tron: enforce` can only be
+  chosen with a TRON-capable provider; a policy stored before that rule existed
+  that enforces screening without one still answers
+  `503 SCREENING_UNAVAILABLE` for every TRON request (the admin screening
+  settings view and the admin panel's Compliance → Wallet screening tab warn).
+  The vendors' TRON coverage is declared from their documentation and must be
+  confirmed with the vendor before go-live (see the go-live checklist in
+  [12](12-cok-operator.md#go-live-checklist)). A deposit held by screening
+  (`screening_held`) is released or returned by finance staff (Wallet →
+  Screening holds); returning it records the decision only, sending the USDT
+  back on chain is the operator's own step.
 - **Modulo bias in the RNG (submodule).** `engine/provablyFair.js` samples its
   HMAC output with `hash % n` → modulo bias. The correct method is **rejection
   sampling** (draw again if outside the remaining range). The same fix must be
@@ -328,3 +378,13 @@ items remain "still open" and require an operator decision.
 - `chargebacks` / `chargebackCount` are populated from Slikair's verified `chargeback` notifications; another payment provider's chargebacks are not yet read. `providerFees` comes from the GGR rate in provider contract schedules; the daily fee is zero for negative provider GGR, and the monthly minimum fee is retained only for information. Slikair does not report a chargeback fee; the fee is entered as a fixed `per_chargeback` deduction. Refunds (`deposit_refund`, `refund`) and ledger reversal records (`reversal`) are not chargebacks.
 - NGR fixed deductions support only a daily period; the NGR version used by issued/settled statements cannot be changed, and a new version must be created.
 - A Partner Grant lasts at most 90 days. A platform write exception can be granted only by the Platform Owner and lasts at most 24 hours.
+
+## Runtime dependency audit (`npm audit --omit=dev`)
+
+Last triaged: 2026-12-22. Root, `client` and `console` report **0** runtime advisories (`@capacitor/cli` and `jsdom` are build/test tools in `devDependencies`). In `server`, three advisories remain because their only upstream patches are breaking major versions:
+
+- **`mongodb` (`6.22.0`, via `mongoose@8.24.15`) — critical `GHSA-qmhq-mh7j-xr7c` (`>=3.3.3 <7.8.0`, SRV validation) and moderate `GHSA-c5cf-gf4q-92vj` (`>=6.7.0 <7.9.0`, OIDC):** `mongoose@8.x` requires the `mongodb` v6 driver (`bson@^6.10.4`); `mongodb@6.22.0` resolves the high timeout-isolation advisory (`GHSA-77w5-j825-v4qm`), but the SRV and OIDC fixes exist only in `mongodb@7.8+` / `mongoose@9.x`. Upgrading CORE to `mongoose@9` removes callback `next()` from `pre` middleware hooks, which breaks both CORE hooks and downstream product modules that share CORE's Mongoose instance; it requires a coordinated major upgrade across CORE and its modules.
+  - **Scope and mitigation:** `GHSA-qmhq-mh7j-xr7c` applies only when `MONGODB_URI` uses `mongodb+srv://` (DNS SRV lookup). Standard `mongodb://host:port/...?replicaSet=...` URIs (Docker Compose and self-hosted replica sets) never run SRV resolution. Operators connecting to a managed cluster (such as Atlas) should use the explicit non-SRV `mongodb://` seed-list URI until the Mongoose 9 migration lands. `GHSA-c5cf-gf4q-92vj` is unreachable: CORE does not configure MongoDB OIDC authentication.
+  - Because `npm audit --omit=dev` still reports `mongodb`/`mongoose` as critical in `server`, the CI `audit` job in `.github/workflows/ci.yml` remains report-only until the Mongoose 9 upgrade removes them.
+- **`zod` (`3.25.76`) — high `GHSA-mrhx-c7xc-m3w5` (`<4.6.6`, memory exhaustion on oversized constrained collections):** patched only in `zod@4.6.6+` (breaking major upgrade across ~30 validator modules and add-ons; the associated CVE-2023-54404 was rejected by its CNA as dependent on application payload limits).
+  - **Why it does not apply in CORE:** `server/src/app.js` applies `express.json({ limit: '10kb' })` globally (with explicit `100kb`, `1mb`, and `6mb` caps only on Sumsub webhook and authenticated admin branding/pages routes) before `validate()` runs, so oversized payloads are rejected with `413` by `body-parser` before reaching Zod.

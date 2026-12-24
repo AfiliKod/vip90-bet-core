@@ -14,7 +14,12 @@
  * CLI:
  *   node scripts/upgrade-harness/run.mjs --archive <file> --uri <mongodb://...> [--multi]
  *   node scripts/upgrade-harness/run.mjs --fixture legacyBet2026_10 --uri <mongodb://...> [--multi]
+ *   node scripts/upgrade-harness/run.mjs --list --skip-restore --uri <mongodb://...> [--multi]
+ *
+ * `--no-modules` runs CORE's migrations only (as an install without product modules);
+ * by default the migrations of every installed product module are discovered too.
  */
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -82,11 +87,93 @@ async function loadAssertionModule(spec) {
   return fn;
 }
 
+const BCRYPT = /^\$2[aby]\$\d{2}\$/;
+const ENCRYPTED = /^enc:v\d+:/;
+// `secretCrypto.encrypt`: `iv.authTag.ciphertext` in base64 (12-byte IV, 16-byte tag).
+const ENCRYPTED_RAW = /^[A-Za-z0-9+/]{16}\.[A-Za-z0-9+/]{22}==\.[A-Za-z0-9+/=]+$/;
+
+/**
+ * Canonical form of a document for end-state hashes (U6). Values a migration creates
+ * from the clock or a random source differ between two otherwise identical runs, so they
+ * are replaced by a placeholder: ObjectIds and dates at or after `since` (the start of the
+ * run being compared), bcrypt hashes and `enc:vN:` ciphertexts (random salt / IV). Legacy
+ * ObjectIds and dates (before `since`) and every other value are kept as they are.
+ */
+export function canonicalValue(value, since) {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date) return value.getTime() >= since ? '<new-date>' : { $date: value.toISOString() };
+  if (value?._bsontype === 'ObjectId' || value?._bsontype === 'ObjectID') {
+    return value.getTimestamp().getTime() >= since - 1000 ? '<new-oid>' : { $oid: value.toHexString() };
+  }
+  if (value?._bsontype) return { [`$${value._bsontype}`]: String(value) };
+  if (Buffer.isBuffer(value)) return { $buffer: value.toString('base64') };
+  if (typeof value === 'string') {
+    if (BCRYPT.test(value)) return '<bcrypt>';
+    if (ENCRYPTED.test(value) || ENCRYPTED_RAW.test(value)) return '<encrypted>';
+    // An id written into a string (for example a scope key `jurisdiction:<id>`).
+    return value.replace(/\b[0-9a-f]{24}\b/g, (hex) => (parseInt(hex.slice(0, 8), 16) * 1000 >= since - 1000 ? '<new-oid>' : hex));
+  }
+  if (Array.isArray(value)) return value.map((v) => canonicalValue(v, since));
+  if (typeof value === 'object') {
+    const out = {};
+    for (const key of Object.keys(value).sort()) out[key] = canonicalValue(value[key], since);
+    return out;
+  }
+  return value;
+}
+
+/**
+ * Bookkeeping that legitimately differs between equivalent runs. The G3 backfill records a
+ * `progress` entry for every collection that exists when it runs; which EMPTY collections exist
+ * then depends on which models Mongoose has already created, so entries that processed nothing
+ * are dropped. Every entry that touched a document is compared.
+ */
+const DOCUMENT_NORMALISERS = {
+  migrations: (doc) => {
+    if (!doc.progress || typeof doc.progress !== 'object') return doc;
+    const progress = Object.fromEntries(Object.entries(doc.progress).filter(([, e]) => !(e && e.processed === 0)));
+    return { ...doc, progress };
+  },
+};
+
+/** One hash per collection over its canonical documents (order-independent). */
+async function collectionHash(coll, since, filter = {}) {
+  const lines = [];
+  const normalise = DOCUMENT_NORMALISERS[coll.collectionName] ?? ((d) => d);
+  for await (const doc of coll.find(filter)) lines.push(JSON.stringify(canonicalValue(normalise(doc), since)));
+  lines.sort();
+  return createHash('sha256').update(lines.join('\n')).digest('hex');
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Documents a TTL index may delete at any moment (MongoDB's TTL monitor runs every minute) are
+ * left out of counts and hashes, or two snapshots taken minutes apart would race it: every
+ * document that expires before the end of the next UTC day (a cut-off identical for every
+ * snapshot taken on the same day). `{}` when the collection has no TTL index.
+ */
+export function ttlStableFilter(indexes, now = Date.now()) {
+  const horizon = Math.floor(now / DAY_MS) * DAY_MS + 2 * DAY_MS;
+  const expiring = [];
+  for (const idx of indexes) {
+    if (typeof idx.expireAfterSeconds !== 'number') continue;
+    const fields = Object.keys(idx.key ?? {});
+    if (fields.length !== 1) continue;
+    const cond = { [fields[0]]: { $lt: new Date(horizon - idx.expireAfterSeconds * 1000) } };
+    expiring.push(idx.partialFilterExpression ? { $and: [idx.partialFilterExpression, cond] } : cond);
+  }
+  return expiring.length ? { $nor: expiring } : {};
+}
+
 /**
  * Snapshot collection document counts and normalised index definitions for
- * idempotency comparisons (U6 / U6b).
+ * idempotency comparisons (U6 / U6b). With `hashes: { since }` it also hashes every
+ * collection's documents (`canonicalValue`), so two runs can be compared value by value.
+ * @param {import('mongodb').Db} db
+ * @param {{ hashes?: { since: number } | null }} [options]
  */
-export async function collectDbState(db) {
+export async function collectDbState(db, { hashes = null } = {}) {
   const infos = (await db.listCollections({}, { nameOnly: true }).toArray())
     .map((c) => c.name)
     .filter((name) => !name.startsWith('system.'))
@@ -94,10 +181,13 @@ export async function collectDbState(db) {
 
   const counts = {};
   const indexes = {};
+  const documentHashes = hashes ? {} : undefined;
   for (const name of infos) {
     const coll = db.collection(name);
-    counts[name] = await coll.countDocuments({});
     const rawIdx = await coll.listIndexes().toArray();
+    const filter = ttlStableFilter(rawIdx);
+    counts[name] = await coll.countDocuments(filter);
+    if (hashes) documentHashes[name] = await collectionHash(coll, hashes.since, filter);
     indexes[name] = rawIdx
       .map((idx) => ({
         name: idx.name,
@@ -109,19 +199,28 @@ export async function collectDbState(db) {
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
-  return { counts, indexes };
+  return hashes ? { counts, indexes, documentHashes } : { counts, indexes };
 }
 
-async function runRealMigrations({ targetVersion, stopAfter } = {}) {
-  const migrations = await discoverMigrations();
-  const appliedThisPass = [];
-  const runner = createMigrationRunner({
-    migrations,
+/** `modules: 'none'` discovers CORE's migrations only; `'installed'` adds every installed product module's. */
+export async function harnessMigrations(modules = 'installed') {
+  if (modules !== 'installed' && modules !== 'none') throw new Error(`modules must be 'installed' or 'none', got ${modules}`);
+  return discoverMigrations(undefined, modules === 'none' ? { modules: [] } : {});
+}
+
+async function createHarnessRunner(modules) {
+  return createMigrationRunner({
+    migrations: await harnessMigrations(modules),
     getApplied: async () => (await Migration.find().select('name').lean()).map((r) => r.name),
     markApplied: async ({ name, version }) => {
       await Migration.updateOne({ name }, { $setOnInsert: { name, version } }, { upsert: true });
     },
   });
+}
+
+async function runRealMigrations({ targetVersion, stopAfter, modules = 'installed' } = {}) {
+  const appliedThisPass = [];
+  const runner = await createHarnessRunner(modules);
 
   try {
     const res = await runner.applyAll({
@@ -180,8 +279,16 @@ function withEnvOverrides(overrides, fn) {
  *   assertionModules?: Array<string|Function>,
  *   keepConnection?: boolean,
  *   backend?: 'auto'|'cli'|'driver',
- *   targetVersion?: string
+ *   targetVersion?: string,
+ *   modules?: 'installed'|'none',
+ *   env?: Record<string, string|undefined>,
+ *   hashes?: boolean|{ since: number },
+ *   listBefore?: boolean
  * }} options
+ *   `modules`: 'none' runs CORE's migrations only; `env`: extra environment for both passes
+ *   (for example a product module's legacy configuration); `hashes`: add document hashes to
+ *   `report.state` (`since` defaults to the start of this call); `listBefore`: record the
+ *   runner's list-mode report of each pass before it applies anything (`report.listed`).
  */
 export async function runUpgrade({
   archive = null,
@@ -196,6 +303,10 @@ export async function runUpgrade({
   keepConnection = false,
   backend = 'auto',
   targetVersion = undefined,
+  modules = 'installed',
+  env = {},
+  hashes = false,
+  listBefore = false,
 } = {}) {
   const startMs = Date.now();
   targetUri = await resolveSafeTestUri(targetUri, process.env);
@@ -249,6 +360,8 @@ export async function runUpgrade({
     multi: null,
     assertions: [],
     state: null,
+    listed: listBefore ? {} : undefined,
+    modules,
     durationMs: 0,
     error: null,
   };
@@ -260,9 +373,10 @@ export async function runUpgrade({
 
     if (mode === 'single') {
       report.single = await withEnvOverrides(
-        { TENANCY_MODE: 'single', TENANCY_ENFORCEMENT: undefined },
+        { ...env, TENANCY_MODE: 'single', TENANCY_ENFORCEMENT: undefined },
         async () => {
-          const res = await runRealMigrations({ targetVersion, stopAfter });
+          if (listBefore) report.listed.single = await (await createHarnessRunner(modules)).report({ targetVersion });
+          const res = await runRealMigrations({ targetVersion, stopAfter, modules });
           await refreshTenantIdBackfillGate();
           return res;
         },
@@ -279,13 +393,17 @@ export async function runUpgrade({
     if ((multi || mode === 'multi') && !report.single?.interrupted) {
       report.multi = await withEnvOverrides(
         {
+          ...env,
           TENANCY_MODE: 'multi',
           TENANCY_ENFORCEMENT: 'enforce',
           JWT_STAFF_SECRET: process.env.JWT_STAFF_SECRET || 'upgrade-harness-staff-secret-placeholder',
           OPERATOR_SECRET_ENCRYPTION_KEY:
             process.env.OPERATOR_SECRET_ENCRYPTION_KEY || '0123456789abcdef'.repeat(4),
         },
-        async () => runRealMigrations({ targetVersion, stopAfter: mode === 'multi' ? stopAfter : null }),
+        async () => {
+          if (listBefore) report.listed.multi = await (await createHarnessRunner(modules)).report({ targetVersion });
+          return runRealMigrations({ targetVersion, stopAfter: mode === 'multi' ? stopAfter : null, modules });
+        },
       );
 
       if (!report.multi.interrupted && !skipAssertions) {
@@ -300,7 +418,9 @@ export async function runUpgrade({
     // dynamically loaded models have settled before snapshotting DB state.
     await Promise.all(Object.values(mongoose.models).map((m) => m.init().catch(() => {})));
 
-    report.state = await collectDbState(mongoose.connection.db);
+    report.state = await collectDbState(mongoose.connection.db, {
+      hashes: hashes ? { since: typeof hashes === 'object' ? hashes.since : startMs } : null,
+    });
     const failedAssertions = report.assertions.filter((a) => !a.ok);
     report.ok = failedAssertions.length === 0;
   } catch (err) {
@@ -314,6 +434,26 @@ export async function runUpgrade({
   }
 
   return report;
+}
+
+/**
+ * List mode (U7): the runner's report for `targetUri` without applying anything
+ * (`applied` / `pending` / `deferred` / `beyondTarget` / `unknown`, see runner.js `report()`).
+ * @param {{ targetUri: string, mode?: 'single'|'multi', modules?: 'installed'|'none', env?: object, targetVersion?: string }} options
+ */
+export async function listMigrations({ targetUri, mode = 'single', modules = 'installed', env = {}, targetVersion } = {}) {
+  targetUri = await resolveSafeTestUri(targetUri, process.env);
+  if (mongoose.connection.readyState === 1 && mongoose.connection.name !== dbNameOf(targetUri)) await mongoose.disconnect();
+  const connected = mongoose.connection.readyState === 1;
+  if (!connected) await mongoose.connect(targetUri);
+  try {
+    const overrides = mode === 'multi'
+      ? { ...env, TENANCY_MODE: 'multi', TENANCY_ENFORCEMENT: 'enforce' }
+      : { ...env, TENANCY_MODE: 'single', TENANCY_ENFORCEMENT: undefined };
+    return await withEnvOverrides(overrides, async () => (await createHarnessRunner(modules)).report({ targetVersion }));
+  } finally {
+    if (!connected) await mongoose.disconnect();
+  }
 }
 
 export function formatUpgradeReport(report) {
@@ -356,6 +496,10 @@ function parseCliArgs(argv) {
     assertionModules: [],
     backend: 'auto',
     json: false,
+    list: false,
+    modules: 'installed',
+    hashes: false,
+    mode: 'single',
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -369,15 +513,30 @@ function parseCliArgs(argv) {
     else if (arg === '--driver') opts.backend = 'driver';
     else if (arg === '--cli') opts.backend = 'cli';
     else if (arg === '--json') opts.json = true;
+    else if (arg === '--list') opts.list = true;
+    else if (arg === '--no-modules') opts.modules = 'none';
+    else if (arg === '--hashes') opts.hashes = true;
   }
+  if (opts.list && opts.multi) opts.mode = 'multi';
   return opts;
 }
 
 async function main() {
   const opts = parseCliArgs(process.argv.slice(2));
+  if (opts.list) {
+    try {
+      const listed = await listMigrations(opts);
+      console.log(JSON.stringify(listed, null, opts.json ? 2 : 0));
+      process.exit(0);
+    } catch (err) {
+      console.error(`[upgrade-harness] fatal error: ${err?.message || err}`);
+      process.exit(1);
+    }
+  }
   if (!opts.skipRestore && !opts.archive && !opts.fixture) {
     console.error(
-      'Usage: node scripts/upgrade-harness/run.mjs (--archive <path> | --fixture <name>) [--uri <testUri>] [--multi] [--stop-after <N>] [--assert <module>] [--json]',
+      'Usage: node scripts/upgrade-harness/run.mjs (--archive <path> | --fixture <name|path>) [--uri <testUri>] [--multi] [--stop-after <N>] [--assert <module>] [--no-modules] [--hashes] [--json]\n'
+        + '       node scripts/upgrade-harness/run.mjs --list --uri <testUri> [--multi] [--no-modules]',
     );
     process.exit(2);
   }

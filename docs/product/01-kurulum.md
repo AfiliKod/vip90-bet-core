@@ -74,6 +74,7 @@ While the containers are running, open `https://DOMAIN/install` (or `https://loc
 Source: `installer/core.js`, `installer/page.js`, `server/src/routes/install.js` (mounted under `/install` in `app.js`).
 
 5. **Switch on the modules you use.** Every module except Slikair and KYC starts disabled unless you ticked it in the wizard (KYC is ticked by default): log in as the admin you just created and enable *Crypto Payment Gateway*, *KYC Identity Verification* and any installed add-on under **Settings → Modules** (`/admin/platform?tab=modules`); until then the matching routes answer `503 MODULE_DISABLED` (see [03 — Module System](03-modul-sistemi.md)).
+6. **GeoIP attribution (if `GEOIP_DB_PATH` uses DB-IP).** When using DB-IP's IP to Country Lite database (CC BY 4.0, downloaded via `scripts/geoip-update.mjs`), verify that **"IP geolocation by DB-IP"** (linking to https://db-ip.com) appears in the site footer and legal pages. CORE's client displays it automatically whenever a DB-IP country database is loaded (`GET /api/branding` → `geoipAttribution: true`); custom front ends must include the attribution themselves.
 
 > **Important:** The wizard only runs when **no admin user exists yet**. If an admin already exists, `GET /install` answers `404` (the form is not shown; `/install/api/status` still answers and reports `needsInstall: false`) and `POST /install/api/run` answers `409 ALREADY_INSTALLED` — to run it again, you must first remove the existing admin record.
 
@@ -183,15 +184,29 @@ Source: `server/scripts/healthcheck.js`, `server/src/health/checks.js`.
 ```bash
 node server/scripts/migrate.js              # applies all pending
 node server/scripts/migrate.js --to 0.3.0   # up to a specific version
+node server/scripts/migrate.js --list       # applies nothing: lists every migration as applied / pending / deferred
 ```
 
 These are idempotent — re-running is safe, already applied migrations are skipped. `healthcheck.js` shows pending migrations as warnings.
+
+`--list` (add `--json` for a machine-readable report) shows what the next run would do: `applied` (recorded), `pending` (the next run applies it), `deferred` with the reason (it cannot run on this install now, for example a multi-mode-only migration in single mode; it stays pending and applies once it can), `unknown` (a recorded name no installed migration carries, e.g. a removed product module). A migration whose precondition an earlier migration of the same run establishes (it declares that migration in `establishedBy`) is listed as `pending … runs after <id>` together with what it is waiting for now. Run it before an upgrade to see the steps.
+
+**Upgrade verification.** Every release is checked by the mandatory upgrade suite, `npm run test:upgrade` (acceptance rows U1–U8, `scripts/upgrade-harness/README.md`): a pre-tenancy synthetic install and a sanitised production snapshot are upgraded in single mode, switched to multi mode, interrupted half-way and rerun (same end state), listed before applying, and the previous release is started on the upgraded database. Upgrading a single-mode install leaves it startable by the previous release; the switch to multi mode drops the global User identity uniques and is a one-way step (roll back by restoring the backup taken before the switch).
 
 Migrations are applied only by running `migrate.js` yourself; the server does not apply them on start. Current data migrations:
 
 | Migration | What it does |
 |---|---|
 | `0003_rotate_seed_passwords` | Gives demo-data (`isSeed`) accounts a random password and ends their sessions (seed accounts are rejected at login regardless) |
+
+**Accounts without a tenant after an upgrade (single mode).** The tenancy backfill (`0005`) stamps every legacy document once. A document written without `tenantId` after it finished (an old process still running during the upgrade, a restored dump, a manual import) stays unstamped, and such an account cannot play scoped flows such as in-house rounds. In single mode the server logs one warning at start when user accounts without `tenantId` exist (`[tenancy] N user account(s) have no tenantId …`). Repair it, after a backup:
+
+```bash
+node server/scripts/tenancy-restamp.mjs --dry-run   # counts per collection, writes nothing
+node server/scripts/tenancy-restamp.mjs             # stamps the default tenant, reports counts
+```
+
+It uses the backfill's collections and rule (`tenantId` missing or `null`), never touches a stamped document, and can be re-run at any time (a second run reports 0). In multi mode it refuses and exits with code 2. Details: [02 · Tenancy migrations](02-yapilandirma.md#tenancy-migrations-and-indexes-ip-2).
 
 Historic duplicate ledger rows are not a migration: preview and clean them with `node server/scripts/ledger-dedupe.mjs [--commit]` ([details](09-bilinen-kisitlar.md#financial-ledger--double-writes-resolved-2026-10-03)).
 

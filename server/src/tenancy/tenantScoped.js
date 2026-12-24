@@ -164,6 +164,25 @@ function updateSetsTenantId(update) {
     Object.prototype.hasOwnProperty.call(update.$setOnInsert || {}, 'tenantId');
 }
 
+/**
+ * Single mode only: `{ $in: [currentTenant, null] }` (either order) is a same-tenant filter.
+ * One install serves one tenant, and rows written before multi-tenancy may still carry no
+ * `tenantId`; `null` in `$in` matches those (missing or null) and nothing of another tenant.
+ * Any other shape (extra operators, extra or duplicate values, another tenant) is not
+ * accepted here, and multi mode never accepts it.
+ */
+function isSingleModeLegacyFilter(value, tenantId) {
+  if (getTenancyMode() !== 'single') return false;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  if (keys.length !== 1 || keys[0] !== '$in') return false;
+  const list = value.$in;
+  if (!Array.isArray(list) || list.length !== 2) return false;
+  const nulls = list.filter((v) => v === null).length;
+  const own = list.filter((v) => hasValue(v) && sameId(v, tenantId)).length;
+  return nulls === 1 && own === 1;
+}
+
 /** Stamp the default tenant on an unscoped single-mode upsert before scoping it. */
 function stampDefaultTenantOnUpsert() {
   const ctx = queryContext(this);
@@ -187,6 +206,8 @@ function scopeQuery() {
   const filter = this.getFilter() || {};
 
   if (ctx && ctx.mode === 'tenant') {
+    // Kept as-is: narrowing it to the tenant would hide the legacy rows it asks for.
+    if (isSingleModeLegacyFilter(filter.tenantId, ctx.tenantId)) return;
     if (hasValue(filter.tenantId) && !sameId(filter.tenantId, ctx.tenantId)) {
       throw crossTenant(model, op);
     }

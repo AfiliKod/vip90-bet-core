@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import crypto from 'crypto';
 import User from '../models/User.js';
 import LoginAttempt from '../models/LoginAttempt.js';
@@ -6,7 +7,8 @@ import CasinoSession from '../models/CasinoSession.js';
 import CasinoRound from '../models/CasinoRound.js';
 import { createError } from '../middleware/error.js';
 import { hasAgeConsent, isAdultDateOfBirth } from '../middleware/ageGate.js';
-import { resolveUniquePhone, isDuplicatePhoneError, phoneExistsError } from '../services/userPhone.js';
+import { resolveUniquePhone } from '../services/userPhone.js';
+import { registrationIdentityError } from '../services/userIdentityError.js';
 import { invalidateTokenVersionCache } from '../middleware/auth.js';
 import { renderBuiltinTemplate } from '../services/email.js';
 import { sendActionMail } from '../services/systemMail.js';
@@ -16,6 +18,8 @@ import { signAccess, signRefresh, setRefreshCookie, issueSession, reserveTwoFact
 import { claimChallenge, markChallengeUsed, recordChallengeFailure, acquireChallenge, releaseChallenge } from '../services/twoFactorChallenge.js';
 import { verifySecondFactor, writeBackupCodes } from '../services/twoFactorAuth.js';
 import { getTenancyMode } from '../config/tenancy.js';
+import { currentComplianceTenantId, evaluate as evaluateCompliance, resolvePolicy as resolveCompliancePolicy } from '../compliance/service.js';
+import { complianceError } from '../middleware/complianceGate.js';
 
 async function enrichWithIgamesBalance(user, obj) {
   try {
@@ -95,10 +99,17 @@ export async function register(req, res, next) {
     const now = new Date();
     // 18+ beyanı: beyan → ageConfirmedAt, doğum tarihi 18+ kanıtlıyorsa
     // ayrıca ageVerifiedAt (2026-10-08; daha önce hiç yazılmıyordu).
-    const dobAdult = dateOfBirth ? isAdultDateOfBirth(dateOfBirth, now) : null;
+    // Minimum age comes from the compliance policy (T2.3; platform default 18);
+    // the decision is logged with its policy versions.
+    const compliance = await evaluateCompliance('register', { dateOfBirth }, {
+      tenantId: currentComplianceTenantId(), now, source: 'auth.register',
+    });
+    const minimumAge = compliance.requirements.minimumAge;
+    const dobAdult = dateOfBirth ? isAdultDateOfBirth(dateOfBirth, now, minimumAge) : null;
     if (dobAdult === false) {
-      throw createError(422, 'AGE_NOT_ELIGIBLE', '18 yaşından küçük oyuncular kaydolamaz');
+      throw createError(422, 'AGE_NOT_ELIGIBLE', `${minimumAge} yaşından küçük oyuncular kaydolamaz`);
     }
+    if (!compliance.allowed) throw complianceError(compliance);
     const verificationRequired = isEmailVerificationRequired();
     const user = await User.create({
       username, email, password, referredBy: referredById,
@@ -166,7 +177,7 @@ export async function register(req, res, next) {
       response.devVerifyUrl = verifyUrl;
     }
     res.status(201).json(response);
-  } catch (e) { next(isDuplicatePhoneError(e) ? phoneExistsError() : e); }
+  } catch (e) { next(registrationIdentityError(e)); }
 }
 
 export async function login(req, res, next) {
@@ -267,9 +278,9 @@ export async function verifyLogin2fa(req, res, next) {
     const { challengeToken, token } = req.validated;
     const ip = req.ip || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || 'unknown';
     const userAgent = req.headers['user-agent'] || 'unknown';
-    const payload = claimChallenge(challengeToken);
+    const payload = await claimChallenge(challengeToken);
     // Eşzamanlı ikinci gönderim: ilki bitene kadar reddedilir (await'ten önce).
-    if (!acquireChallenge(payload.jti)) {
+    if (!(await acquireChallenge(payload.jti))) {
       return next(createError(409, 'CHALLENGE_USED', 'Doğrulama anahtarı kullanılmış'));
     }
     try {
@@ -277,11 +288,11 @@ export async function verifyLogin2fa(req, res, next) {
       const invalid = () => createError(401, 'INVALID_2FA', 'Doğrulama kodu hatalı');
       if (!user || user.isSeed || !user.twoFactorEnabled
         || (user.tokenVersion || 0) !== (payload.tokenVersion || 0)) {
-        markChallengeUsed(payload.jti);
+        await markChallengeUsed(payload.jti);
         return next(createError(401, 'INVALID_CHALLENGE', 'Geçersiz doğrulama anahtarı'));
       }
       if (!user.isActive) {
-        markChallengeUsed(payload.jti);
+        await markChallengeUsed(payload.jti);
         return next(createError(403, 'ACCOUNT_BANNED', 'Hesabınız askıya alınmıştır'));
       }
 
@@ -289,17 +300,17 @@ export async function verifyLogin2fa(req, res, next) {
       const attemptId = await reserveTwoFactorAttempt(user, { ip, userAgent });
       const result = await verifySecondFactor(user, token);
       if (!result.ok) {
-        recordChallengeFailure(payload.jti);
+        await recordChallengeFailure(payload.jti);
         return next(invalid());
       }
       await LoginAttempt.deleteOne({ _id: attemptId });
-      markChallengeUsed(payload.jti);
+      await markChallengeUsed(payload.jti);
       if (result.usedBackupCode) {
         // Koşullu güncelleme: aynı yedek kod iki kez tüketilemez.
         const next2 = writeBackupCodes(result.remainingBackupCodes);
         const upd = await User.updateOne({ _id: user._id, twoFactorBackupCodes: user.twoFactorBackupCodes }, { $set: { twoFactorBackupCodes: next2 } });
         if (upd.modifiedCount !== 1) {
-          recordChallengeFailure(payload.jti);
+          await recordChallengeFailure(payload.jti);
           return next(createError(401, 'INVALID_2FA', 'Doğrulama kodu hatalı'));
         }
       }
@@ -315,7 +326,7 @@ export async function verifyLogin2fa(req, res, next) {
       await enrichWithLockedBalance(user, obj);
       res.json({ accessToken: session.accessToken, user: obj, amr: session.amr });
     } finally {
-      releaseChallenge(payload.jti);
+      await releaseChallenge(payload.jti).catch(() => {});
     }
   } catch (e) { next(e); }
 }
@@ -324,7 +335,7 @@ export async function refresh(req, res, next) {
   try {
     const token = req.cookies.refreshToken;
     if (!token) return next(createError(401, 'NO_REFRESH_TOKEN', 'Refresh token bulunamadı'));
-    const payload = jwt.verify(token, process.env.JWT_REFRESH_SECRET);
+    const payload = jwt.verify(token, readSecretSync('JWT_REFRESH_SECRET'));
     const user = await User.findById(payload.id);
     if (!user) return next(createError(401, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı'));
     // Demo/seed hesapları oturum yenileyemez (login ve requireAuth ile aynı kural).
@@ -370,9 +381,15 @@ export async function ageConfirm(req, res, next) {
     const { confirmed, dateOfBirth } = req.validated || {};
     const now = new Date();
 
-    const dobAdult = dateOfBirth ? isAdultDateOfBirth(dateOfBirth, now) : null;
+    // Age confirmation is part of the registration decision (T2.3): same
+    // policy minimum age, logged with the player as subject.
+    const compliance = await evaluateCompliance('register', { userId: req.user.id, dateOfBirth }, {
+      tenantId: currentComplianceTenantId(), now, source: 'auth.age-confirm',
+    });
+    const minimumAge = compliance.requirements.minimumAge;
+    const dobAdult = dateOfBirth ? isAdultDateOfBirth(dateOfBirth, now, minimumAge) : null;
     if (dobAdult === false) {
-      return next(createError(422, 'AGE_NOT_ELIGIBLE', '18 yaşından küçük oyuncular casino oyunlarına erişemez'));
+      return next(createError(422, 'AGE_NOT_ELIGIBLE', `${minimumAge} yaşından küçük oyuncular casino oyunlarına erişemez`));
     }
 
     const update = { ageConfirmedAt: now };

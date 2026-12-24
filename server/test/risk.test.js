@@ -15,6 +15,9 @@ async function connectDB() {
   RiskRule = (await import('../src/models/RiskRule.js')).default;
   RiskFinding = (await import('../src/models/RiskFinding.js')).default;
   RiskEvaluation = (await import('../src/models/RiskEvaluation.js')).default;
+  // The models are imported after connect, so the preload's index wait does not cover them: wait for each
+  // model's initial index build (RiskRule's unique name index above all) before a test relies on it.
+  await Promise.all([RiskProfile, RiskSignal, RiskRule, RiskFinding, RiskEvaluation].map((M) => M.init()));
 }
 
 async function cleanup() {
@@ -750,6 +753,11 @@ describe('Risk Rule Service', () => {
       severity: 'MEDIUM',
       reasonCode: 'DUP_TEST',
     };
+    // The 409 comes from the unique name index: make sure it exists before the second insert, so the
+    // duplicate cannot slip in while the index is still being built under full-suite load.
+    await RiskRule.createIndexes();
+    const indexes = await RiskRule.collection.indexes();
+    assert.ok(indexes.some((ix) => ix.unique && ix.key.name === 1), 'a unique index on name exists');
     await createRule(ruleData, adminId);
 
     await assert.rejects(

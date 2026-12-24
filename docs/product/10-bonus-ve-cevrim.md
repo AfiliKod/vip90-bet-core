@@ -120,6 +120,10 @@ Expiry is processed:
 - before every lock / withdrawable calculation (`getLockedAmount`, `getSpendableBreakdown` — so the withdrawal gate never works from a stale balance),
 - hourly for everyone by `server/src/jobs/bonusExpiry.js` (players who never bet again).
 
+## Noncustodial operators
+
+For a tenant whose product mode is `noncustodial` the player has no platform balance, so a promotion claim does not credit one and writes no `BonusWagering`: the bonus and its terms (`wagering: { multiplier, required, deadline, gameWeights }`) are handed to the product module's `rewardPayout` hook ([Reward payouts](13-product-module-api.md#reward-payouts)), which holds the bonus until the player's own settled play covers `required` and then pays it. The claim answers `payout: { id, status }` instead of `balance`. Deposit-match promotions (`welcome`) are refused there (`409 DEPOSIT_MATCH_UNAVAILABLE`): their amount comes from the first deposit in the platform ledger, and such an operator's deposit bonuses come from the product module's own programme instead (NC: the first five wallet deposits). The admin promotion editor hides the deposit-match type for that tenant and lists existing deposit-match promotions with a warning (they are not changed). The module applies the promotion's `gameWeights` with CORE's `getWeight(gameType, gameWeights)` to its own play (NC: chain rounds are game type `inhouse`, so a promotion with `gameWeights.inhouse: 1` counts the full stake). A bonus the module drops unwagered is reported back to CORE (`recordRewardPayoutForfeit`) and subtracted from the tenant's `bonusCost`. The admin forfeit and convert actions above apply to custodial bonuses only; the admin balance change (`credit`, `debit`, `bonus`) and the bonus forfeit answer `410 CUSTODIAL_DISABLED` there. The player's claim message says the reward is queued to the on-chain rewards pool, not that it was added to the balance.
+
 ## Known gaps
 
 - The admin bonus path uses a fixed ×35 / 30-day rule that cannot be configured from the panel.

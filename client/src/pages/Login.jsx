@@ -161,6 +161,8 @@ export default function Login() {
         addToast(t('auth.walletNotFound'), 'error');
       } else if (e.code === 4001) {
         // Kullanıcı MetaMask'ta isteği reddetti — sessizce geç.
+      } else if (e.response?.data?.error?.code === 'GEO_BLOCKED') {
+        addToast(t('auth.geoBlocked'), 'error');
       } else {
         addToast(e.response?.data?.error?.message || t('auth.walletLoginFailed'), 'error');
       }

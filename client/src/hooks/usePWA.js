@@ -24,10 +24,7 @@ export function usePWA() {
     window.addEventListener('offline', handleOffline);
 
     // Register service worker
-    let swRegistration = null;
     navigator.serviceWorker.ready.then(registration => {
-      swRegistration = registration;
-      
       // Check for updates
       registration.addEventListener('updatefound', () => {
         const newWorker = registration.installing;
@@ -60,12 +57,6 @@ export function usePWA() {
           registration.waiting.postMessage({ type: 'SKIP_WAITING' });
         }
       });
-    }
-  };
-
-  const installPrompt = async () => {
-    if ('BeforeInstallPromptEvent' in window) {
-      // The browser will handle this
     }
   };
 

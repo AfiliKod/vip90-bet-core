@@ -14,12 +14,6 @@ import {
  * sitesinin <head>'ine sunucu tarafında enjekte edilir. Serbest HTML/script
  * alanı YOKTUR; yalnızca biçimi doğrulanmış kimlikler kabul edilir.
  */
-const FIELDS = [
-  'siteTitle', 'titleTemplate', 'description', 'keywords', 'canonicalBase', 'indexing',
-  'ogImage', 'ogSiteName', 'twitterHandle', 'twitterCard',
-  'googleVerification', 'bingVerification', 'yandexVerification',
-  'ga4Id', 'gtmId', 'pixelId',
-];
 
 const INPUT = 'w-full bg-bg-deep border border-white/10 rounded-lg px-3 py-2 text-sm text-text-1 placeholder:text-text-3/60 focus:outline-none focus:border-white/25';
 const INPUT_ERR = 'border-danger/70';

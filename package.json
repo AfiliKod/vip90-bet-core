@@ -35,7 +35,8 @@
     "build:game-host": "node scripts/optional-run.mjs game-host sh -c \"npm install --prefix game-host && npm run build --prefix game-host\"",
     "start": "npm run build && node server/src/server.js",
     "collect-session": "node server/scripts/collect-session.js",
-    "test": "node --test --experimental-test-module-mocks --import ./server/test/helpers/await-model-indexes.mjs server/test/*.test.js server/test/security/*.test.js client/src/i18n/*.test.js client/src/pages/admin/dashboard/*.test.js client/src/pages/admin/*.test.js client/src/pages/home/*.test.js client/src/utils/*.test.js client/src/data/*.test.js client/src/seo/*.test.js client/test/*.test.js console/test/*.test.js shared/*.test.js client/scripts/__tests__/*.test.mjs scripts/*.test.mjs",
+    "test": "node --test --experimental-test-module-mocks --import ./server/test/helpers/await-model-indexes.mjs server/test/*.test.js server/test/security/*.test.js server/test/regression/*.test.js client/src/i18n/*.test.js client/src/pages/admin/dashboard/*.test.js client/src/pages/admin/*.test.js client/src/pages/home/*.test.js client/src/utils/*.test.js client/src/data/*.test.js client/src/seo/*.test.js client/test/*.test.js console/test/*.test.js shared/*.test.js client/scripts/__tests__/*.test.mjs scripts/*.test.mjs",
+    "test:upgrade": "node scripts/upgrade-harness/suite.mjs",
     "test:network": "node --test --experimental-test-module-mocks server/test/network/*.test.js",
     "test:e2e": "playwright test --config=tests/e2e/playwright.config.js",
     "test:e2e:headed": "playwright test --config=tests/e2e/playwright.config.js --headed",
@@ -53,11 +54,11 @@
     "@playwright/test": "^1.61.1",
     "concurrently": "^8.2.2",
     "dotenv": "^17.4.2",
+    "jsdom": "^27.0.1",
     "mongodb": "^7.5.0",
     "playwright": "^1.61.1"
   },
   "dependencies": {
-    "escape-string-regexp": "^5.0.0",
-    "jsdom": "^27.0.1"
+    "escape-string-regexp": "^5.0.0"
   }
 }

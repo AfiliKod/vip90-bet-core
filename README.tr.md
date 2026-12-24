@@ -396,9 +396,23 @@ referansları için [Bilinen Kısıtlar](docs/product/09-bilinen-kisitlar.md):
 AGPL gereği, çekirdeği değiştirip ağ üzerinden kullanıcılara sunan
 operatör, değiştirilmiş kaynak kodunu bu kullanıcılara açmakla yükümlüdür.
 
+VIP90'ın kendi ürün modülleri çekirdekle birlikte, AGPL 7. bölüm kapsamındaki
+ek izinle ([`LICENSE-EXCEPTION.md`](LICENSE-EXCEPTION.md)) çalışır; çekirdeğin
+kendisi ve her değiştirilmiş sürümü AGPL kalır.
+
 In-house Games, Sports Betting ve Casino Content eklentileri ayrı, kapalı
 kaynaklı ticari ürünlerdir; kendi private depolarında tutulur ve çekirdek
 lisansından bağımsız olarak lisanslanır.
+
+### Üçüncü taraf verisi
+
+Coğrafi engellemenin isteğe bağlı GeoIP yedeği DB-IP'nin IP to Country Lite
+veritabanını kullanabilir; her kurulum onu kendisi indirir
+(`scripts/geoip-update.mjs`), bu depoda veritabanı yoktur. Lisansı
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): **[IP geolocation by
+DB-IP](https://db-ip.com)**. Bir DB-IP ülke veritabanı yüklü olduğunda CORE
+istemcisi bu atfı site altbilgisinde ve yasal sayfalarda otomatik gösterir;
+özel ön yüzler bu atfı kendileri göstermelidir.
 
 Fiyatlandırma, destek süresi ve tedarik detayları için
 [vip90.bet](https://vip90.bet) üzerinden satış ekibiyle iletişime geçin.

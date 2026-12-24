@@ -36,7 +36,9 @@ export default function Promotions() {
       });
       // Sunucu mesajı sabit Türkçe — arayüz dilinde göster. Bonus doğrudan
       // gerçek bakiyeye eklendiği (Model B) için üst bardaki bakiye de güncellenir.
-      addToast(t('promotions.claimSuccess'), 'success');
+      // Non-custodial operatör: bonus bakiyeye değil, zincir üstü ödül havuzuna
+      // gider (yanıtta `payout`); metin bakiyeden söz etmez.
+      addToast(t(data.payout ? 'promotions.claimQueuedRewardPool' : 'promotions.claimSuccess'), 'success');
       if (typeof data.balance === 'number') updateBalance(data.balance);
       if (typeof data.bonusBalance === 'number') updateBonusBalance(data.bonusBalance);
       setPromos(p => p.map(x => x._id === activePromo._id ? { ...x, claimedBy: [...(x.claimedBy || []), user?._id] } : x));

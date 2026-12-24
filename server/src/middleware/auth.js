@@ -1,4 +1,6 @@
+import { extensions } from '../extensions/index.js';
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import mongoose from 'mongoose';
 import { createError } from './error.js';
 import { enforceAdminIp } from './adminIpAllowlist.js';
@@ -12,18 +14,48 @@ import PlatformWriteGrant from '../models/PlatformWriteGrant.js';
 import Partner from '../models/Partner.js';
 import PartnerOperatorLink from '../models/PartnerOperatorLink.js';
 import PartnerGrant from '../models/PartnerGrant.js';
+import { getSharedStore } from '../scale/sharedStore.js';
 
 const SAFE_TENANT_ROUTE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 // ── Token version cache (30s TTL) ────────────────────────────────────────────
 // Avoids DB hit on every authenticated request while ensuring revoked tokens
 // (password change, email change, role demotion) are rejected within 30 seconds.
+//
+// The cache stays per process (it is only a cache of the User row), but with several app servers two things
+// keep it honest: an invalidation is published on the shared store (Redis with REDIS_URL, scale/sharedStore.js)
+// so every instance drops the entry at once, and a token carrying a NEWER version than the cached one (a
+// refresh rotated it on another instance) re-reads the row instead of being refused. User ids are unique
+// across tenants, so the key needs no tenant.
 const _tokenVersionCache = new Map();
 const TOKEN_VERSION_CACHE_TTL = 30_000;
+export const TOKEN_VERSION_INVALIDATE_CHANNEL = 'auth:token-version:invalidate';
 
-export async function getAuthState(userId) {
-  const cached = _tokenVersionCache.get(userId);
-  if (cached && Date.now() - cached.ts < TOKEN_VERSION_CACHE_TTL) {
+let _invalidationSub = null;
+function subscribeInvalidations() {
+  if (_invalidationSub) return;
+  _invalidationSub = getSharedStore()
+    .subscribe(TOKEN_VERSION_INVALIDATE_CHANNEL, (userId) => { _tokenVersionCache.delete(String(userId)); })
+    .catch((e) => {
+      _invalidationSub = null; // retried on the next request
+      console.warn(`[auth] token-version invalidation channel unavailable: ${e?.message || e}`);
+    });
+}
+function publishInvalidation(userId) {
+  getSharedStore().publish(TOKEN_VERSION_INVALIDATE_CHANNEL, String(userId))
+    .catch((e) => console.warn(`[auth] token-version invalidation not published: ${e?.message || e}`));
+}
+
+/**
+ * @param {string} userId
+ * @param {{ minVersion?: number }} [opts] — the version the caller's token carries: a cached entry below it is
+ *   stale (the version only ever goes up) and is read again
+ */
+export async function getAuthState(userId, { minVersion = 0 } = {}) {
+  subscribeInvalidations();
+  const key = String(userId);
+  const cached = _tokenVersionCache.get(key);
+  if (cached && Date.now() - cached.ts < TOKEN_VERSION_CACHE_TTL && cached.version >= minVersion) {
     return cached;
   }
   // Lazy import to avoid circular dependency at module load time
@@ -34,7 +66,7 @@ export async function getAuthState(userId) {
   // revoked: kayıt yok, askıda (isActive false) veya silinmiş — token'lar anında kesilir.
   const revoked = !user || user.isActive === false || !!user.deletedAt;
   const state = { version: user?.tokenVersion ?? 0, isSeed: user?.isSeed === true, revoked, ts: Date.now() };
-  _tokenVersionCache.set(userId, state);
+  _tokenVersionCache.set(key, state);
   return state;
 }
 
@@ -46,6 +78,7 @@ export async function invalidateUserTokens(userId) {
   const { default: User } = await import('../models/User.js');
   await User.findByIdAndUpdate(userId, { $inc: { tokenVersion: 1 } });
   _tokenVersionCache.delete(String(userId));
+  publishInvalidation(userId);
 }
 
 /**
@@ -62,6 +95,7 @@ export async function invalidateUserTokens(userId) {
  */
 export function invalidateTokenVersionCache(userId) {
   _tokenVersionCache.delete(String(userId));
+  publishInvalidation(userId);
 }
 
 // 2026-09-23: production'da aralıklı, kendiliğinden düzelen 401'ler gözlendi
@@ -81,7 +115,7 @@ export async function requireAuth(req, res, next) {
     return next(createError(401, 'UNAUTHORIZED', 'Token gerekli'));
   }
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    const payload = jwt.verify(token, readSecretSync('JWT_SECRET'));
 
     // purpose taşıyan token (örn. 2FA challenge) bir oturum değildir.
     if (payload.purpose) return next(createError(401, 'INVALID_TOKEN', 'Token geçersiz'));
@@ -107,7 +141,7 @@ export async function requireAuth(req, res, next) {
     }
 
     // Token version check — rejects JWTs issued before last password/email/role change
-    const { version: dbVersion, isSeed, revoked } = await getAuthState(userId);
+    const { version: dbVersion, isSeed, revoked } = await getAuthState(userId, { minVersion: payload.tokenVersion ?? 0 });
     if (isSeed || revoked) {
       console.warn(`[requireAuth] demo/seed/askıdaki/silinmiş hesap reddedildi — ${req.method} ${req.originalUrl}, userId=${payload.id}`);
       return next(createError(401, 'INVALID_TOKEN', 'Token geçersiz'));
@@ -127,7 +161,8 @@ export async function requireAuth(req, res, next) {
 
 function setStaffActor(next, req, res, staff) {
   const context = tenantContext.get();
-  const continueRequest = () => enforceAdminIp(req, res, next);
+  // Staff authentication may bind X-Tenant-Id after the host-level gate ran.
+  const continueRequest = () => enforceAdminIp(req, res, () => extensions.custodialGate(req, res, next));
   if (req.tenant?.id) {
     return runWithTenant(req.tenant.id, continueRequest, {
       brandId: req.tenant.brandId ?? null,
@@ -216,7 +251,7 @@ export function requireStaff(allowedScope = null) {
     }
 
     try {
-      const { version, revoked } = await getStaffAuthState(payload.sub);
+      const { version, revoked } = await getStaffAuthState(payload.sub, { minVersion: payload.tv ?? 0 });
       if (revoked || (payload.tv ?? 0) !== version) {
         return next(createError(401, 'INVALID_TOKEN', 'Geçersiz token'));
       }
@@ -334,6 +369,31 @@ export function requireStaff(allowedScope = null) {
       return next(error);
     }
   };
+}
+
+/**
+ * Authentication of the tenant admin API (`/api/admin/*`, core#118). One principal for both kinds of admin:
+ * - a staff access token (`aud: 'staff'`): checked as `requireStaff('tenant')` (2FA, cross-tenant refusal, platform
+ *   staff read-only without a write grant, admin IP allowlist); its permissions come from its scoped role
+ *   assignments (`requirePermission` reads `req.staff`). `req.user` is set to a staff principal
+ *   (`{ id, username, role: 'admin', kind: 'staff', scope }`) for handlers and audit rows that name the actor;
+ * - any other token: `requireAuth`, unchanged (a player account with `role: 'admin'`, single mode's admin).
+ * The token is only peeked at to pick the path; each path verifies it in full.
+ */
+const requireTenantStaff = requireStaff('tenant');
+export function requireAdminAuth(req, res, next) {
+  const token = req.headers.authorization?.split(' ')[1];
+  const aud = token ? jwt.decode(token)?.aud : null;
+  if (aud !== 'staff') return requireAuth(req, res, next);
+  return requireTenantStaff(req, res, (err) => {
+    if (err) return next(err);
+    StaffAccount.findById(req.staff.id).select('username').lean()
+      .then((account) => {
+        req.user = { id: req.staff.id, username: account?.username ?? null, role: 'admin', kind: 'staff', scope: req.staff.scope };
+        next();
+      })
+      .catch(next);
+  });
 }
 
 export async function requireAdmin(req, res, next) {

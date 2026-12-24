@@ -15,7 +15,7 @@ All endpoints are grouped under `/api` (except the setup wizard, which is under 
 | Users | `/api/users` | Profile, balance, favorites/recently played, password/email change, KVKK data export, account deletion, responsible gaming limits |
 | Transactions | `/api/transactions` | Simple deposit/withdrawal records |
 | Promotions | `/api/promotions` | Bonus claiming, active promotions, wagering conversion |
-| Tournaments | `/api/tournaments` | Tournament lobby, detail with masked leaderboard, own position, join (see `11-admin-araclari.md` → Tournaments) |
+| Tournaments | `/api/tournaments` | Tournament lobby, detail with masked leaderboard, own position, join (see `11-admin-araclari.md` → Tournaments); a paid join on a noncustodial tenant answers `409 PAID_ENTRY_UNAVAILABLE` |
 | Casino | `/api/casino` | Aggregator-agnostic spin endpoint (currently always rejects, see below) — **casino-content module gate** |
 | Igames | `/api/igames` | Casino aggregator-specific endpoints (game list, session, callback) — paid Casino Content add-on, **no module gate**; `503 MODULE_NOT_INSTALLED` if the add-on is absent |
 | In-house games (core) | `/api/inhouse` | Only `GET /recent-winners` (public) — the 15 games' own endpoints moved out of the core |
@@ -41,6 +41,7 @@ All endpoints are grouped under `/api` (except the setup wizard, which is under 
 | VIP | `/api/vip` | User's VIP level/progress and cashback |
 | Admin | `/api/admin` | Users, events, games, theme/brand, roles, VIP, bots, wallet, KYC, compliance, settings, email and SMS gateways/templates — requires admin privileges and per-area permissions |
 | Admin analytics | `/api/admin/analytics` | Dashboard statistics |
+| Admin reward payouts | `/api/admin/reward-payouts` | Rewards handed to a product module (noncustodial tenants): `GET ?status=` (`admin:transactions:read`), `POST /:id/retry` (`admin:transactions:write`); see `13-product-module-api.md` → Reward payouts |
 | Admin responsible gaming / risk / health | `/api/admin/responsible-gaming`, `/api/admin/risk`, `/api/admin/health` | Restricted players, risk engine, system health |
 | Sumsub webhook | `POST /api/webhook/sumsub` | Sumsub verification result callback (outside the module gate) |
 | Setup | `/install` | Single-page setup wizard (first deploy, no terminal needed) |
@@ -87,6 +88,12 @@ These two groups are available only under `TENANCY_MODE=multi`; they return 404 
 | GET | /api/platform/billing/statements/:id/export | platform:billing:read | Returns the statement CSV. |
 | GET | /api/platform/reports/cross-tenant, /api/platform/reports/sportsbook-odds, /api/platform/reports/partner-balances, /api/platform/reports/commercial-balances | platform:reports:read | Returns cross-platform reports. |
 | GET | /api/platform/reports/cross-tenant/export, /api/platform/reports/sportsbook-odds/export | platform:reports:read | Returns the corresponding platform report as CSV. |
+| GET, PUT | /api/platform/compliance/platform-policy | platform:tenants:manage | Reads or appends a platform compliance policy version ([14 — Compliance Policy](14-compliance-policy.md)). |
+| GET, PUT | /api/platform/compliance/jurisdictions/:jurisdictionId/policy | platform:tenants:manage | Reads or appends a jurisdiction compliance policy version. |
+| GET | /api/platform/compliance/tenants/:id/policy | platform:tenants:manage | Shows an operator's effective compliance policy and the version of each level. |
+| PUT | /api/platform/compliance/tenants/:id/jurisdictions | platform:tenants:manage | Links an operator to catalogue jurisdictions. |
+| GET, PUT | /api/platform/compliance/geo-settings | platform:tenants:manage | Reads or writes the geo-block platform setting (whether the country header is trusted, trusted proxy list); the answer also carries `geoip` (GeoIP database configured/loaded, type, build date). |
+| GET, PUT | /api/platform/compliance/screening-settings | platform:tenants:manage | Reads or writes the platform's own wallet screening provider, asked before every operator's (`provider: none` switches it off); secrets masked, audited `PLATFORM_SCREENING_SETTINGS_UPDATED` ([14 — Compliance Policy](14-compliance-policy.md#wallet-screening)). |
 
 ### /api/partner/*
 
@@ -136,7 +143,7 @@ These two groups are available only under `TENANCY_MODE=multi`; they return 404 
 - Access token: short-lived JWT, in the `Authorization: Bearer <token>` header.
 - Refresh token: `httpOnly` cookie, new access token obtained via `/api/auth/refresh`.
 - **Guest endpoints** (`/auth/register`, `/auth/login`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/wallet/login`, `/auth/google`, `/auth/telegram`) go through `guestOnly` middleware — return `403 ALREADY_AUTHENTICATED` if there's an active session, a user with an open session can't call these endpoints.
-- Admin endpoints require three-layer control: `requireAuth` (valid JWT) + `requireAdmin` (`role: 'admin'`) + `requirePermission('<key>')` per route (role-based permissions such as `admin:users:read`, `admin:users:balance`, `admin:casino:rtp`, `admin:settings:write`, `admin:kyc:approve`, `admin:transactions:write` — managed under **Roles** in the admin panel). `requireAdmin` means "staff" only; since PR-3 (V5) every route that uses it also carries a specific `requirePermission` (the static test `server/test/security/admin-route-permissions.test.js` enforces this), with one exception: `POST /api/auth/2fa/{setup,verify,disable}` use `requireAuth` + `requireAdmin` without a specific permission (2FA enrolment is for any staff member); `GET /api/auth/2fa/status` is `requireAuth` only. When `ADMIN_ALLOWED_IPS` is set, `requireAdmin` also applies the IP allowlist, so every staff endpoint (not just `/api/admin/*`) answers `403 ADMIN_IP_NOT_ALLOWED` to other addresses.
+- Admin endpoints require three-layer control: `requireAdminAuth` (valid JWT) + `requireAdmin` (`role: 'admin'`, or a tenant/platform staff member) + `requirePermission('<key>')` per route (role-based permissions such as `admin:users:read`, `admin:users:balance`, `admin:casino:rtp`, `admin:settings:write`, `admin:kyc:approve`, `admin:transactions:write` — managed under **Roles** in the admin panel). `requireAdmin` means "staff" only; since PR-3 (V5) every route that uses it also carries a specific `requirePermission` (the static test `server/test/security/admin-route-permissions.test.js` enforces this), with one exception: `POST /api/auth/2fa/{setup,verify,disable}` use `requireAuth` + `requireAdmin` without a specific permission (2FA enrolment is for any staff member); `GET /api/auth/2fa/status` is `requireAuth` only. When `ADMIN_ALLOWED_IPS` is set, `requireAdmin` also applies the IP allowlist, so every staff endpoint (not just `/api/admin/*`) answers `403 ADMIN_IP_NOT_ALLOWED` to other addresses.
 - **CORS:** in `TENANCY_MODE=single` the platform API accepts the static origin list (`CLIENT_URL`, `GAME_HOST_URL`, Railway). In `TENANCY_MODE=multi` the list is generated from the `Domain` collection — every **verified** host plus its `www` ↔ apex twin — together with `GAME_HOST_URL` and `RAILWAY_PUBLIC_DOMAIN`; an unverified domain is never allowed. The list is cached in-process for 30 s. Operator origins (`Operator.allowedOrigins`) are accepted only on `/api/provider/v1/*` and Socket.IO, in both modes. See [Multi-tenant settings, site URL and CORS](#multi-tenant-settings-site-url-and-cors).
 - **Demo admin restriction**: admin accounts marked with `isDemoAdmin: true` are rejected by the `blockDemoAdmin` middleware (`403 DEMO_ADMIN_READONLY`) on the routes marked **[demo blocked]** below (user deletion and balance changes, event settlement, role/VIP/bot/promotion/static-page changes, game settings, currency, casino RTP/bonus/freeround, error-log clearing, chat/ticket moderation) — prevents irreversible damage in a showcase/demo environment.
 
@@ -152,22 +159,45 @@ The `code` field is for programmatic checking, `message` is user-facing text (Tu
 
 **Note (important for operators):** This envelope is consistently applied only in newer-generation routes using `createError()` (auth, users, admin, ticket, chat, module gate). Older/simpler routes (`inhouse.js`, `casino.js`, `crypto.js`, `igames.js`, some endpoints of `bank.js`) may still return flat `{ "error": "message text" }` string errors. When writing a client/integration, you need to handle both formats (`error` string or `error.code`/`error.message` object).
 
+### Compliance gate codes
+
+Codes the compliance gates return in the standard envelope. The policy decides whether a gate is on
+(`off` / `report` / `enforce`, platform → jurisdiction → operator, strictest wins); in `report` mode nothing is
+refused, the would-be refusal is only logged. Details: [14 — Compliance Policy](14-compliance-policy.md).
+
+| Status | Code | Meaning | CORE routes |
+|---|---|---|---|
+| `403` | `GEO_BLOCKED` | The request comes from a country or region the effective policy blocks (`geoBlock` in `enforce`), or its location is unknown and the policy denies unknown locations. Never returned for sign-in, withdrawals, closes or disputes | `POST /api/auth/register`, `POST /api/transactions/deposit` |
+| `403` | `SCREENING_DENIED` | Wallet screening (`walletScreening` in `enforce`): the platform's or the operator's provider screened the wallet out (sanctioned, or a risk rating the provider maps to blocked or, unless the operator allows it, to review). The body is plain (`message: SCREENING_DENIED`, no details); the reason is in the operator's decision log | `POST /api/crypto/withdraw-request` (the destination address) |
+| `503` | `SCREENING_UNAVAILABLE` | Wallet screening (`enforce`) has no trustworthy answer: the provider failed, timed out or answered in an unexpected shape, the address cannot be screened by the configured provider, or the screening layer is misconfigured (for example no real provider in production, or the Sanctions Oracle without an RPC URL). Nothing is debited, credited, revoked or reversed; retry later | `POST /api/crypto/withdraw-request`, `POST /api/crypto/check-deposit` (a new deposit's source address) |
+| `503` | `GEO_CONFIG_INVALID` | The geo-block's platform setting cannot be parsed (fail closed) | geo-blocked routes above |
+
+A deposit that already arrived on chain cannot be refused: `POST /api/crypto/check-deposit` answers `200` and lists a
+deposit from a screened-out source under `screeningHeld` (`{ txHash, usdtAmount }`); it is recorded with status
+`screening_held` and never credited.
+
 ## Rate limiting
 
-The following limiters are defined with `express-rate-limit` in `server/src/middleware/rateLimit.js` (disabled in test mode — `NODE_ENV=test` or `E2E_TEST=true`). **The values are constants in that file; no environment variable changes them.**
+The following limiters are defined with `express-rate-limit` in `server/src/middleware/rateLimit.js` (disabled in test mode — `NODE_ENV=test` or `E2E_TEST=true`). **The values are constants in that file; no environment variable changes them, and operators cannot change them.**
 
-| Limiter | Window | Limit | Applied to |
-|---|---|---|---|
-| `globalLimiter` | 15 min | 1200 requests/IP | All `/api/*` (except `/api/health` and `/api/health/status`) |
-| `registerLimiter` | 60 min | 5 successful registrations/IP (failed requests are not counted) | `/auth/register` |
-| `loginLimiter` | 15 min | 10 failed attempts/IP (successful logins are not counted) | `/auth/login`, `/auth/wallet/login` |
-| `emailFlowLimiter` | 15 min | 8 requests/IP | `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password` |
-| `authLimiter` | 15 min | 5 requests/IP | `/auth/wallet/nonce`, `/auth/google`, `/auth/telegram`, `/auth/telegram/widget-state` |
-| `financialLimiter` | 60 min | 10 requests/IP | not mounted on a route since the bank endpoints were removed (2026-12-15) |
-| `spinLimiter` | 60 sec | 60 requests/IP | `/casino/spin` |
-| `adminLimiter` | 15 min | 50 requests/IP | `/auth/2fa/setup`, `/auth/2fa/verify`, `/auth/2fa/disable` |
-| `emailTestLimiter` | 15 min | 5 requests/IP | `POST /admin/settings/email/test` |
-| `igamesCallbackLimiter`, `chatLimiter`, `bonusLimiter` | — | — | Defined but not currently connected to any route |
+**Key.** Single mode: the client IP (unchanged). Multi mode, scope `tenant`: the request's tenant (resolved from the verified host before any limiter runs; requests on the platform host count in one `platform` bucket) + the client IP, so two operators' players behind the same IP have separate budgets. In front of every `tenant`-scoped limiter sits a platform-wide **per-IP ceiling** with the same window and counting rules and **4 × the limit** (`IP_CEILING_MULTIPLIER`): one IP may use the full budget of up to four operators at once, and an IP spread over more operators is refused (`429`) whichever operator it reaches. Scope `ip`: the client IP across the platform. With `REDIS_URL` the counters (`rl:<limiter>:t:<tenantId>|<ip>`, `rl:<limiter>-ip-ceiling:<ip>`) are shared by every app server.
+
+| Limiter | Window | Limit (per tenant + IP in multi mode) | Per-IP ceiling (multi) | Scope | Applied to |
+|---|---|---|---|---|---|
+| `globalLimiter` | 15 min | 1200 requests | 4800 | tenant | All `/api/*` (except `/api/health` and `/api/health/status`), on tenant hosts and the platform host |
+| `registerLimiter` | 60 min | 5 successful registrations (failed requests are not counted) | 20 | tenant | `/auth/register` |
+| `loginLimiter` | 15 min | 10 failed attempts (successful logins are not counted) | 40 | tenant | `/auth/login`, `/auth/2fa/login`, `/auth/wallet/login` |
+| `emailFlowLimiter` | 15 min | 8 requests | 32 | tenant | `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password`, `/staff/auth/accept-invite` |
+| `authLimiter` | 15 min | 5 requests | 20 | tenant | `/auth/wallet/nonce`, `/auth/google`, `/auth/telegram`, `/auth/telegram/widget-state` |
+| `financialLimiter` | 60 min | 10 requests | 40 | tenant | not mounted on a route since the bank endpoints were removed (2026-12-15) |
+| `spinLimiter` | 60 sec | 60 requests | 240 | tenant | `/casino/spin` |
+| `staffLoginLimiter` | 15 min | 10 failed attempts (successful sign-ins are not counted) | 40 | tenant (staff; platform host: `platform` bucket) | `/staff/auth/login` |
+| `adminLimiter` | 15 min | 50 requests | 200 | tenant (operator staff) | `/auth/2fa/setup`, `/auth/2fa/verify`, `/auth/2fa/disable` |
+| `emailTestLimiter` | 15 min | 5 requests | 20 | tenant (operator staff) | `POST /admin/settings/email/test` |
+| `chatLimiter`, `bonusLimiter` | — | — | — | tenant | Defined but not currently connected to any route |
+| `igamesCallbackLimiter` | 60 sec | 1000 requests/IP | — | ip (provider servers, not an operator's users) | Defined but not currently connected to any route |
+
+Staff and platform-host decisions: operator staff limiters (`staffLoginLimiter`, `adminLimiter`, `emailTestLimiter`, the staff invite on `emailFlowLimiter`) are tenant-scoped like the player limiters, because an operator's staff belong to that operator. `staffLoginLimiter` has its own counters, so players' failed logins never lock staff out. The platform host (console, `/api/platform`, `/api/partner`, platform staff sign-in) counts in the `platform` bucket of `globalLimiter` and `staffLoginLimiter`, apart from every tenant, and still behind the per-IP ceiling. The staff 2FA challenge (`/staff/auth/2fa/challenge-verify`) is limited by its own failed-attempt count, not by an IP limiter.
 
 Additionally, `/auth/login` returns `429 TOO_MANY_ATTEMPTS` after 5 failed attempts for the same account within 15 minutes (per-user login lockout, constants `LOGIN_LOCKOUT_THRESHOLD`/`LOGIN_LOCKOUT_MINUTES` in `controllers/auth.js` — not configurable by env, independent of the IP limiters).
 
@@ -217,6 +247,8 @@ Staff accounts (`StaffAccount`) are separate from player accounts. Login, refres
 | `POST /staff/auth/2fa/confirm` | Staff session | `{ secret, token }` | Enables 2FA, returns one-time `{ enabled: true, backupCodes }`. `401 INVALID_2FA` |
 | `POST /staff/auth/2fa/challenge-verify` | Public (challenge token) | `{ challengeToken, code }` | Second login step (TOTP or backup code) → `{ staff, amr: ['pwd','otp'] }`. Challenge is single-use, 5 min, 5 attempts (`429 TOO_MANY_ATTEMPTS`). `401 INVALID_CHALLENGE` / `INVALID_2FA` |
 
+**Admin API with a staff token.** `/api/admin/*` (and the other `requireAdminAuth` routes) accept both families. A staff access token goes through the staff checks of tenant routes: 2FA (`403 TWO_FACTOR_REQUIRED` in multi mode without `otp`), `403 CROSS_TENANT_ACCESS` for another tenant's host, platform staff read-only without a write grant (`403 PLATFORM_READ_ONLY`, `X-Tenant-Id` as below), the admin IP allowlist. Its permissions are those of its scoped role assignments (the tenant roles `tenant_owner`, `admin`, `finance`, … carry the same `admin:*` keys). Audit rows (`AdminAction`) name it with `actorKind: 'staff'` and its scope. Any other token is checked by `requireAuth` as before (a player account with `role: 'admin'`). Exception: `/api/auth/2fa/*` stays a player account's own 2FA; staff use `/api/staff/auth/2fa`. Premium module admin routes adopt `requireAdminAuth` in their own repositories.
+
 **Token families.** Player tokens are signed with `JWT_SECRET` (`aud: 'player'`, `typ: 'player'`, `tid` = tenant), staff tokens with `JWT_STAFF_SECRET` (`aud: 'staff'`, `typ: 'staff'`, `scp` = scope type, `sid` = scope id, `amr`). Only the staff family is accepted by `/api/staff/*` and other staff routes; only the player family by `/api/users`, `/api/bets` and the other player routes. `JWT_STAFF_SECRET` is optional in single mode (the staff family then falls back to `JWT_SECRET`, still separated by `aud`) and required in multi mode. Multi mode rejects tokens without the new claims; single mode keeps accepting tokens issued before the upgrade until they expire.
 
 **Request headers.**
@@ -231,7 +263,7 @@ Staff accounts (`StaffAccount`) are separate from player accounts. Login, refres
 
 | Method + Path | Auth | Body schema | Notes |
 |---|---|---|---|
-| `POST /nonce` | `authLimiter` | `walletNonceSchema`: `address` (`0x` + 40 hex) | Shared for both login and account linking flows, no auth required |
+| `POST /nonce` | `authLimiter` | `walletNonceSchema`: `address` (`0x` + 40 hex) | Shared for both login and account linking flows, no auth required. Returns `{ message }` (EIP-4361, valid 5 minutes). The message is stored in MongoDB (`walletauthmessages`, TTL on `expiresAt`) per tenant and address, so every server process accepts it; `/login` and `/link` consume it atomically with the exact text, once across all processes, and a newer `/nonce` replaces the pending one |
 | `POST /login` | Guest + `loginLimiter` | `walletAuthSchema`: `address`, `signature`, `message`, `walletType?` (metamask/walletconnect/coinbase/injected/unknown), `chainId?` | Creates account automatically if new user. 2FA accounts get `{ requires2fa: true, challengeToken }` (finish with `POST /api/auth/2fa/login`); otherwise the session invalidates the user's other sessions |
 | `POST /link` | User | `walletAuthSchema` (same as above) | Links wallet to existing account |
 | `DELETE /` | User | — | Removes wallet link |
@@ -326,6 +358,8 @@ Player page: `/responsible-gaming` (`client/src/pages/ResponsibleGaming.jsx`).
 
 Admin side: `/api/admin/responsible-gaming` (permission `admin:rg:manage`) — `GET /players` (`admin:rg:read`), `POST /restrict/:userId`, `DELETE /restrict/:userId` (both audited as `RESPONSIBLE_GAMING_RESTRICT`/`_LIFT`), `GET /audit` (`admin:rg:read`).
 
+Compliance policy: `/api/admin/compliance` (staff token; `admin:settings:read` / `admin:settings:write`) — `GET /policy` (effective policy, every level and version), `PUT /policy` (append an operator version `{ rules, note?, expectedVersion? }`; it can only tighten platform and jurisdiction rules), `GET /decisions` (this operator's decision log), `GET /screening` / `PUT /screening` (the operator's own wallet screening provider and credentials, secrets masked; audited `SCREENING_SETTINGS_UPDATED`). Details: [14 — Compliance Policy](14-compliance-policy.md).
+
 ### Promotions — `/api/promotions` (`routes/promotions.js`)
 
 | Method + Path | Auth |
@@ -333,7 +367,7 @@ Admin side: `/api/admin/responsible-gaming` (permission `admin:rg:manage`) — `
 | `GET /` | Public |
 | `GET /referral-settings` | Public — `{ enabled, commissionRate }` |
 | `GET /my-wagerings` | User |
-| `POST /:id/claim` | User — credit, `bonus` ledger row (key `promo_claim_<promo>_<user>`), wagering record and `claimedBy` are written in one transaction; `400 DEPOSIT_REQUIRED` for a welcome promotion before the first completed deposit (the bonus is then that deposit × `matchPercent`, capped at `amount`), `404 NOT_FOUND` for a missing/inactive promotion, `409 ALREADY_CLAIMED` (standard error body) when already claimed |
+| `POST /:id/claim` | User — credit, `bonus` ledger row (key `promo_claim_<promo>_<user>`), wagering record and `claimedBy` are written in one transaction; `400 DEPOSIT_REQUIRED` for a welcome promotion before the first completed deposit (the bonus is then that deposit × `matchPercent`, capped at `amount`), `404 NOT_FOUND` for a missing/inactive promotion, `409 ALREADY_CLAIMED` (standard error body) when already claimed. Noncustodial tenant: no balance credit; the bonus goes to the product module's `rewardPayout` hook and the answer carries `payout: { id, status: 'paid' \| 'pending' }`; `409 DEPOSIT_MATCH_UNAVAILABLE` for a welcome promotion (see `13-product-module-api.md` → Reward payouts) |
 | `POST /:id/wagerings/:wid/convert` | User |
 
 ### Casino — `/api/casino` (`routes/casino.js`) — **casino-content module gate**
@@ -365,7 +399,7 @@ If the add-on is absent, every path answers `503 { error: 'MODULE_NOT_INSTALLED'
 | `GET /popular-games` | Public | The operator-selected "Popular Games" `game_code` list (empty array if none selected) |
 | `GET /game/popular` | Public | Most played in last 7 days (aggregated) |
 | `POST /game/url` | Staff (`admin:casino:read`) | `{ provider_id, game_code|game_symbol, language?, return_url?, user_code? }` — opens a game on the caller's own provider account without a session or transfer (a different `user_code` gets `403`); a client `win_ratio` is ignored. Players use `/game/launch` |
-| `POST /game/launch` | User | Moves the whole local balance to the provider and opens the game. One transaction debits the balance, writes a `casino_transfer` row (key `igames_launch_<sessionId>`) and creates the session; then the provider deposit is called. Answers: `409 SESSION_ACTIVE` (previous session could not be closed, also while it is flagged or its deposit is undecided), `400 INSUFFICIENT_BALANCE`, `409 BALANCE_CHANGED` (balance changed while launching), `400 IGAMES_DEPOSIT_FAILED` / `503 IGAMES_BALANCE_UNAVAILABLE` (provider refused; refunded with a `reversal` row), `502 IGAMES_DEPOSIT_PENDING` (deposit outcome unknown; not refunded, decided automatically within minutes), `409 SESSION_CHANGED` (the deposit arrived after the session was decided elsewhere; contact support) |
+| `POST /game/launch` | User + age gate (CORE authenticates this route in front of the gate) | `403 AGE_CONFIRMATION_REQUIRED` when the account has no age consent yet (open it with `POST /api/auth/age-confirm`). Moves the whole local balance to the provider and opens the game. One transaction debits the balance, writes a `casino_transfer` row (key `igames_launch_<sessionId>`) and creates the session; then the provider deposit is called. Answers: `409 SESSION_ACTIVE` (previous session could not be closed, also while it is flagged or its deposit is undecided), `400 INSUFFICIENT_BALANCE`, `409 BALANCE_CHANGED` (balance changed while launching), `400 IGAMES_DEPOSIT_FAILED` / `503 IGAMES_BALANCE_UNAVAILABLE` (provider refused; refunded with a `reversal` row), `502 IGAMES_DEPOSIT_PENDING` (deposit outcome unknown; not refunded, decided automatically within minutes), `409 SESSION_CHANGED` (the deposit arrived after the session was decided elsewhere; contact support) |
 | `POST /game/close` | User | Closes the session in two durable phases (`active → closing`, provider withdraw-all, then one credit with one `casino_return` row keyed `igames_close_<sessionId>`): `balance + withdrawn` for sessions opened after the F3 update (`balanceModel: 'provider'`, row amount = withdrawn), `max(balance, withdrawn)` for older ones. `409 IGAMES_CLOSE_IN_PROGRESS` while another close holds the lease or the launch deposit is still undecided |
 | `GET /game/session` | User | Open session check (`active` or `closing`) |
 | `POST /game/online` | Staff (`admin:casino:read`) | Agent-wide |
@@ -443,8 +477,8 @@ Crash and Roulette are multiplayer games and run over Socket.IO namespaces, not 
 | Method + Path | Body | Notes |
 |---|---|---|
 | `GET /deposit-address` | — | User-specific TRC20 USDT address; returns `503` if `CRYPTO_SEED_PHRASE` not set |
-| `POST /check-deposit` | — | Queries TronGrid, converts incoming USDT to the site currency at `USDT_TRY_RATE`; small amounts (default under 100 USDT) are credited automatically, larger ones wait for admin approval. Risk and responsible-gaming checks apply |
-| `POST /withdraw-request` | `withdrawRequestSchema`: `{ address, usdtAmount, confirmForfeit? }` (min 5 USDT; address `T` + 33 characters) | Creates a withdrawal; small amounts (default under 15 USDT) are processed automatically, larger ones wait for admin approval. The balance is deducted atomically before any USDT leaves the hot wallet. `409 ACTIVE_BONUS_LOCK` when an active bonus locks part of the balance and `confirmForfeit` is not sent; `400 INSUFFICIENT_BALANCE` when concurrent requests already used the balance; `500` when the transfer could not be sent (balance refunded); `502` when the broadcast result is unknown (`txHash` returned, the request stays `processing` and is reconciled against the chain). A successful automatic withdrawal answers with `status: 'processing'`; it becomes `completed` once the transaction is confirmed on chain. `409 IGAMES_SESSION_OPEN` / `IGAMES_SESSION_REVIEW` while an Igames session is open or under review |
+| `POST /check-deposit` | — | Queries TronGrid, converts incoming USDT to the site currency at `USDT_TRY_RATE`; small amounts (default under 100 USDT) are credited automatically, larger ones wait for admin approval. Risk and responsible-gaming checks apply. With wallet screening on, each new deposit's source address is screened first: a screened-out source (`enforce`) is held (`screeningHeld` in the answer, status `screening_held`, never credited); `503 SCREENING_UNAVAILABLE` when the provider cannot answer (nothing is credited; the same transfers are looked at again on the next check) |
+| `POST /withdraw-request` | `withdrawRequestSchema`: `{ address, usdtAmount, confirmForfeit? }` (min 5 USDT; address `T` + 33 characters) | Creates a withdrawal; small amounts (default under 15 USDT) are processed automatically, larger ones wait for admin approval. The balance is deducted atomically before any USDT leaves the hot wallet. `409 ACTIVE_BONUS_LOCK` when an active bonus locks part of the balance and `confirmForfeit` is not sent; `400 INSUFFICIENT_BALANCE` when concurrent requests already used the balance; `500` when the transfer could not be sent (balance refunded); `502` when the broadcast result is unknown (`txHash` returned, the request stays `processing` and is reconciled against the chain). A successful automatic withdrawal answers with `status: 'processing'`; it becomes `completed` once the transaction is confirmed on chain. `409 IGAMES_SESSION_OPEN` / `IGAMES_SESSION_REVIEW` while an Igames session is open or under review. With wallet screening on, the destination address is screened before anything is debited: `403 SCREENING_DENIED`, `503 SCREENING_UNAVAILABLE` (`enforce`) |
 | `GET /withdraw-preview` | — | Withdrawable/locked balance breakdown, hot-wallet balance, `minWithdraw` |
 | `GET /settings` | — | **Staff** (`admin:settings:read`) — current `CRYPTO_SETTINGS` (refreshed from the stored settings, 30 s TTL) |
 | `GET /hot-wallet-balance` | — | **Staff** (`admin:settings:read`) — hot wallet USDT/TRX balance (`503 CRYPTO_WALLET_NOT_CONFIGURED` without wallet keys) |
@@ -499,7 +533,7 @@ Socket events `chat:tip` and `chat:rain` require a client `requestId` (≤ 128 c
 | Method + Path | Route file | Returns |
 |---|---|---|
 | `GET /api/theme` | `theme.js` | `{ vars }` — CSS tokens |
-| `GET /api/branding` | `branding.js` | `{ values }` — logo/favicon/site name/font |
+| `GET /api/branding` | `branding.js` | `{ values, legalEntity, tenantName, geoipAttribution }` — logo/favicon/site name/font, legal entity, and whether DB-IP attribution should be shown |
 | `GET /api/pages/home` | `pages.js` | `{ content }` — homepage section order + banner overrides |
 | `GET /api/static-pages` | `staticPages.js` | `{ pages }` — footer page list |
 | `GET /api/static-pages/:slug` | `staticPages.js` | `{ page }` — `404 NOT_FOUND` if disabled/missing |
@@ -545,7 +579,7 @@ Destructive/financial endpoints additionally apply `blockDemoAdmin` (marked belo
 - `GET /users`, `GET /users/facets`, `GET /users/kpis` (filter options and KPI figures of the Users page), `POST /users` (`createUserSchema`; usernames starting with `tg_` / `google_` / `web3_` are refused like in registration; an `admin` created without `roles` gets the built-in `admin` role — all permissions except role management; creating an `admin` needs `admin:roles:write` and the caller must hold every permission of the role being granted, else `403 ROLE_GRANT_FORBIDDEN`; `500 DEFAULT_ADMIN_ROLE_MISSING` when the built-in role is missing; `GET /users` never returns tokens, 2FA secrets or backup codes)
 - `PATCH /users/:id` (`updateUserAdminSchema`: `isActive`, `kycVerified`, ...)
 - `DELETE /users/:id` **[demo blocked]**
-- `PATCH /users/:id/balance` **[demo blocked]** (`updateBalanceSchema`: `amount` (positive), `type`: `credit`|`debit`|`bonus`, `note?`, `requestId?` (UUID; a repeated request with the same id returns the first result with `duplicate: true` and does not change the balance))
+- `PATCH /users/:id/balance` **[demo blocked]** (`updateBalanceSchema`: `amount` (positive), `type`: `credit`|`debit`|`bonus`, `note?`, `requestId?` (UUID; a repeated request with the same id returns the first result with `duplicate: true` and does not change the balance)); `410 CUSTODIAL_DISABLED` for a tenant whose product mode is `noncustodial` (its players' money is on chain), like the bonus forfeit below
 - `GET /users/:id/bonuses` (`admin:users:balance`): the player's active bonuses plus the 20 most recent finished ones, each with `id`, `source`, `promotionTitle`, `bonusAmount`, `wageringRequired`, `wageringProgress`, `status`, `createdAt` and `forfeitPreview` (what a cancel would debit now; `null` when not active)
 - `POST /users/:id/bonuses/:wageringId/forfeit` **[demo blocked]** (`admin:users:balance`, `forfeitBonusSchema`: `note?`, `requestId` (UUID, required)): cancels that one active bonus (see [10](10-bonus-ve-cevrim.md#cancelling-one-bonus-from-the-admin-panel)); `409 BONUS_NOT_ACTIVE` when it is no longer active, `404 NOT_FOUND` when it is not this player's; audited as `BONUS_FORFEIT`
 - `GET /users/:id/referrals`, `GET /users/:id/referral-tree` (3-level read-only tree), `GET /users/:id/transactions` (`admin:transactions:read`; last 20 rows with `walletId`: Casino Content rows on `igames` record provider-side money and do not change `balance`)
@@ -581,7 +615,7 @@ Destructive/financial endpoints additionally apply `blockDemoAdmin` (marked belo
 
 **Game settings (RTP/limit/house edge — the 15 in-house games; the King of Money slot accepts only `*MinBet`/`*MaxBet` and `isActive`)**
 - `GET /game-settings`
-- `PATCH /game-settings/:gameId` **[demo blocked]** (`updateGameSettingsSchema` — game-dependent `*MinBet`/`*MaxBet`/`*HouseEdgePercent`/`*PayoutFactor`/`*Mult` fields, `isActive?`, `reason?`)
+- `PATCH /game-settings/:gameId` **[demo blocked]** (`updateGameSettingsSchema` — game-dependent `*MinBet`/`*MaxBet`/`*HouseEdgePercent`/`*PayoutFactor`/`*Mult` fields, `isActive?`, `reason?`). **RTP cap (platform-wide):** a value that lets a game's RTP reach 99 % is refused with `400 RTP_EXCEEDS_CAP`; a value outside its range on the other side with `400 INVALID_RANGE`. The ranges are the `GameSettings` schema bounds (for example Dice `dicePayoutFactor` 50–98.9, Crash/Limbo house edge 2–50 %, Plinko/Keno scale 0.5–1.02); with the in-house provider installed the merged settings must also stay below 99 % by its analytic RTP (`math/rtpCaps.js`). The same rule applies to the operator settings API (`PUT /api/provider/v1/settings/:gameId`).
 - `POST /game-settings/:gameId/simulate-rtp` (`simulateRtpSchema` — only blackjack/video poker fields + `hands?` 20000-500000)
 
 **Settings** (`admin:settings:read` / `write`)
@@ -637,6 +671,7 @@ Destructive/financial endpoints additionally apply `blockDemoAdmin` (marked belo
 **Wallet — crypto, bank, Slikair, referral** (`admin:transactions:*`)
 - `GET /crypto/pending-deposits`, `/crypto/pending-withdrawals`, `/crypto/all-deposits`, `/crypto/all-withdrawals`, `/crypto/stats`, `/crypto/tx-detail/:id`, `/crypto/tx-verify/:txHash`, `GET /bank/stats`
 - `PUT /crypto/settings` (`admin:settings:write`, `updateCryptoSettingsSchema`): `{ deposit?: { autoCreditLimit?, requireApprovalAbove? }, withdraw?: { autoProcessLimit?, requireApprovalAbove? }, usdtTryRate?, network? }`, strict at both levels (unknown keys `400`), limits 0–1e9, rate > 0 and ≤ 1e6, network `mainnet`\|`shasta`\|`nile`. Only the keys sent are stored (`Setting` `crypto.settings`, merged onto the previous row) and they win over `USDT_TRY_RATE` / `TRON_NETWORK`; unsent keys keep following the env
+- `GET /crypto/screening-holds?state=held|released|returned&page&limit` (`admin:transactions:read`): deposits held by wallet screening, `{ holds, total, page, limit, counts: { held, released, returned } }`; `POST /crypto/screening-holds/:id/release` **[demo blocked]** (`admin:transactions:write`, `{ note? }`): credits the deposit as a normal deposit (`{ hold, duplicate, newBalance? }`); `POST /crypto/screening-holds/:id/return` **[demo blocked]** (`admin:transactions:write`, `{ reason }` required): marks it returned, never credited. Idempotent; the opposite action answers `409 SCREENING_HOLD_RESOLVED`, a deposit that is not a hold `409 NOT_SCREENING_HELD`, a transfer already in the ledger `409 DUPLICATE_TRANSACTION`, a noncustodial tenant's release `410 CUSTODIAL_DISABLED`; see [14](14-compliance-policy.md#wallet-screening)
 - `POST /crypto/deposits/:id/approve`, `/reject`; `POST /crypto/withdrawals/:id/approve`, `/reject`, `/reconcile` (check a `processing` withdrawal against the chain now), `/resolve` (`{ sent, txHash? }` — only for a `processing` withdrawal without a recorded transaction ID)
 - `GET /slikair/payments`, `/slikair/payments/:id`, `/slikair/payouts`, `/slikair/payouts/:id`, `/slikair/stats`; `POST /slikair/payouts` (also behind the `slikair-payment` module gate)
 - `GET /referral/settings`, `PUT /referral/settings` (`admin:referral:*`)

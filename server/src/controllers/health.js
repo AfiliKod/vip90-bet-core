@@ -5,6 +5,7 @@ import {
   getSystemInfo,
   getDatabaseHealth,
 } from '../services/health.js';
+import { secretPosture } from '../config/secretPolicy.js';
 
 /**
  * GET /api/admin/health
@@ -13,7 +14,10 @@ import {
 export async function getHealthOverview(req, res, next) {
   try {
     const health = await runComprehensiveHealthCheck();
-    res.json(health);
+    // Secret posture (names and sources only, never values): break-glass and production env warnings show here.
+    let secrets;
+    try { secrets = secretPosture(process.env); } catch (e) { secrets = { error: e?.message || String(e) }; }
+    res.json({ ...health, secrets });
   } catch (error) {
     next(error);
   }
