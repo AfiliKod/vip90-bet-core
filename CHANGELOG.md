@@ -18,6 +18,13 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### İstemcinin iptal ettiği istek 500 "stream is not readable" olarak loglanmaz
+
+**Düzeltildi**
+- Sayfa açılışında `POST /api/igames/games` sunucu logunda `[error] 500 SERVER_ERROR … stream is not readable` (raw-body → body-parser `jsonParser`) üretiyordu. Gövde iki kez okunmuyordu: her JSON ayrıştırıcısı isteği ayrıştırılmış işaretler ve tek bir body-parser kopyası var. Tarayıcı isteği iptal ettiğinde (sayfa açılışında yeniden yükleme ya da gezinme, iptali ileten vekil sunucu) istek, ayrıştırıcının önündeki asenkron katmanlarda (kiracı host'u, ürün modu, hız sınırı) beklerken soket kapanıyor; ayrıştırıcı başladığında akış zaten yok edilmiş oluyor ve raw-body bunu 500 olarak bildiriyordu. Hata işleyici artık kapanmış bir istekteki `stream.not.readable` / `request.aborted` hatasını istemci olayı sayar: 400 `REQUEST_ABORTED` (kimseye ulaşmaz) ve log satırı yok. Canlı bir istekteki `stream.not.readable` (gerçek ikinci okuma) eskisi gibi loglanan 500'dür (`middleware/error.js` `isClientAbortedBody`).
+
+**Operatör için:** yapılandırma yok. Bu satırlar 5xx alarmlarına artık girmez.
+
 ### NC kiracısında in-house oyun girişleri NC oyun yoluna gider
 
 **Düzeltildi**
