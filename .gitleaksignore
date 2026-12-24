@@ -1,0 +1,10 @@
+# Confirmed gitleaks false positives (test fixtures, not secrets). One fingerprint per line:
+# <commit>:<file>:<rule>:<line>. Add a line only after checking the match is not a real secret.
+
+# server/test/staffTwoFactorHttp.test.js: fixed 64-hex test encryption key
+4fdadad6f047765ee5af1c01d45eabcc5fb8bf94:server/test/staffTwoFactorHttp.test.js:generic-api-key:8
+# server/test/googleAuthConfig.test.js: dummy client secret
+e57dc0049f23343e99e9240b86b4f1e76f6e2799:server/test/googleAuthConfig.test.js:generic-api-key:64
+# server/test/financeDailyRows.test.js: tenant key fixture
+18fcf7d560585c160397b54c8717ea23b0af3ac7:server/test/financeDailyRows.test.js:generic-api-key:213
+18fcf7d560585c160397b54c8717ea23b0af3ac7:server/test/financeDailyRows.test.js:generic-api-key:317
