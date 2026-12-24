@@ -17,6 +17,7 @@ import { getTenancyMode } from '../config/tenancy.js';
 import { errorLogger } from '../services/errorLogger.js';
 import { setDefaultTenantId } from './defaultTenantId.js';
 import { DEFAULT_TENANT_PLACEHOLDER_NAME } from './tenantDisplayName.js';
+import { DOMAIN_HOST_RE, splitDomainHost } from './domainHost.js';
 
 export const DEFAULT_TENANT_KEY = 'default';
 export const DEFAULT_TENANT_MIGRATION = Object.freeze({
@@ -24,15 +25,15 @@ export const DEFAULT_TENANT_MIGRATION = Object.freeze({
   version: '1.1.0',
 });
 
-const HOST_RE = /^[a-z0-9.-]+(:\d{1,5})?$/;
 
 function isDuplicateKeyError(err) {
   return err?.code === 11000 || /E11000/.test(String(err?.message || ''));
 }
 
 /**
- * Parse a comma-separated CLIENT_URL into lower-cased hosts (port kept when non-default),
- * skipping empty entries, `*` and invalid URLs. Deduplicated, in order.
+ * Parse a comma-separated CLIENT_URL into lower-cased host names, skipping empty entries, `*` and invalid
+ * URLs. Deduplicated, in order. The port is dropped: a Domain row is matched against `req.hostname`, which
+ * has none (`tenancy/domainHost.js`).
  */
 export function hostsFromClientUrl(clientUrl) {
   if (!clientUrl || typeof clientUrl !== 'string') return [];
@@ -47,25 +48,17 @@ export function hostsFromClientUrl(clientUrl) {
       console.warn(`[tenancy] CLIENT_URL entry skipped (invalid URL): "${entry}"`);
       continue;
     }
-    const host = url.host.toLowerCase();
-    if (host && !out.includes(host)) out.push(host);
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    if (host && DOMAIN_HOST_RE.test(host) && !out.includes(host)) out.push(host);
   }
   return out;
 }
 
-/** Normalise a brand domain entry to a bare host, or null when invalid. */
+/** Normalise a brand domain entry to a bare host name (scheme, port and path dropped), or null when invalid. */
 function normaliseBrandHost(value) {
-  if (typeof value !== 'string') return null;
-  let host = value.trim().toLowerCase();
-  if (!host) return null;
-  if (host.includes('://')) {
-    try {
-      host = new URL(host).host.toLowerCase();
-    } catch {
-      return null;
-    }
-  }
-  return HOST_RE.test(host) ? host : null;
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const { host } = splitDomainHost(value);
+  return DOMAIN_HOST_RE.test(host) ? host : null;
 }
 
 function hostsFromBrand(brand) {

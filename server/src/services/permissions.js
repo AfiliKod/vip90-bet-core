@@ -779,6 +779,19 @@ export async function getAllPermissions() {
  */
 export function requirePermission(permissionKey) {
   return async (req, res, next) => {
+    if (req.staff) {
+      // Staff principal (requireAdminAuth, core#118): its scoped role assignments, never a User's roles.
+      try {
+        const allowed = await staffHasPermission(req.staff.id, permissionKey, {
+          scopeType: req.staff.scope,
+          scopeId: req.staff.scopeId,
+          partnerCapabilities: req.staff.scope === 'partner' ? (req.partner?.capabilities ?? null) : null,
+        });
+        return allowed ? next() : next(createError(403, 'FORBIDDEN', `Yetki yok: ${permissionKey}`));
+      } catch (error) {
+        return next(error);
+      }
+    }
     if (!req.user) {
       // req.user burada boşsa ya requireAuth zaten reddetmiştir (o zaman
       // middleware/auth.js kendi log satırını basar) ya da requireAuth bu

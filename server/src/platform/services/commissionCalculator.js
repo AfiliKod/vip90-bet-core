@@ -233,7 +233,17 @@ function calculateSportsbookFeeCents(feePlan, sportsTurnoverCents) {
 }
 
 /**
- * Calculate commission and fees for a set of TenantDailyStat entries.
+ * Record a daily row's product module share (`moduleFigures`, set by `loadFinanceDailyRows`) on the
+ * statement line computed from it. Lines of custodial-only rows are returned unchanged.
+ */
+function withModuleFigures(stat, line) {
+  if (!stat.moduleFigures) return line;
+  return { ...line, metadata: { ...(line.metadata || {}), moduleFigures: stat.moduleFigures } };
+}
+
+/**
+ * Calculate commission and fees for a set of daily finance rows (`TenantDailyStat` entries, merged
+ * with product module figures by `loadFinanceDailyRows`; `feeRevenue` is never a commission base).
  * Pure function: never mutates inputs or performs database calls.
  *
  * Calculations convert each input value to integer minor units (cents) once,
@@ -317,7 +327,7 @@ export function calculateCommissionForPeriod({ partner, links = [], stats = [], 
       const rate = terms.rate;
       const commissionCents = multiplyMinorUnitsByRate(effectiveNgrCents, rate);
 
-      byCurrency[currency].lines.push({
+      byCurrency[currency].lines.push(withModuleFigures(stat, {
         tenantId: stat.tenantId,
         linkId: link?._id || null,
         type: 'commission',
@@ -337,7 +347,7 @@ export function calculateCommissionForPeriod({ partner, links = [], stats = [], 
           ngrDefinitionId: ngrDef._id,
           ngrDefinitionVersion: ngrDef.version,
         },
-      });
+      }));
 
       byCurrency[currency]._grossAmountCents += commissionCents;
       byCurrency[currency].grossAmount = fromMinorUnits(byCurrency[currency]._grossAmountCents);
@@ -361,7 +371,7 @@ export function calculateCommissionForPeriod({ partner, links = [], stats = [], 
       const commissionCents = multiplyMinorUnitsByRate(effectiveGgrCents, rate);
       const commission = fromMinorUnits(commissionCents);
 
-      byCurrency[currency].lines.push({
+      byCurrency[currency].lines.push(withModuleFigures(stat, {
         tenantId: stat.tenantId,
         linkId: link?._id || null,
         type: 'commission',
@@ -377,7 +387,7 @@ export function calculateCommissionForPeriod({ partner, links = [], stats = [], 
           sportsGgrRealized: stat.sportsGgrRealized || 0,
           negativeGgrHandling: terms.negativeGgrHandling || 'zero_floor',
         },
-      });
+      }));
 
       byCurrency[currency]._grossAmountCents += commissionCents;
       byCurrency[currency].grossAmount = fromMinorUnits(byCurrency[currency]._grossAmountCents);
@@ -391,7 +401,7 @@ export function calculateCommissionForPeriod({ partner, links = [], stats = [], 
       const commissionCents = multiplyMinorUnitsByRate(dayTurnoverCents, rate);
       const commission = fromMinorUnits(commissionCents);
 
-      byCurrency[currency].lines.push({
+      byCurrency[currency].lines.push(withModuleFigures(stat, {
         tenantId: stat.tenantId,
         linkId: link?._id || null,
         type: 'commission',
@@ -402,7 +412,7 @@ export function calculateCommissionForPeriod({ partner, links = [], stats = [], 
         rate,
         amount: commission,
         description: `${Number((rate * 100).toPrecision(12))}% Turnover Commission for ${stat.date}`,
-      });
+      }));
 
       byCurrency[currency]._grossAmountCents += commissionCents;
       byCurrency[currency].grossAmount = fromMinorUnits(byCurrency[currency]._grossAmountCents);
@@ -411,7 +421,7 @@ export function calculateCommissionForPeriod({ partner, links = [], stats = [], 
       const fixedCents = toMinorUnits(fixedAmount);
       const commission = fromMinorUnits(fixedCents);
 
-      byCurrency[currency].lines.push({
+      byCurrency[currency].lines.push(withModuleFigures(stat, {
         tenantId: stat.tenantId,
         linkId: link?._id || null,
         type: 'fixed_fee',
@@ -422,7 +432,7 @@ export function calculateCommissionForPeriod({ partner, links = [], stats = [], 
         rate: 0,
         amount: commission,
         description: `Fixed Fee for ${stat.date}`,
-      });
+      }));
 
       byCurrency[currency]._grossAmountCents += fixedCents;
       byCurrency[currency].grossAmount = fromMinorUnits(byCurrency[currency]._grossAmountCents);
@@ -440,7 +450,7 @@ export function calculateCommissionForPeriod({ partner, links = [], stats = [], 
         const feeAmount = fromMinorUnits(feeCents);
 
         if (feeAmount > 0) {
-          byCurrency[currency].lines.push({
+          byCurrency[currency].lines.push(withModuleFigures(stat, {
             tenantId: stat.tenantId,
             type: 'sportsbook_fee',
             date: stat.date,
@@ -450,7 +460,7 @@ export function calculateCommissionForPeriod({ partner, links = [], stats = [], 
             rate,
             amount: feeAmount,
             description: `Sportsbook Odds Feed Fee (${Number((rate * 100).toPrecision(12))}%) for ${stat.date}`,
-          });
+          }));
         }
       }
     }

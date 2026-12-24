@@ -86,6 +86,8 @@ export const accountDeletionRequestSchema = z.object({
 // P6 — Web3 cüzdan girişi
 export const walletNonceSchema = z.object({
   address: z.string().regex(/^0x[a-fA-F0-9]{40}$/, 'Geçersiz Ethereum adresi'),
+  // The wallet's chain, written into the sign-in message (EIP-4361 `Chain ID`); default 1.
+  chainId: z.number().int().positive().optional(),
 });
 
 // P5 — Sosyal giriş: hesaba bağlama gövdesi (OAuth callback'leri GET

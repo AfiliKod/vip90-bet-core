@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import { readFile } from 'fs/promises';
 import { readFileSync } from 'fs';
 import { seoStore } from './store.js';
+import { getTenancyMode } from '../config/tenancy.js';
 import {
   buildSeoTags, injectIntoHtml, seoCspExtras, buildRobotsTxt, buildSitemapXml,
   resolveBaseUrl, isPrivatePath,
@@ -196,13 +197,23 @@ const BASE_DIRECTIVES = {
   formAction: ["'self'"],
 };
 
-/** Temel CSP + ayarlı kimliklerin gerektirdiği alan adları. */
-export function buildCspDirectives(seo) {
-  const extras = seoCspExtras(seo);
+// A directive the base policy leaves out starts from the one the browser would otherwise fall back to,
+// so adding a source to it never narrows what was already allowed.
+const CSP_FALLBACK = { workerSrc: 'scriptSrc', mediaSrc: 'defaultSrc' };
+
+/**
+ * Temel CSP + ayarlı kimliklerin gerektirdiği alan adları + ürün modüllerinin kaynakları.
+ * @param {object|null} seo SEO ayarı (analytics kimlikleri)
+ * @param {Record<string, string[]>} [moduleExtras] `extensions.cspDirectives(req)` çıktısı (doğrulanmış)
+ */
+export function buildCspDirectives(seo, moduleExtras = {}) {
   const d = {};
   for (const [k, v] of Object.entries(BASE_DIRECTIVES)) d[k] = [...v];
-  for (const [k, list] of Object.entries(extras)) {
-    for (const x of list) if (!d[k].includes(x)) d[k].push(x);
+  for (const extras of [seoCspExtras(seo), moduleExtras || {}]) {
+    for (const [k, list] of Object.entries(extras)) {
+      d[k] ??= [...(BASE_DIRECTIVES[CSP_FALLBACK[k]] ?? BASE_DIRECTIVES.defaultSrc)];
+      for (const x of list) if (!d[k].includes(x)) d[k].push(x);
+    }
   }
   return d;
 }
@@ -216,11 +227,18 @@ const helmetOptions = csp => ({
 });
 
 /**
- * helmet middleware'i. Dev'de CSP kapalı (HMR). Prod'da SEO ayarına göre CSP
- * istek başına seçilir; helmet örnekleri kimlik kombinasyonuna göre önbelleklenir
- * (en çok 8 farklı örnek). /api istekleri ek alan adı almaz (JSON yanıtlar).
+ * helmet middleware'i. Dev'de CSP kapalı (HMR). Prod'da tek kiracılı modda SEO
+ * ayarına göre CSP istek başına seçilir; çok kiracılı (multi) modda bu katman
+ * kiracı çözümlemesinden önce çalıştığı için yalnızca temel CSP başlığını yazar
+ * (kiracıya özel SEO ve modül CSP kaynakları `resolveTenantHost` sonrasında
+ * `createModuleCsp` içinde uygulanır). /api istekleri ek alan adı almaz.
  */
-export function createSecurityHeaders({ isProd, store = seoStore } = {}) {
+export function createSecurityHeaders({
+  isProd,
+  store = seoStore,
+  includeSeo,
+  getTenancyMode: resolveMode = getTenancyMode,
+} = {}) {
   if (!isProd) return helmet(helmetOptions(false));
   const cache = new Map();
   const forSeo = seo => {
@@ -231,9 +249,59 @@ export function createSecurityHeaders({ isProd, store = seoStore } = {}) {
   };
   return async (req, res, next) => {
     let seo = null;
-    if (!req.path.startsWith('/api/')) {
+    const readSeo = includeSeo !== undefined ? Boolean(includeSeo) : resolveMode() !== 'multi';
+    if (readSeo && !req.path.startsWith('/api/')) {
       try { seo = await store.get(); } catch { /* ek alan adı yok */ }
     }
     forSeo(seo)(req, res, next);
+  };
+}
+
+/** Most distinct post-tenant policies kept compiled (one per tenant SEO/RPC combination). */
+const MODULE_CSP_CACHE_LIMIT = 256;
+
+/**
+ * Post-tenant CSP middleware: applies tenant-scoped SEO analytics hosts (in multi mode, where
+ * {@link createSecurityHeaders} ran before tenant resolution and set only the base policy) and
+ * product-module CSP sources (`cspDirectives` manifest hook, docs/product/13-product-module-api.md).
+ * Mounted after `resolveTenantHost`, inside `runWithTenant`. When neither the tenant's SEO config
+ * nor an entitled module adds sources (or on `/api/*` or platform host without a tenant), the
+ * response keeps the earlier base policy. Dev has no CSP, so nothing is added there.
+ * @param {{ isProd: boolean, store?: object, moduleDirectives?: (req) => Promise<Record<string, string[]>>, getTenancyMode?: () => 'single'|'multi' }} options
+ */
+export function createModuleCsp({
+  isProd,
+  store = seoStore,
+  moduleDirectives,
+  getTenancyMode: resolveMode = getTenancyMode,
+} = {}) {
+  if (!isProd) return (req, res, next) => next();
+  const cache = new Map();
+  return async (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    try {
+      const isMulti = resolveMode() === 'multi';
+      const extras = typeof moduleDirectives === 'function' ? await moduleDirectives(req) : null;
+      const hasModuleExtras = Boolean(extras && Object.keys(extras).length);
+      const applyTenantSeo = isMulti && Boolean(req.tenant);
+      if (!hasModuleExtras && !applyTenantSeo) return next();
+
+      let seo = null;
+      if (!isMulti || req.tenant) {
+        try { seo = await store.get(); } catch { /* ek alan adı yok */ }
+      }
+      const hasSeoExtras = Object.keys(seoCspExtras(seo)).length > 0;
+      if (!hasModuleExtras && !hasSeoExtras) return next();
+
+      const d = buildCspDirectives(seo, extras || {});
+      const key = JSON.stringify(d);
+      let middleware = cache.get(key);
+      if (!middleware) {
+        if (cache.size >= MODULE_CSP_CACHE_LIMIT) cache.clear();
+        middleware = helmet.contentSecurityPolicy({ directives: d });
+        cache.set(key, middleware);
+      }
+      return middleware(req, res, next);
+    } catch (error) { return next(error); }
   };
 }

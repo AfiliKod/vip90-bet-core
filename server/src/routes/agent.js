@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAdminAuth, requireAdmin } from '../middleware/auth.js';
 import { requirePermission } from '../services/permissions.js';
 import { validate } from '../middleware/validate.js';
 import { auditLog } from '../middleware/audit.js';
@@ -7,7 +7,7 @@ import { createAgentSchema, assignPlayerSchema, transferFundsSchema, updateAgent
 import * as ctrl from '../controllers/agent.js';
 
 const r = Router();
-r.use(requireAuth, requireAdmin, requirePermission('admin:agent:read'));
+r.use(requireAdminAuth, requireAdmin, requirePermission('admin:agent:read'));
 
 r.get('/', ctrl.getAllAgents);
 r.get('/:agentId/stats', ctrl.getAgentStats);

@@ -73,3 +73,12 @@ test-results/
 
 # Per-worktree MongoDB test replica set
 .test-mongo/
+
+# GeoIP databases (downloaded per install, never committed)
+*.mmdb
+*.mmdb.gz
+
+# CI output (scripts/ci/*)
+/coverage-out/
+/lint-out/
+/audit-out/

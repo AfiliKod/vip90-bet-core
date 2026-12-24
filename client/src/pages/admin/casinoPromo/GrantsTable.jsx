@@ -1,3 +1,4 @@
+import { CustodialOnly } from '../../../components/admin/CustodialGate.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../../services/api';
 import { useToastStore } from '../../../store/toastStore';
@@ -31,7 +32,11 @@ export function StatusBadge({ status }) {
   );
 }
 
-export default function GrantsTable({ initialUser, refreshKey }) {
+export default function GrantsTable(props) {
+  return <CustodialOnly feature="igames"><GrantsTablePanel {...props} /></CustodialOnly>;
+}
+
+function GrantsTablePanel({ initialUser, refreshKey }) {
   const { t } = useTranslation();
   const fmt = useFormatters();
   const addToast = useToastStore(s => s.add);

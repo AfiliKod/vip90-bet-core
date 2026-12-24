@@ -9,7 +9,13 @@ import Header from './Header.jsx';
 import SideNav, { NavList } from './SideNav.jsx';
 import MobileNav from './MobileNav.jsx';
 import LanguageSelect from './LanguageSelect.jsx';
+import { extensions } from '../extensions/index.js';
 import { buildNav, isPlayerPath, SIDENAV_STORAGE_KEY } from './navModel.js';
+
+// Player routes get the chrome unless an extension route group hides it.
+function showsChrome(pathname) {
+  return isPlayerPath(pathname) && !extensions.hideSiteChrome(pathname);
+}
 
 function readCompact() {
   try { return localStorage.getItem(SIDENAV_STORAGE_KEY) === '1'; } catch { return false; }
@@ -45,7 +51,7 @@ export function SiteChrome() {
     });
   }, []);
 
-  if (!isPlayerPath(pathname)) return null;
+  if (!showsChrome(pathname)) return null;
   return (
     <>
       <a href="#main" className="ds-skip-link">{t('shell.skipToContent')}</a>
@@ -72,7 +78,7 @@ export function ShellMain({ children }) {
   const { pathname } = useLocation();
   const ref = useRef(null);
   const first = useRef(true);
-  const player = isPlayerPath(pathname);
+  const player = showsChrome(pathname);
 
   useEffect(() => {
     if (first.current) { first.current = false; return; }

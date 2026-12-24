@@ -49,6 +49,19 @@ import {
   updateNgrDefinition,
   createNewVersion,
 } from '../controllers/platformNgrController.js';
+import {
+  getPlatformPolicy,
+  putPlatformPolicy,
+  getJurisdictionPolicy,
+  putJurisdictionPolicy,
+  getTenantEffectivePolicy,
+  putTenantJurisdictions,
+  getGeoTrustSettings,
+  putGeoTrustSettings,
+} from '../controllers/platformComplianceController.js';
+import { validate } from '../../middleware/validate.js';
+import { getPlatformScreeningSettings, putPlatformScreeningSettings } from '../controllers/platformScreeningController.js';
+import { writePolicySchema, tenantJurisdictionsSchema, geoTrustSettingsSchema } from '../../validators/compliance.js';
 
 const TENANTS_MANAGE = 'platform:tenants:manage';
 const ROLES_MANAGE = 'platform:roles:manage';
@@ -57,10 +70,15 @@ const REPORTS_READ = 'platform:reports:read';
 const BILLING_READ = 'platform:billing:read';
 const BILLING_MANAGE = 'platform:billing:manage';
 
-export function createPlatformRouter() {
+export function createPlatformRouter(extensionRegistry) {
   const router = Router();
 
   router.use(requireStaff('platform'));
+  if (extensionRegistry) {
+    const modules = Router();
+    extensionRegistry.mount(modules, 'platformRoutes');
+    router.use('/modules', requireStaffPermission(TENANTS_MANAGE), modules);
+  }
 
   router.get('/system/scope-gates', requireStaffPermission(TENANTS_MANAGE), getScopeGates);
   router.get('/system/capacity', requireStaffPermission(TENANTS_MANAGE), getCapacity);
@@ -97,6 +115,20 @@ export function createPlatformRouter() {
   router.post('/billing/statements/:id/adjustments', requireStaffPermission(BILLING_MANAGE), addAdjustmentHandler);
   router.post('/billing/statements/:id/void', requireStaffPermission(BILLING_MANAGE), voidStatementHandler);
   router.get('/billing/statements/:id/export', requireStaffPermission(BILLING_READ), exportStatementCsvHandler);
+
+  // Compliance policy levels (T2.3, ADR D6). Same permission as operator control.
+  router.get('/compliance/platform-policy', requireStaffPermission(TENANTS_MANAGE), getPlatformPolicy);
+  router.put('/compliance/platform-policy', requireStaffPermission(TENANTS_MANAGE), validate(writePolicySchema), putPlatformPolicy);
+  router.get('/compliance/jurisdictions/:jurisdictionId/policy', requireStaffPermission(TENANTS_MANAGE), getJurisdictionPolicy);
+  router.put('/compliance/jurisdictions/:jurisdictionId/policy', requireStaffPermission(TENANTS_MANAGE), validate(writePolicySchema), putJurisdictionPolicy);
+  router.get('/compliance/tenants/:id/policy', requireStaffPermission(TENANTS_MANAGE), getTenantEffectivePolicy);
+  router.put('/compliance/tenants/:id/jurisdictions', requireStaffPermission(TENANTS_MANAGE), validate(tenantJurisdictionsSchema), putTenantJurisdictions);
+  // Geo-block platform setting: is the country header trusted (the mode and the lists are policy rules).
+  router.get('/compliance/geo-settings', requireStaffPermission(TENANTS_MANAGE), getGeoTrustSettings);
+  router.put('/compliance/geo-settings', requireStaffPermission(TENANTS_MANAGE), validate(geoTrustSettingsSchema), putGeoTrustSettings);
+  // Wallet screening: the platform's own optional provider (the mode is the policy rule walletScreening).
+  router.get('/compliance/screening-settings', requireStaffPermission(TENANTS_MANAGE), getPlatformScreeningSettings);
+  router.put('/compliance/screening-settings', requireStaffPermission(TENANTS_MANAGE), putPlatformScreeningSettings);
 
   router.get('/reports/cross-tenant', requireStaffPermission(REPORTS_READ), getCrossTenantReportHandler);
   router.get('/reports/sportsbook-odds', requireStaffPermission(REPORTS_READ), getSportsbookReportHandler);

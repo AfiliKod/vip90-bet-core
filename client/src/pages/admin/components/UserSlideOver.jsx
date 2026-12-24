@@ -1,3 +1,4 @@
+import { CustodialOnly, CustodialUnavailable } from '../../../components/admin/CustodialGate.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { newRequestId } from '../../../utils/requestId.js';
 import { useFormatters } from '../../../i18n/useFormatters.jsx';
@@ -234,6 +235,7 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
             <div className="text-xs text-text-3">{user.email}</div>
           </div>
           <div className="flex items-center gap-2">
+            <CustodialOnly feature="igames">
             <button
               type="button"
               onClick={() => navigate('/admin/igames?tab=bonus&user=' + encodeURIComponent(user.username))}
@@ -242,6 +244,7 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
               <span className="material-symbols-outlined !text-[16px]" aria-hidden="true">redeem</span>
               {t('admin.casinoPromo.giveFromPlayer')}
             </button>
+            </CustodialOnly>
             <button onClick={onClose} className="text-text-3 hover:text-text-1 text-2xl leading-none">&times;</button>
           </div>
         </div>
@@ -436,6 +439,8 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
                   <div className="font-bold text-yellow-400">{formatMoney(user.bonusBalance ?? 0)}</div>
                 </div>
               </div>
+              {/* Noncustodial: the player's money is on chain; the server refuses manual changes (410 CUSTODIAL_DISABLED). */}
+              <CustodialOnly feature="wallet" fallback={<CustodialUnavailable compact />}>
               <form onSubmit={handleSubmit(onBalanceSubmit)} className="space-y-3">
                 <div>
                   <label className="text-xs text-text-3 mb-1 block">{t('admin.userSlideOver.amountLabel', { symbol: getActiveCurrency().symbol })}</label>
@@ -465,6 +470,7 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
                   {isSubmitting ? t('admin.userSlideOver.saving') : t('common.save')}
                 </button>
               </form>
+              </CustodialOnly>
 
               <div>
                 <div className="text-xs text-text-3 mb-2 uppercase tracking-wide">{t('admin.userBonuses.title')}</div>

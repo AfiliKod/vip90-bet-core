@@ -1,6 +1,6 @@
 import Domain from '../models/Domain.js';
 import Tenant from '../models/Tenant.js';
-import { getTenancyMode } from '../config/tenancy.js';
+import { getTenancyMode, parsePlatformHost } from '../config/tenancy.js';
 import { runWithTenant } from '../tenancy/context.js';
 import { getDefaultTenantId } from '../tenancy/defaultTenantId.js';
 
@@ -11,11 +11,22 @@ function normalizeHost(host) {
   return String(host || '').trim().toLowerCase().replace(/:(?:80|443)$/, '');
 }
 
-// Platform paths are served only on PLATFORM_HOST when it is configured; without
-// it (development), the path alone decides. A tenant domain never serves them.
-function isPlatformRequest(host, req) {
-  const platformHost = process.env.PLATFORM_HOST ? normalizeHost(process.env.PLATFORM_HOST) : null;
-  if (platformHost) return host === platformHost;
+// The host name without a port (`[::1]:3000` → `[::1]`): req.hostname carries none.
+const hostnameOf = (host) => (host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0]);
+
+/** The configured platform host (`host[:port]`, normalized), or null when PLATFORM_HOST is empty or unusable. */
+export function platformHostFromEnv(env = process.env) {
+  return parsePlatformHost(env.PLATFORM_HOST);
+}
+
+// Platform paths are served only on PLATFORM_HOST; a tenant domain never serves them.
+// Multi mode refuses to start without it (T9.1 F-7, config/tenancy.js). Only an app built
+// without that startup check (test harnesses calling createApp) can get here without one:
+// there, outside production, the path alone decides; in production nothing is a platform request.
+export function isPlatformRequest(host, req) {
+  const platformHost = platformHostFromEnv();
+  if (platformHost) return hostnameOf(normalizeHost(host)) === hostnameOf(platformHost);
+  if (process.env.NODE_ENV === 'production') return false;
   const path = req?.path || req?.originalUrl || '';
   return path.startsWith('/api/platform') || path.startsWith('/api/partner') || path.startsWith('/console');
 }
@@ -71,11 +82,20 @@ export async function resolveTenantByHost(host) {
 
 /**
  * Resolve the request hostname to a tenant and bind it to the request context.
- * @param {{ getTenancyMode?: () => 'single'|'multi' }} [options]
+ *
+ * A `suspended` (503) or `closed` (404) tenant is refused, except for a request that
+ * `windDownRoute(req, tenant)` accepts (an installed module's `windDownRoutes`: obligations
+ * owed to players such as exits). Such a request is bound to the tenant with
+ * `req.tenant.status`, and the module decides what it still serves.
+ * @param {{
+ *   getTenancyMode?: () => 'single'|'multi',
+ *   windDownRoute?: (req: import('express').Request, tenant: object) => boolean,
+ * }} [options]
  * @returns {import('express').RequestHandler}
  */
 export function resolveTenantHost(options = {}) {
   const resolveMode = options.getTenancyMode || getTenancyMode;
+  const windDownRoute = options.windDownRoute || (() => false);
 
   return async function tenantHostResolution(req, res, next) {
     try {
@@ -110,17 +130,19 @@ export function resolveTenantHost(options = {}) {
         if (!tenant) {
           return res.status(404).json({ error: 'TENANT_NOT_FOUND', message: 'Domain not registered' });
         }
-        const tenantDoc = await Tenant.findById(tenant.id).select('status').lean();
+        const tenantDoc = await Tenant.findById(tenant.id).select('status entitlements').lean();
         if (tenantDoc?.status === 'provisioning' && !isStaffPath(req)) {
           return res.status(503).json({ error: 'TENANT_NOT_READY', message: 'Tenant is currently being provisioned' });
         }
-        if (tenantDoc?.status === 'suspended') {
+        const windingDown = (tenantDoc?.status === 'suspended' || tenantDoc?.status === 'closed')
+          && windDownRoute(req, tenantDoc);
+        if (tenantDoc?.status === 'suspended' && !windingDown) {
           return res.status(503).json({ error: 'TENANT_SUSPENDED', message: 'Tenant is suspended' });
         }
-        if (tenantDoc?.status === 'closed') {
+        if (tenantDoc?.status === 'closed' && !windingDown) {
           return res.status(404).json({ error: 'TENANT_CLOSED', message: 'Tenant is closed' });
         }
-        req.tenant = tenant;
+        req.tenant = windingDown ? { ...tenant, status: tenantDoc.status } : tenant;
       }
 
       return runWithTenant(req.tenant.id, next, { brandId: req.tenant.brandId ?? null });

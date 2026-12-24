@@ -1,9 +1,30 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
-import { getVipStatus } from '../services/vip.js';
+import { getVipStatus, getAllVipLevels, XP_RATES } from '../services/vip.js';
 import Transaction from '../models/Transaction.js';
 
 const router = Router();
+
+// GET /api/vip/levels — herkese açık: etkin seviyeler (sırayla) ve casino XP oranı.
+// Seviyeler kiracıya aittir; host → kiracı çözümlemesi üstte yapıldığı için
+// sorgu yalnız isteğin kiracısının kayıtlarını görür.
+router.get('/levels', async (req, res, next) => {
+  try {
+    const levels = (await getAllVipLevels()).map(l => ({
+      level: l.level,
+      name: l.name,
+      xpRequired: l.xpRequired,
+      cashbackPercent: l.cashbackPercent,
+      rewardAmount: l.rewardAmount,
+      rewardType: l.rewardType,
+      benefits: l.benefits,
+      color: l.color,
+    }));
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json({ levels, xpPerUnit: XP_RATES.casino });
+  } catch (e) { next(e); }
+});
+
 router.use(requireAuth);
 
 // GET /api/vip/status — O1: kullanıcının güncel VIP seviyesi/ilerlemesi

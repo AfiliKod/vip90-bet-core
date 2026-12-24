@@ -181,7 +181,7 @@ function ArchivedEvents() {
       setTotal(r.data.total);
       setPages(r.data.pages);
       setPage(p);
-    } catch {}
+    } catch { /* ignore */ }
     setLoading(false);
   };
 

@@ -1,5 +1,5 @@
 ![VIP90.bet](https://img.shields.io/badge/VIP90.bet-iGaming%20Platform-1a2332?style=for-the-badge)
-![Version](https://img.shields.io/badge/version-2.0.0-6366f1?style=flat-square)
+![Version](https://img.shields.io/badge/version-3.0.0-6366f1?style=flat-square)
 ![Node](https://img.shields.io/badge/node-22-339933?style=flat-square&logo=node.js&logoColor=white)
 ![React](https://img.shields.io/badge/react-19-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![MongoDB](https://img.shields.io/badge/mongodb-7%20(replica%20set)-47A248?style=flat-square&logo=mongodb&logoColor=white)
@@ -424,9 +424,23 @@ published in the public
 Under the AGPL, an operator who modifies the core and offers it to users over
 a network must make the modified source code available to those users.
 
+VIP90's own product modules run inside the core under an additional permission
+(AGPL section 7) in [`LICENSE-EXCEPTION.md`](LICENSE-EXCEPTION.md); the core
+itself and every modification of it stay AGPL.
+
 The In-house Games, Sports Betting and Casino Content add-ons are separate,
 closed-source commercial products; they are kept in their own private
 repositories and licensed independently of the core license.
+
+### Third-party data
+
+The geo-block's optional GeoIP fallback can use DB-IP's IP to Country Lite
+database, which each install downloads itself (`scripts/geoip-update.mjs`); no
+database is in this repository. It is licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): **[IP geolocation by
+DB-IP](https://db-ip.com)**. When a DB-IP country database is loaded, CORE's
+client renders that attribution automatically in the site footer and legal
+pages; custom front ends must display it themselves.
 
 For pricing, support terms and supply details, contact the sales team via
 [vip90.bet](https://vip90.bet).

@@ -20,6 +20,23 @@ test('checkRunAsPlatformUsage flags unauthorized file usage', () => {
   assert.match(errors[0], /runAsPlatform is not permitted in server\/src\/controllers\/promotions\.js/);
 });
 
+test('checkRunAsPlatformUsage allows module test code and still checks module production code', () => {
+  const code = "runAsPlatform('fixture', fn);";
+  for (const file of [
+    'server/src/premium/nc/server/test/nc/multiOperatorMatrix.test.js',
+    'server/src/premium/nc/server/test/helpers/fixtures.js',
+    'server/src/premium/inhouse-provider/engine/test/rounds.test.mjs',
+    'server/src/premium/betting/src/oddsSync.test.js',
+  ]) assert.deepEqual(checkRunAsPlatformUsage(file, code), [], file);
+  for (const file of [
+    'server/src/premium/nc/server/src/services/ncStack.js',
+    'server/src/premium/nc/server/src/testing.js',
+    'server/src/premium/test/escape.js',
+    'server/src/premium/nc/server/src/services/latest.js',
+    'client/src/test/x.js',
+  ]) assert.equal(checkRunAsPlatformUsage(file, code).length, 1, file);
+});
+
 test('checkControllerQueries flags bare Model.collection access on tenant models', () => {
   const code = "const users = await User.collection.find({});";
   const file = 'server/src/controllers/testController.js';

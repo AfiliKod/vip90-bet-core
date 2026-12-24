@@ -10,6 +10,7 @@
  * anahtar hiçbir dilde bulunamaz demektir, çünkü tr eksiksiz tutulur.
  */
 import tr from './dictionaries/tr.js';
+import { assertValidKey } from './core.js';
 
 export const DEFAULT_LOCALE = 'tr';
 
@@ -28,6 +29,20 @@ export const LOCALES = ['tr', 'en', 'ko', 'th', 'es', 'ja', 'pt', 'de'];
 
 /** Loaded dictionaries only; `loadLocale()` adds to it. */
 export const dictionaries = { tr };
+const extensionDictionaries = {};
+
+/** Register flat, namespaced entries before rendering, without defeating lazy locale loading. */
+export function registerDictionary(locale, entries) {
+  if (!isSupportedLocale(locale) || !entries || typeof entries !== 'object' || Array.isArray(entries)) {
+    throw new TypeError('Invalid extension dictionary');
+  }
+  for (const [key, value] of Object.entries(entries)) {
+    assertValidKey(key);
+    if (typeof value !== 'string') throw new TypeError(`Invalid translation: ${key}`);
+  }
+  extensionDictionaries[locale] = { ...extensionDictionaries[locale], ...entries };
+  if (dictionaries[locale]) Object.assign(dictionaries[locale], entries);
+}
 
 export function isSupportedLocale(locale) {
   return LOCALES.includes(locale);
@@ -58,7 +73,7 @@ export function loadLocale(locale) {
   if (!LOADERS[locale]) return Promise.resolve(DEFAULT_LOCALE);
   if (!pending[locale]) {
     pending[locale] = LOADERS[locale]()
-      .then(mod => { dictionaries[locale] = mod.default; return locale; })
+      .then(mod => { dictionaries[locale] = { ...mod.default, ...extensionDictionaries[locale] }; return locale; })
       .catch(() => { delete pending[locale]; return DEFAULT_LOCALE; });
   }
   return pending[locale];

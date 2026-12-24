@@ -14,7 +14,7 @@ const {
   linkTelegramAccount, setOAuthState,
 } = await import('../../src/services/socialAuth.js');
 const { ethers } = await import('ethers');
-const { authenticateWithWallet, setAuthNonce, generateAuthMessage } = await import('../../src/services/web3Auth.js');
+const { authenticateWithWallet, issueAuthMessage } = await import('../../src/services/web3Auth.js');
 const { providerUsernameCandidates } = await import('../../src/services/providerUsername.js');
 
 const TOKEN = process.env.TELEGRAM_LOGIN_BOT_TOKEN;
@@ -142,7 +142,7 @@ describe('F1 Telegram login does not attach by username', async () => {
     const me = await User.create({ username: 'f1link2', email: 'f1l2@example.com', password: pw });
     const data = { id: 'f1idZ', username: 'z', auth_date: String(now()) };
     await assert.rejects(
-      linkTelegramAccount(me._id, { ...data, hash: sign(data) }, setOAuthState('telegram', String(me._id))),
+      linkTelegramAccount(me._id, { ...data, hash: sign(data) }, await setOAuthState('telegram', String(me._id))),
       (e) => e.status === 409 && e.code === 'TELEGRAM_ALREADY_LINKED',
     );
     assert.ok(!(await User.findById(me._id)).telegramId);
@@ -153,18 +153,18 @@ describe('F1 Telegram login does not attach by username', async () => {
     const me = await User.create({ username: 'f1link1', email: 'f1l1@example.com', password: pw });
     const data = { id: 'f1idQ', auth_date: String(now()) };
     await assert.rejects(
-      linkTelegramAccount(me._id, { ...data, hash: 'a'.repeat(64) }, setOAuthState('telegram', String(me._id))),
+      linkTelegramAccount(me._id, { ...data, hash: 'a'.repeat(64) }, await setOAuthState('telegram', String(me._id))),
       (e) => e.status === 400,
     );
   });
 
   it('future auth_date -> 400; non-numeric -> 400; slightly future ok', opts, async () => {
     const mk = (ad) => { const d = { id: 'f1idA', username: 'f1auth', auth_date: String(ad) }; return { ...d, hash: sign(d) }; };
-    await assert.rejects(handleTelegramCallback(mk(now() + 3600), setOAuthState('telegram')), (e) => e.status === 400);
-    await assert.rejects(handleTelegramCallback(mk('abc'), setOAuthState('telegram')), (e) => e.status === 400);
-    await assert.rejects(handleTelegramCallback(mk(now() - 25 * 3600), setOAuthState('telegram')), (e) => e.status === 400);
+    await assert.rejects(handleTelegramCallback(mk(now() + 3600), await setOAuthState('telegram')), (e) => e.status === 400);
+    await assert.rejects(handleTelegramCallback(mk('abc'), await setOAuthState('telegram')), (e) => e.status === 400);
+    await assert.rejects(handleTelegramCallback(mk(now() - 25 * 3600), await setOAuthState('telegram')), (e) => e.status === 400);
     await clean();
-    const r = await handleTelegramCallback(mk(now() + 60), setOAuthState('telegram'));
+    const r = await handleTelegramCallback(mk(now() + 60), await setOAuthState('telegram'));
     assert.equal(r.user.telegramId, 'f1idA');
   });
 
@@ -183,15 +183,15 @@ describe('F1 Telegram login does not attach by username', async () => {
     const other = await User.create({ username: 'f1link2', email: 'f1l2@example.com', password: pw });
     const data = { id: 'f1idS', username: 's', auth_date: String(now()) };
     await assert.rejects(
-      linkTelegramAccount(me._id, { ...data, hash: sign(data) }, setOAuthState('telegram', String(other._id))),
+      linkTelegramAccount(me._id, { ...data, hash: sign(data) }, await setOAuthState('telegram', String(other._id))),
       (e) => e.status === 400 && e.code === 'INVALID_STATE',
     );
     assert.ok(!(await User.findById(me._id)).telegramId);
     // bound to self and unbound states still work
-    const ok = await linkTelegramAccount(me._id, { ...data, hash: sign(data) }, setOAuthState('telegram', String(me._id)));
+    const ok = await linkTelegramAccount(me._id, { ...data, hash: sign(data) }, await setOAuthState('telegram', String(me._id)));
     assert.equal(ok.telegramId, 'f1idS');
     await User.updateOne({ _id: me._id }, { $unset: { telegramId: 1 } });
-    const ok2 = await linkTelegramAccount(me._id, { ...data, hash: sign(data) }, setOAuthState('telegram'));
+    const ok2 = await linkTelegramAccount(me._id, { ...data, hash: sign(data) }, await setOAuthState('telegram'));
     assert.equal(ok2.telegramId, 'f1idS');
   });
 
@@ -224,7 +224,7 @@ describe('F1 Telegram login does not attach by username', async () => {
     await User.deleteMany({ $or: [{ username: new RegExp(`^${base}`) }, { walletAddress: address }] });
     await User.create({ username: base, email: `sq-${address}@f1w.test`, password: pw });
     const login = async () => {
-      const message = generateAuthMessage(setAuthNonce(address));
+      const message = await issueAuthMessage(address);
       return authenticateWithWallet({ address, signature: await wallet.signMessage(message), message });
     };
     const r = await login();

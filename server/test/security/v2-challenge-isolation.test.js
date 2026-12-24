@@ -25,11 +25,11 @@ const runMw = (fn, token) => new Promise((resolve) => {
   fn(socket, (err) => resolve({ err, socket }));
 });
 
-it('challenge yalnız challenge anahtarıyla doğrulanır, JWT_SECRET ile doğrulanmaz', () => {
+it('challenge yalnız challenge anahtarıyla doğrulanır, JWT_SECRET ile doğrulanmaz', async () => {
   const t = tok();
   assert.throws(() => jwt.verify(t, process.env.JWT_SECRET));
   assert.equal(jwt.verify(t, challengeKey()).purpose, '2fa');
-  assert.ok(claimChallenge(t));
+  assert.ok(await claimChallenge(t));
 });
 
 it('socket doğrulayıcısı challenge ve purpose taşıyan token\'ı reddeder (DB\'ye gitmeden)', async () => {
@@ -56,10 +56,10 @@ it('guestOnly challenge token\'ını oturum saymaz', async () => {
   }
 });
 
-it('acquireChallenge eşzamanlı ikinci alımı reddeder', () => {
-  const p = claimChallenge(tok());
-  assert.equal(acquireChallenge(p.jti), true);
-  assert.equal(acquireChallenge(p.jti), false);
-  releaseChallenge(p.jti);
-  assert.equal(acquireChallenge(p.jti), true);
+it('acquireChallenge eşzamanlı ikinci alımı reddeder', async () => {
+  const p = await claimChallenge(tok());
+  assert.equal(await acquireChallenge(p.jti), true);
+  assert.equal(await acquireChallenge(p.jti), false);
+  await releaseChallenge(p.jti);
+  assert.equal(await acquireChallenge(p.jti), true);
 });

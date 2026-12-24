@@ -19,7 +19,9 @@ import Promotion from '../models/Promotion.js';
 import VipLevel from '../models/VipLevel.js';
 import RiskProfile from '../models/RiskProfile.js';
 import { createError } from '../middleware/error.js';
-import { resolveUniquePhone, isDuplicatePhoneError, phoneExistsError } from '../services/userPhone.js';
+import { rewardRestrictions, promotionRestriction } from '../services/rewardRestrictions.js';
+import { resolveUniquePhone } from '../services/userPhone.js';
+import { registrationIdentityError } from '../services/userIdentityError.js';
 import { getAdminCounts, broadcastAdminCounts } from '../services/adminCounts.js';
 import { errorLogger } from '../services/errorLogger.js';
 import Setting from '../models/Setting.js';
@@ -33,6 +35,7 @@ import { setHomeContent as setHomeContentImpl, getHomeContent } from '../pages/i
 import { getConfig as getFakeWinnersConfig, saveConfig as saveFakeWinnersConfig, getPoolSize as getFakeWinnersPoolSize } from '../services/fakeWinners.js';
 import { getAllGameSettings } from '../services/gameSettings.js';
 import { updateDailyStats } from '../services/responsibleGaming.js';
+import { extensions } from '../extensions/index.js';
 import { getActiveCurrency, listCurrencies, setActiveCurrency } from '../currency/index.js';
 import { getIgames } from '../services/casinoPromo/provider.js';
 import * as promoGrants from '../services/casinoPromo/grants.js';
@@ -228,7 +231,7 @@ export async function createUser(req, res, next) {
 
     const fresh = await User.findById(user._id);
     res.status(201).json({ user: (fresh || user).toSafeObject() });
-  } catch(e) { next(isDuplicatePhoneError(e) ? phoneExistsError() : e); }
+  } catch(e) { next(registrationIdentityError(e)); }
 }
 
 export async function deleteUser(req, res, next) {
@@ -273,6 +276,15 @@ export async function getUser(req, res, next) {
   } catch (e) { next(e); }
 }
 
+/**
+ * A noncustodial tenant's players keep their money on chain: a manual change of the platform balance
+ * (credit, debit, bonus, bonus forfeit) would create or destroy money no contract knows about. Refused
+ * with 410 CUSTODIAL_DISABLED, the same answer as every other custodial money route of such a tenant.
+ */
+async function assertCustodialBalance(req) {
+  await extensions.assertCustodialMoney(req.tenant?.id ? String(req.tenant.id) : undefined);
+}
+
 export async function updateBalance(req, res, next) {
   // requestId: istemci her bakiye düzeltme işlemi için bir kez üretir. Aynı
   // istek (çift tıklama, ağ hatası sonrası yeniden deneme) ikinci kez gelirse
@@ -289,6 +301,10 @@ export async function updateBalance(req, res, next) {
     const user = await User.findOne(tenantFilter(req, { _id: userId })).session(session);
     return { user, transaction: existing, duplicate: true };
   };
+
+  try {
+    await assertCustodialBalance(req);
+  } catch (e) { return next(e); }
 
   const session = await mongoose.startSession();
   try {
@@ -423,6 +439,9 @@ export async function forfeitUserBonus(req, res, next) {
     return next(createError(404, 'NOT_FOUND', 'Bonus bulunamadı'));
   }
   const idempotencyKey = `admin_bonus_forfeit_${wageringId}`;
+  try {
+    await assertCustodialBalance(req);
+  } catch (e) { return next(e); }
 
   const duplicateOf = async (wagering, session) => {
     const user = await User.findOne(tenantFilter(req, { _id: userId })).session(session);
@@ -1770,7 +1789,8 @@ export async function getMyPermissions(req, res, next) {
 export async function listPromotions(req, res, next) {
   try {
     const promotions = await Promotion.find().sort({ createdAt: -1 });
-    res.json({ promotions });
+    // Noncustodial tenant: no deposit-match promotions; existing ones are listed for a warning.
+    res.json({ promotions, rewards: await rewardRestrictions(promotions, promotionRestriction) });
   } catch (e) { next(e); }
 }
 

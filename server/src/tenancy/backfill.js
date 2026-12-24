@@ -26,12 +26,12 @@ export const DEFAULT_BATCH_SIZE = 10_000;
 const DEDUPE_ARCHIVE_COLLECTION = 'transactions_dedupe_archive';
 
 /** A document counts as unassigned when the field is missing or null. */
-function unassignedFilter() {
+export function unassignedFilter() {
   return { $or: [{ tenantId: null }, { tenantId: { $exists: false } }] };
 }
 
 /** Registered tenant collections, plus the dedupe archive when it exists. */
-function collectionsToBackfill(existingCollections) {
+export function collectionsToBackfill(existingCollections) {
   const names = new Set();
   for (const modelName of listTenantModelNames()) {
     names.add(getTenantModel(modelName).collection.collectionName);

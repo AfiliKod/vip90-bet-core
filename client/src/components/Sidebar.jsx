@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useEventsStore } from '../store/eventsStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { SPORT_META, sportLabel } from '../utils/sportMeta';
@@ -107,7 +107,7 @@ export default function Sidebar() {
     ? []
     : events
         .filter(e => e.status === 'live' || e.status === 'upcoming')
-        .sort((a, b) => a.status === 'live' ? -1 : 1)
+        .sort((a) => (a.status === 'live' ? -1 : 1))
         .slice(0, 4);
 
   function toggleSport(sport) {

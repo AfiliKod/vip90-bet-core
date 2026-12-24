@@ -1,3 +1,4 @@
+import { CustodialOnly } from '../../components/admin/CustodialGate.jsx';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
@@ -215,6 +216,10 @@ function UsersTab() {
 }
 
 function IgamesLiveStatus() {
+  return <CustodialOnly feature="igames"><IgamesLiveStatusPanel /></CustodialOnly>;
+}
+
+function IgamesLiveStatusPanel() {
   const { t } = useTranslation();
   const fmt = useFormatters();
   const { data: igames, error } = useApiData('/admin/igames/summary');
@@ -645,10 +650,10 @@ export default function AdminAnalytics() {
         crumbs={[{ label: t('admin.nav.groupOverview') }, { label: t('admin.analytics.title') }]}
         title={t('admin.analytics.title')}
         actions={activeTab === 'casino' ? (
-          <Link to="/admin/igames" className={ADMIN_BTN_PRIMARY}>
+          <CustodialOnly feature="igames"><Link to="/admin/igames" className={ADMIN_BTN_PRIMARY}>
             <span className="material-symbols-outlined !text-[16px]" aria-hidden="true">casino</span>
             {t('admin.casinoStats.igamesManagement')}
-          </Link>
+          </Link></CustodialOnly>
         ) : null}
       >
         <AdminTabs

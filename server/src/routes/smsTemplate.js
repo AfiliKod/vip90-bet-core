@@ -13,7 +13,7 @@
  * yollar `/:id` deseninden ÖNCE bildirilir.
  */
 import { Router } from 'express';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAdminAuth, requireAdmin } from '../middleware/auth.js';
 import { requirePermission } from '../services/permissions.js';
 import { validate } from '../middleware/validate.js';
 import handlers from '../controllers/smsTemplate.js';
@@ -29,8 +29,8 @@ import {
 
 const r = Router();
 
-const read = [requireAuth, requireAdmin, requirePermission('admin:settings:read')];
-const write = [requireAuth, requireAdmin, requirePermission('admin:settings:write')];
+const read = [requireAdminAuth, requireAdmin, requirePermission('admin:settings:read')];
+const write = [requireAdminAuth, requireAdmin, requirePermission('admin:settings:write')];
 
 // ── Gateway ayarları (Twilio kimlik bilgileri) ──
 r.get('/settings', ...read, handlers.settingsStatus);

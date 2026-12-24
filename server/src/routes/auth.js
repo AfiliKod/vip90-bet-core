@@ -8,6 +8,7 @@ import {
 import { requireAuth } from '../middleware/auth.js';
 import * as ctrl from '../controllers/auth.js';
 import { registerLimiter, loginLimiter, emailFlowLimiter } from '../middleware/rateLimit.js';
+import { geoBlock } from '../middleware/geoBlock.js';
 import { guestOnly } from '../middleware/guestOnly.js';
 import { createTurnstileMiddleware, publicTurnstileConfig } from '../middleware/turnstile.js';
 
@@ -24,7 +25,8 @@ r.get('/turnstile-config', (req, res) => {
   res.json(publicTurnstileConfig());
 });
 
-r.post('/register', guestOnly, skipInTest(registerLimiter), turnstile, validate(registerSchema), ctrl.register);
+// Geo-block (compliance policy `geoBlock`): new accounts only; signing in is never geo-blocked.
+r.post('/register', guestOnly, skipInTest(registerLimiter), turnstile, validate(registerSchema), geoBlock('register'), ctrl.register);
 r.post('/login', guestOnly, skipInTest(loginLimiter), turnstile, validate(loginSchema), ctrl.login);
 // İkinci faktör: guestOnly yok (challenge zaten parola adımından geçmiş akışın parçası).
 r.post('/2fa/login', skipInTest(loginLimiter), validate(twoFactorLoginSchema), ctrl.verifyLogin2fa);

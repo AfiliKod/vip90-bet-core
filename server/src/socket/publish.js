@@ -3,19 +3,25 @@ import { getIO } from '../services/socketEmitter.js';
 import { adminRoom, clientsRoom } from '../tenancy/tenantKeys.js';
 import { getTenancyMode } from '../config/tenancy.js';
 
-export function publishToRoom(room, event, payload, { namespace = null, io = getIO() } = {}) {
+/**
+ * `local: true` emits to this instance's own clients only (`io.local`): with several app servers (Redis
+ * adapter) a per-instance figure such as the online count must not be broadcast to every instance's clients,
+ * or each would show the last instance's number. One server: the same as without it.
+ */
+export function publishToRoom(room, event, payload, { namespace = null, io = getIO(), local = false } = {}) {
   if (!io) return false;
-  const target = namespace ? io.of(namespace) : io;
+  const base = namespace ? io.of(namespace) : io;
+  const target = local ? (base.local ?? base) : base;
   if (room === null) target.emit(event, payload);
   else target.to(room).emit(event, payload);
   return true;
 }
 
 export function publishToTenant(event, payload, {
-  tenantId = null, room = 'clients', namespace = null, io = null,
+  tenantId = null, room = 'clients', namespace = null, io = null, local = false,
 } = {}) {
   const target = room === 'admin' ? adminRoom(tenantId) : clientsRoom(tenantId);
-  return publishToRoom(target, event, payload, { namespace, ...(io ? { io } : {}) });
+  return publishToRoom(target, event, payload, { namespace, local, ...(io ? { io } : {}) });
 }
 
 export function publishToTenantAdmins(event, payload, { tenantId = null, io = null } = {}) {

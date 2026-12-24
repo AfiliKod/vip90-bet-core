@@ -1,19 +1,27 @@
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import qrcode from 'qrcode';
 import speakeasy from 'speakeasy';
 import StaffAccount from '../models/StaffAccount.js';
 import { createError } from '../middleware/error.js';
 import { decryptSensitive, encryptSensitive } from '../utils/secretCrypto.js';
+import { getSharedStore } from '../scale/sharedStore.js';
 
 const CHALLENGE_TTL = '5m';
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const MAX_CHALLENGE_ATTEMPTS = 5;
-const challengeState = new Map();
+// The challenge's owner, attempt counter, used and in-flight flags live in the shared store
+// (scale/sharedStore.js): process memory on one server, Redis with REDIS_URL, so a challenge issued by one
+// instance is verified on another, cannot be replayed there, and the attempt limit counts every instance.
+// Entries outlive the token by a minute, so an expired token is refused by its exp, not by a missing entry.
+const CHALLENGE_STATE_TTL_MS = CHALLENGE_TTL_MS + 60_000;
+const IN_FLIGHT_TTL_MS = 60_000;
+const challengeKeyOf = (jti, field) => `staff2fa:${jti}:${field}`;
 
 function staffChallengeKey() {
   return crypto.createHash('sha256')
-    .update(`${process.env.JWT_STAFF_SECRET}:staff-2fa-challenge`)
+    .update(`${readSecretSync('JWT_STAFF_SECRET')}:staff-2fa-challenge`)
     .digest();
 }
 
@@ -31,36 +39,41 @@ function codesMatch(left, right) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-function sweepChallenges() {
-  const now = Date.now();
-  for (const [jti, challenge] of challengeState) {
-    if (challenge.expiresAt <= now) challengeState.delete(jti);
-  }
-}
+const challengeStore = () => getSharedStore();
+const isUsed = async (jti) => Boolean(await challengeStore().get(challengeKeyOf(jti, 'used')));
+const attemptsOf = async (jti) => Number(await challengeStore().get(challengeKeyOf(jti, 'attempts'))) || 0;
+const setUsed = (jti) => challengeStore().set(challengeKeyOf(jti, 'used'), '1', { ttlMs: CHALLENGE_STATE_TTL_MS });
+const releaseInFlight = (jti) => challengeStore().del(challengeKeyOf(jti, 'inflight'));
 
-function getChallenge(jti) {
-  return challengeState.get(jti);
-}
-
-function assertUsableChallenge(payload) {
-  const challenge = getChallenge(payload.jti);
-  if (!challenge || challenge.staffId !== String(payload.sub)) {
+/** Claims the challenge for one verification: owner check, attempt limit, single use, one request at a time. */
+async function assertUsableChallenge(payload) {
+  const { jti } = payload;
+  const owner = await challengeStore().get(challengeKeyOf(jti, 'staff'));
+  if (!owner || owner !== String(payload.sub)) {
     throw createError(401, 'INVALID_CHALLENGE', 'Geçersiz doğrulama anahtarı');
   }
-  if (challenge.attempts >= MAX_CHALLENGE_ATTEMPTS) {
-    challenge.used = true;
+  if (await attemptsOf(jti) >= MAX_CHALLENGE_ATTEMPTS) {
+    await setUsed(jti);
     throw createError(429, 'TOO_MANY_ATTEMPTS', 'Çok fazla doğrulama denemesi');
   }
-  if (challenge.used || challenge.inFlight) {
+  if (await isUsed(jti)) {
     throw createError(401, 'CHALLENGE_USED', 'Doğrulama anahtarı kullanılmış');
   }
-  challenge.inFlight = true;
-  challenge.attempts += 1;
-  return challenge;
+  // SET NX: exactly one request, on any instance, verifies a given challenge at a time.
+  if (!(await challengeStore().set(challengeKeyOf(jti, 'inflight'), '1', { ttlMs: IN_FLIGHT_TTL_MS, nx: true }))) {
+    throw createError(401, 'CHALLENGE_USED', 'Doğrulama anahtarı kullanılmış');
+  }
+  const { count } = await challengeStore().incr(challengeKeyOf(jti, 'attempts'), { ttlMs: CHALLENGE_STATE_TTL_MS });
+  if (count > MAX_CHALLENGE_ATTEMPTS) {
+    await setUsed(jti);
+    await releaseInFlight(jti);
+    throw createError(429, 'TOO_MANY_ATTEMPTS', 'Çok fazla doğrulama denemesi');
+  }
+  return jti;
 }
 
-function recordChallengeFailure(challenge) {
-  if (challenge.attempts >= MAX_CHALLENGE_ATTEMPTS) challenge.used = true;
+async function recordChallengeFailure(jti) {
+  if (await attemptsOf(jti) >= MAX_CHALLENGE_ATTEMPTS) await setUsed(jti);
 }
 
 function requestStaffId(req) {
@@ -90,6 +103,9 @@ export async function confirmStaff2fa(staffId, { secret, token }) {
   if (!staff || staff.status !== 'active') {
     throw createError(401, 'INVALID_STAFF', 'Geçersiz personel hesabı');
   }
+  // An enabled second factor is never replaced through enrolment (a leaked setup token or session
+  // could otherwise swap in the attacker's secret).
+  if (staff.twoFactor?.enabled) throw createError(400, 'ALREADY_ENABLED', '2FA zaten aktif');
 
   const backupCodes = Array.from({ length: 8 }, () => crypto.randomBytes(8).toString('hex'));
   staff.twoFactor = {
@@ -97,6 +113,8 @@ export async function confirmStaff2fa(staffId, { secret, token }) {
     secretEnc: encryptSensitive(normalizedSecret),
     backupCodesHash: backupCodes.map(hashBackupCode),
   };
+  // Enrolment ends every earlier token: the setup token and any password-only session.
+  staff.tokenVersion = (staff.tokenVersion || 0) + 1;
   await staff.save();
 
   return { backupCodes };
@@ -107,16 +125,9 @@ export async function confirmStaff2fa(staffId, { secret, token }) {
  * It deliberately uses a derived key, so it can never be accepted as a staff
  * access token even by an endpoint that verifies JWT_STAFF_SECRET directly.
  */
-export function createStaffChallengeToken(staffAccount, method) {
-  sweepChallenges();
+export async function createStaffChallengeToken(staffAccount, method) {
   const jti = crypto.randomUUID();
-  challengeState.set(jti, {
-    staffId: String(staffAccount._id),
-    attempts: 0,
-    used: false,
-    inFlight: false,
-    expiresAt: Date.now() + CHALLENGE_TTL_MS,
-  });
+  await challengeStore().set(challengeKeyOf(jti, 'staff'), String(staffAccount._id), { ttlMs: CHALLENGE_STATE_TTL_MS });
   return jwt.sign({
     sub: String(staffAccount._id),
     typ: 'staff-challenge',
@@ -129,7 +140,6 @@ export function createStaffChallengeToken(staffAccount, method) {
 
 /** Verify a staff login challenge using a TOTP or an unused backup code. */
 export async function verifyStaffChallenge(challengeToken, code) {
-  sweepChallenges();
   let payload;
   try {
     payload = jwt.verify(challengeToken, staffChallengeKey());
@@ -140,13 +150,13 @@ export async function verifyStaffChallenge(challengeToken, code) {
     throw createError(401, 'INVALID_CHALLENGE', 'Geçersiz doğrulama anahtarı');
   }
 
-  const challenge = assertUsableChallenge(payload);
+  const challenge = await assertUsableChallenge(payload);
   try {
     const staff = await StaffAccount.findById(payload.sub)
       .select('+twoFactor.secretEnc +twoFactor.backupCodesHash');
     if (!staff || staff.status !== 'active' || !staff.twoFactor?.enabled
       || (staff.tokenVersion || 0) !== (payload.tv || 0)) {
-      challenge.used = true;
+      await setUsed(challenge);
       throw createError(401, 'INVALID_CHALLENGE', 'Geçersiz doğrulama anahtarı');
     }
 
@@ -163,7 +173,7 @@ export async function verifyStaffChallenge(challengeToken, code) {
       const suppliedHash = hashBackupCode(normalizedCode);
       const storedHash = staff.twoFactor.backupCodesHash.find((hash) => codesMatch(hash, suppliedHash));
       if (!storedHash) {
-        recordChallengeFailure(challenge);
+        await recordChallengeFailure(challenge);
         throw createError(401, 'INVALID_2FA', 'Doğrulama kodu hatalı');
       }
 
@@ -174,15 +184,15 @@ export async function verifyStaffChallenge(challengeToken, code) {
         { $pull: { 'twoFactor.backupCodesHash': storedHash } },
       );
       if (update.modifiedCount !== 1) {
-        recordChallengeFailure(challenge);
+        await recordChallengeFailure(challenge);
         throw createError(401, 'INVALID_2FA', 'Doğrulama kodu hatalı');
       }
     }
 
-    challenge.used = true;
+    await setUsed(challenge);
     return { staff, amr: ['pwd', 'otp'] };
   } finally {
-    challenge.inFlight = false;
+    await releaseInFlight(challenge).catch(() => {});
   }
 }
 
@@ -205,10 +215,3 @@ export async function confirm2fa(req, res, next) {
   } catch (error) { next(error); }
 }
 
-export async function challengeVerify(req, res, next) {
-  try {
-    const { challengeToken, code } = req.body || {};
-    const { staff, amr } = await verifyStaffChallenge(challengeToken, code);
-    res.json({ staff: staff.toSafeObject(), amr });
-  } catch (error) { next(error); }
-}

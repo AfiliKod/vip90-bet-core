@@ -1,7 +1,8 @@
 import axios from 'axios';
 import { useToastStore } from '../store/toastStore';
-import { coordinatedRefresh } from './refreshCoordinator';
+import { coordinatedRefresh, refreshInFlight } from './refreshCoordinator';
 import { createI18nCore, dictionaries, DEFAULT_LOCALE } from '../i18n';
+import { createAgeGateInterceptor } from './ageGate.js';
 
 // React dışı (axios interceptor) bağlamda çeviri — useTranslation() burada
 // kullanılamaz, I18nProvider'ın kullandığı aynı locale okuma mantığını
@@ -25,7 +26,12 @@ const api = axios.create({
 // şifre sıfırlama isteğini 403 ALREADY_AUTHENTICATED'e düşürür.
 const GUEST_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password'];
 
-api.interceptors.request.use(cfg => {
+api.interceptors.request.use(async cfg => {
+  // Bir refresh sürüyorsa (örn. sayfa yüklenirken authStore.init) bitmesini bekle: eski
+  // token'la giden istek 401 alıp ikinci bir refresh başlatırdı. Refresh isteğinin
+  // kendisi beklemez (döngü olurdu).
+  const pending = refreshInFlight();
+  if (pending && !cfg.url?.includes('/auth/refresh')) await pending.catch(() => {});
   const token = localStorage.getItem('accessToken');
   const isGuestEndpoint = GUEST_ENDPOINTS.some(path => cfg.url?.startsWith(path));
   if (token && !isGuestEndpoint) cfg.headers.Authorization = `Bearer ${token}`;
@@ -71,5 +77,10 @@ api.interceptors.response.use(
     return Promise.reject(err);
   }
 );
+
+// 18+ gate on game launches (403 AGE_CONFIRMATION_REQUIRED): one-click confirmation, then ONE retry of the
+// refused request (services/ageGate.js). Registered after the 401 handler, so a refreshed-and-retried launch
+// that meets the gate is handled here too.
+api.interceptors.response.use(r => r, createAgeGateInterceptor({ retry: cfg => api(cfg) }));
 
 export default api;

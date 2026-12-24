@@ -1,5 +1,5 @@
 ![VIP90.bet](https://img.shields.io/badge/VIP90.bet-iGaming%20Platform-1a2332?style=for-the-badge)
-![Version](https://img.shields.io/badge/version-2.0.0-6366f1?style=flat-square)
+![Version](https://img.shields.io/badge/version-3.0.0-6366f1?style=flat-square)
 ![Node](https://img.shields.io/badge/node-22-339933?style=flat-square&logo=node.js&logoColor=white)
 ![React](https://img.shields.io/badge/react-19-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![MongoDB](https://img.shields.io/badge/mongodb-7%20(replica%20set)-47A248?style=flat-square&logo=mongodb&logoColor=white)
@@ -396,9 +396,23 @@ referansları için [Bilinen Kısıtlar](docs/product/09-bilinen-kisitlar.md):
 AGPL gereği, çekirdeği değiştirip ağ üzerinden kullanıcılara sunan
 operatör, değiştirilmiş kaynak kodunu bu kullanıcılara açmakla yükümlüdür.
 
+VIP90'ın kendi ürün modülleri çekirdekle birlikte, AGPL 7. bölüm kapsamındaki
+ek izinle ([`LICENSE-EXCEPTION.md`](LICENSE-EXCEPTION.md)) çalışır; çekirdeğin
+kendisi ve her değiştirilmiş sürümü AGPL kalır.
+
 In-house Games, Sports Betting ve Casino Content eklentileri ayrı, kapalı
 kaynaklı ticari ürünlerdir; kendi private depolarında tutulur ve çekirdek
 lisansından bağımsız olarak lisanslanır.
+
+### Üçüncü taraf verisi
+
+Coğrafi engellemenin isteğe bağlı GeoIP yedeği DB-IP'nin IP to Country Lite
+veritabanını kullanabilir; her kurulum onu kendisi indirir
+(`scripts/geoip-update.mjs`), bu depoda veritabanı yoktur. Lisansı
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): **[IP geolocation by
+DB-IP](https://db-ip.com)**. Bir DB-IP ülke veritabanı yüklü olduğunda CORE
+istemcisi bu atfı site altbilgisinde ve yasal sayfalarda otomatik gösterir;
+özel ön yüzler bu atfı kendileri göstermelidir.
 
 Fiyatlandırma, destek süresi ve tedarik detayları için
 [vip90.bet](https://vip90.bet) üzerinden satış ekibiyle iletişime geçin.

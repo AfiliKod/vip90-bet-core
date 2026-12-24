@@ -5,6 +5,8 @@ import { formatMoney } from '../../utils/money.js';
 import AdminPageHeader, { ADMIN_BTN, ADMIN_BTN_PRIMARY } from '../../components/admin/AdminPageHeader.jsx';
 import { AdminTable, AdminTableRow, AdminTableCell, AdminKpiCard, AdminTableActionsCell } from '../../components/admin/AdminTable.jsx';
 import RowActions from '../../components/admin/RowActions.jsx';
+import RewardRestrictionsNotice from '../../components/admin/RewardRestrictionsNotice.jsx';
+import { promotionTypeOptions, defaultPromotionType } from '../../utils/ncRewardOptions.js';
 
 const EMPTY_FORM = {
   type: 'welcome', title: '', description: '', amount: 0, matchPercent: 100,
@@ -31,6 +33,9 @@ export default function AdminPromotions() {
     trial: t('admin.promotions.types.trial'),
   };
   const [promotions, setPromotions] = useState([]);
+  // Noncustodial tenant (server `rewards` block): no deposit-match type; existing ones are listed with a warning.
+  const [rewards, setRewards] = useState(null);
+  const noncustodial = Boolean(rewards?.noncustodial);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [form, setForm] = useState(null);
@@ -54,7 +59,7 @@ export default function AdminPromotions() {
   function load() {
     setError('');
     api.get('/admin/promotions')
-      .then(r => setPromotions(r.data.promotions))
+      .then(r => { setPromotions(r.data.promotions); setRewards(r.data.rewards ?? null); })
       .catch(() => setError(t('admin.promotions.loadError')))
       .finally(() => setLoading(false));
   }
@@ -69,14 +74,14 @@ export default function AdminPromotions() {
   useEffect(() => { load(); loadReferral(); }, []);
 
   function openCreate() {
-    setForm({ ...EMPTY_FORM });
+    setForm({ ...EMPTY_FORM, type: defaultPromotionType(Object.keys(TYPE_LABELS), { noncustodial }) });
   }
 
   function openEdit(p) {
     setForm({
       id: p._id, type: p.type, title: p.title, description: p.description || '',
       amount: p.amount, matchPercent: p.matchPercent ?? 100, minOdds: p.minOdds ?? 1.5, wageringMultiplier: p.wageringMultiplier ?? p.wagering ?? 35,
-      deadlineDays: p.deadlineDays ?? 30, isActive: p.isActive,
+      deadlineDays: p.deadlineDays ?? 30, isActive: p.isActive, originalType: p.type,
     });
   }
 
@@ -155,6 +160,12 @@ export default function AdminPromotions() {
       {error && (
         <div className="mb-4 p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger">{error}</div>
       )}
+
+      <RewardRestrictionsNotice
+        rewards={rewards}
+        explanationKey="admin.rewardRestrictions.promotionsExplanation"
+        warningKey="admin.rewardRestrictions.promotionsWarning"
+      />
 
       {!loading && (
         <section className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -282,8 +293,12 @@ export default function AdminPromotions() {
                 {t('admin.promotions.typeLabel')}
                 <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}
                   className="mt-1 w-full h-9 rounded-lg bg-bg-base border border-white/10 px-3 text-sm text-text-1">
-                  {Object.entries(TYPE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  {promotionTypeOptions(Object.keys(TYPE_LABELS), { noncustodial, currentType: form.originalType ?? null })
+                    .map((id) => <option key={id} value={id}>{TYPE_LABELS[id]}</option>)}
                 </select>
+                {noncustodial && (
+                  <span className="block mt-1 text-[11px] text-text-3">{t('admin.rewardRestrictions.promotionTypeHint')}</span>
+                )}
               </label>
               <label className="text-xs text-text-3 block">
                 {t('admin.promotions.titleLabel')}

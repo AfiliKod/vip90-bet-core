@@ -51,6 +51,8 @@ const LEGACY_UNIQUE_INDEXES = {
   // name_1 key, so it can never fail on existing single-mode data. Reviewed 2026-11-12.
   // New platform models in İP-3/İP-5 (no legacy data). Reviewed 2026-11-12.
   TenantDailyStat: [{ keys: { tenantId: 1, brandId: 1, date: 1, currency: 1 }, options: { unique: true, background: true } }],
+  // T7.2 platform model for module finance sources (no legacy data). Reviewed 2026-11-29.
+  TenantModuleDailyStat: [{ keys: { tenantId: 1, source: 1, date: 1, currency: 1 }, options: { unique: true, background: true } }],
   StaffAccount: [{ keys: { email: 1 }, options: { unique: true, background: true } }],
   // İP-9b platform model (no legacy data). Reviewed 2026-11-13.
   Partner: [{ keys: { key: 1 }, options: { unique: true, background: true } }],
@@ -61,6 +63,8 @@ const LEGACY_UNIQUE_INDEXES = {
   PartnerStatement: [{ keys: { statementNumber: 1 }, options: { unique: true, background: true } }],
   // İP-9d NGR definitions are versioned per name (platform model). Reviewed 2026-11-13.
   NgrDefinition: [{ keys: { name: 1, version: 1 }, options: { unique: true, background: true } }],
+  // T2.3 compliance policies are versioned per scope (platform model, append-only, no legacy data). Reviewed 2026-11-29.
+  CompliancePolicy: [{ keys: { scopeKey: 1, version: -1 }, options: { name: 'scopeKey_version_uniq', unique: true, background: true } }],
   // One active partner link per tenant (partial on validTo: null). Reviewed 2026-11-13.
   PartnerOperatorLink: [{ keys: { tenantId: 1, validTo: 1 }, options: { unique: true, partialFilterExpression: { validTo: null }, background: true } }],
   RoleAssignment: [{ keys: { staffId: 1, roleId: 1, scopeType: 1, scopeId: 1 }, options: { unique: true, background: true } }],

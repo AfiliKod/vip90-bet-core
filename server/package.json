@@ -1,6 +1,6 @@
 {
   "name": "vip90-bet-server",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "VIP90.bet API server (Express, MongoDB, Socket.IO).",
   "homepage": "https://vip90.bet",
   "repository": {
@@ -16,6 +16,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "worker": "node src/worker.js",
     "test": "node --experimental-test-module-mocks scripts/run-all-tests.cjs",
     "test:security": "node --test --experimental-test-module-mocks test/security/*.test.js",
     "test:bonus": "node scripts/test-bonus-wagering.cjs",
@@ -25,24 +26,27 @@
   },
   "dependencies": {
     "@sentry/node": "^10.62.0",
+    "@socket.io/redis-adapter": "^8.3.0",
     "bcryptjs": "^2.4.3",
     "compression": "^1.7.4",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "escape-string-regexp": "^5.0.0",
-    "ethers": "^6.17.0",
+    "ethers": "^6.18.0",
     "express": "^4.19.2",
     "express-mongo-sanitize": "^2.2.0",
     "express-rate-limit": "^7.3.1",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
     "mailtrap": "6.0.0",
+    "mmdb-lib": "^3.0.5",
     "mongoose": "^8.4.0",
     "multer": "^2.3.0",
     "nodemailer": "^10.0.16",
     "playwright": "^1.60.0",
     "qrcode": "^1.5.4",
+    "redis": "^4.7.1",
     "socket.io": "^4.7.5",
     "socket.io-client": "^4.8.3",
     "speakeasy": "^2.0.0",
@@ -54,6 +58,9 @@
     "yaml": "^2.9.0"
   },
   "overrides": {
-    "axios": "^1.20.0"
+    "axios": "^1.23.0",
+    "mongodb": "^6.22.0",
+    "semver": "^7.8.6",
+    "ws": "^8.23.4"
   }
 }

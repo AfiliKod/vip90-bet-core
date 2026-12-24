@@ -12,6 +12,12 @@ require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') }
 const path = require('path');
 const { spawnSync } = require('child_process');
 
+// Test-database guard: every spawned test process loads this preload, so a
+// legacy script can never open a connection to a non-test (e.g. production)
+// database. It rewrites local default URIs to the isolated TEST_MONGO_URI and
+// refuses anything that does not name a test database.
+const TEST_PRELOAD = path.join(__dirname, '..', 'test', 'helpers', 'await-model-indexes.mjs');
+
 // ─── Unit Tests (logic-only) ────────────────────────────────────────────────
 const UNIT_SUITES = [
   'test-bonus-wagering.cjs',
@@ -48,7 +54,7 @@ function runTest(testFile, label) {
   console.log('─'.repeat(60));
 
   const start = Date.now();
-  const result = spawnSync('node', [path.join(__dirname, testFile)], {
+  const result = spawnSync('node', ['--import', TEST_PRELOAD, path.join(__dirname, testFile)], {
     cwd: path.join(__dirname, '..'),
     stdio: 'inherit',
     env: { ...process.env, NODE_ENV: 'test' },
@@ -99,11 +105,32 @@ console.log('\n━━━ Security Suites (node:test, test/security/) ━━━')
     : [];
   if (files.length) {
     const start = Date.now();
-    const r = spawnSync('node', ['--test', ...files], {
+    const r = spawnSync('node', ['--test', '--import', TEST_PRELOAD, ...files], {
       cwd: path.join(__dirname, '..'), stdio: 'inherit', env: { ...process.env, NODE_ENV: 'test' },
     });
     const duration = ((Date.now() - start) / 1000).toFixed(1);
     results.push({ name: 'test/security/*.test.js', label: 'Security', status: r.status, duration, type: 'security' });
+    if (r.status !== 0) allOk = false;
+  }
+}
+
+// Regression suites use the same guarded node:test preload as root npm test.
+console.log('\n━━━ Single-operator Regression Suites (node:test) ━━━');
+{
+  const fs = require('fs');
+  const dir = path.join(__dirname, '..', 'test', 'regression');
+  const files = fs.existsSync(dir)
+    ? fs.readdirSync(dir).filter(f => f.endsWith('.test.js')).sort().map(f => path.join(dir, f))
+    : [];
+  if (files.length) {
+    const start = Date.now();
+    const r = spawnSync('node', [
+      '--test', '--experimental-test-module-mocks',
+      '--import', TEST_PRELOAD,
+      ...files,
+    ], { cwd: path.join(__dirname, '../..'), stdio: 'inherit', env: { ...process.env, NODE_ENV: 'test' } });
+    const duration = ((Date.now() - start) / 1000).toFixed(1);
+    results.push({ name: 'test/regression/*.test.js', label: 'Regression', status: r.status, duration, type: 'regression' });
     if (r.status !== 0) allOk = false;
   }
 }

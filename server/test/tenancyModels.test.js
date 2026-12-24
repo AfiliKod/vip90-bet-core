@@ -55,12 +55,13 @@ describe('Tenant and Domain models', () => {
     assert.equal(d.host, 'shop.example.com'); assert.equal(d.purpose, 'player'); assert.equal(d.tls.status, 'none');
     await assert.rejects(Domain.create({ host: 'shop.example.com', tenantId: b._id }), /E11000/);
   });
-  it('domain host rejects scheme, path and spaces; keeps port', async () => {
+  it('domain host rejects scheme, path, spaces and a port (tenant resolution never sees a port)', async () => {
     const t = await Tenant.create({ key: 'hc', name: 'C' });
-    for (const host of ['https://x.example', 'x.example/path', 'a b.example']) {
+    for (const host of ['https://x.example', 'x.example/path', 'a b.example', 'localhost:5173', '127.0.0.1:3302']) {
       await assert.rejects(Domain.create({ host, tenantId: t._id }), /validation/i);
     }
-    assert.equal((await Domain.create({ host: 'localhost:5173', tenantId: t._id })).host, 'localhost:5173');
+    assert.equal((await Domain.create({ host: 'localhost', tenantId: t._id })).host, 'localhost');
+    assert.equal((await Domain.create({ host: '127.0.0.1', tenantId: t._id })).host, '127.0.0.1');
   });
   it('domain requires tenantId', async () => {
     await assert.rejects(Domain.create({ host: 'orphan.example' }), /validation/i);

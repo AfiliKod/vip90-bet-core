@@ -21,7 +21,6 @@ import web3AuthRoutes from './routes/web3Auth.js';
 import socialAuthRoutes from './routes/socialAuth.js';
 import eventsRoutes from './routes/events.js';
 import betsRoutes from './routes/bets.js';
-import usersRoutes from './routes/users.js';
 import transactionsRoutes from './routes/transactions.js';
 import promotionsRoutes from './routes/promotions.js';
 import tournamentsRoutes from './routes/tournaments.js';
@@ -31,6 +30,10 @@ import User from './models/User.js';
 import { enforceAgeGate } from './middleware/ageGate.js';
 import { enforceInhouseSessionLimit } from './middleware/inhouseSessionLimit.js';
 import { enforceInhouseRoundLimits } from './middleware/inhouseRoundLimits.js';
+import { verifyInhouseCallback, createInhouseCallbackVerifier } from './middleware/inhouseCallbackSignature.js';
+import { geoBlockRoutes, GAME_LAUNCH_ROUTES } from './middleware/geoBlock.js';
+import { authenticateRoutes } from './middleware/routeAuth.js';
+import { requireAuth } from './middleware/auth.js';
 import { checkPlayerEligibility } from './services/responsibleGaming.js';
 import helpRoutes from './routes/help.js';
 import inhouseRoutes from './routes/inhouse.js';
@@ -42,7 +45,7 @@ import bankRoutes from './routes/bank.js';
 import analyticsRoutes from './routes/analytics.js';
 import admin2faRoutes from './routes/admin2fa.js';
 import themeRoutes from './routes/theme.js';
-import modulesRoutes from './routes/modules.js';
+import { createModulesRouter } from './routes/modules.js';
 import { createModuleGate } from './middleware/moduleGate.js';
 import { isModuleUsable } from './services/licensing/index.js';
 import currencyRoutes from './routes/currency.js';
@@ -61,15 +64,19 @@ import adminModuleSettingsRoutes from './routes/adminModuleSettings.js';
 import responsibleGamingRoutes, { adminRouter as responsibleGamingAdminRoutes } from './routes/responsibleGaming.js';
 import riskRoutes from './routes/risk.js';
 import healthRoutes from './routes/health.js';
-import { createSeoPublicRouter, createSpaFallback, createSecurityHeaders } from './seo/http.js';
+import { createSeoPublicRouter, createSpaFallback, createSecurityHeaders, createModuleCsp } from './seo/http.js';
 import { getSiteName } from './branding/index.js';
-import { resolveTenantHost } from './middleware/tenantHost.js';
+import { resolveTenantHost, isPlatformRequest } from './middleware/tenantHost.js';
 import { resolveInternalTenant } from './middleware/internalTenant.js';
 import manifestRoutes from './routes/manifest.js';
 import { createHomologationLock } from './middleware/homologationLock.js';
 import { createPlatformRouter } from './platform/routes/index.js';
 import { createPartnerRouter } from './platform/routes/partner.js';
 import { getTenancyMode } from './config/tenancy.js';
+import { extensions, discoverExtensions } from './extensions/index.js';
+import { createUsersRouter } from './routes/users.js';
+
+await discoverExtensions();
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const isProd = process.env.NODE_ENV === 'production';
@@ -92,10 +99,21 @@ try {
 let providerRoutes = null;
 let inhouseProviderProxyRoutes = null;
 let getAllOperatorOrigins = async () => new Set();
+// The wallet-callback signature check CORE runs before its debit layers: the in-house package's own
+// HMAC verifier and Operator model, the same lookup the in-house router runs on its callback route.
+let inhouseCallbackVerifier = null;
 try {
   ({ default: providerRoutes } = await import('./premium/inhouse-provider/engine/routes/index.js'));
   ({ default: inhouseProviderProxyRoutes } = await import('./premium/inhouse-provider/inhouseProviderProxy.js'));
   ({ getAllOperatorOrigins } = await import('./premium/inhouse-provider/engine/services/operatorOriginCache.js'));
+  const { verifySignature } = await import('./premium/inhouse-provider/engine/services/hmacSign.js');
+  const { default: ProviderOperator } = await import('./premium/inhouse-provider/engine/models/Operator.js');
+  inhouseCallbackVerifier = createInhouseCallbackVerifier({
+    verifySignature,
+    findOperator: (operatorKey) => ProviderOperator.findOne({ operatorKey }).select('+walletCallbackSecret').lean(),
+    // The in-house router's operator for `/callback` without a key (inhouseProviderProxy.js).
+    defaultOperatorKey: 'vip90',
+  });
 
   // Modül yüklendi ama zorunlu env değişkenleri eksikse oyunlar sessizce
   // bozuk kalabilir (bkz. PROVIDER_SESSION_SECRET eksikliğinin 20 gün fark
@@ -162,9 +180,44 @@ export const providerCorsOptions = {
 const platformCors = cors(corsOptions);
 const providerCors = cors(providerCorsOptions);
 
-export function createApp() {
+/**
+ * Express `trust proxy` from TRUST_PROXY. Empty: 1 (one hop, the previous fixed value). A
+ * whole number: that many hops. `false`: none. Anything else: a comma-separated list of the
+ * proxy's addresses/CIDRs or Express names (`loopback`, `linklocal`, `uniquelocal`), passed
+ * to Express as is (an invalid entry fails at startup). `true` (trust every hop) is refused:
+ * any client could then choose its IP and, through X-Forwarded-Host, the host and tenant.
+ * @param {string|undefined} raw
+ * @returns {number|boolean|string[]}
+ */
+export function parseTrustProxy(raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return 1;
+  if (/^\d+$/.test(value)) return Number(value);
+  if (value.toLowerCase() === 'false') return false;
+  if (value.toLowerCase() === 'true') {
+    throw new Error('TRUST_PROXY=true trusts every hop; set the proxy address (for example loopback or 10.0.0.2) or a hop count');
+  }
+  return value.split(',').map((part) => part.trim()).filter(Boolean);
+}
+
+/**
+ * @param {object} [opts]
+ * @param {object} [opts.gameRouters] tests: stand-ins for the optional game routers CORE mounts behind
+ *   its player layers (`igames`: the casino aggregator router, `inhouseProvider`: the in-house provider
+ *   proxy router). Defaults to the installed add-ons (null when not installed → 503).
+ * @param {Function|null} [opts.inhouseCallbackVerifier] tests: stand-in for the in-house wallet-callback
+ *   signature check (`(req, { operatorKey }) => boolean`). Defaults to the installed add-on's verifier;
+ *   without one no callback counts as signed, so the CORE debit layers never act.
+ */
+export function createApp({
+  extensionRegistry = extensions,
+  gameRouters: { igames: igamesRouter = igamesRoutes, inhouseProvider: inhouseProviderRouter = inhouseProviderProxyRoutes } = {},
+  inhouseCallbackVerifier: callbackVerifier = inhouseCallbackVerifier,
+} = {}) {
   const app = express();
-  app.set('trust proxy', 1); // Railway / Render reverse proxy arkasında req.protocol doğru olsun
+  // Reverse proxy arkasında req.protocol / req.ip / req.hostname doğru olsun. TRUST_PROXY boşsa
+  // eskisi gibi 1 sekme; origin doğrudan erişilebiliyorsa gerçek proxy adresi verilmelidir (T9.1 F-7).
+  app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
   app.set('etag', 'strong'); // Phase E12
 
   // Kanonik host + HTTPS redirect (Phase B5)
@@ -181,14 +234,27 @@ export function createApp() {
     });
   }
 
-  // Helmet + CSP (Phase B2) — CSP, SEO ayarındaki analytics kimliklerine göre
-  // dinamiktir (seo/http.js); dev'de kapalı (HMR için).
+  // Helmet + base CSP (Phase B2); dev'de CSP kapalı (HMR için). Multi modda
+  // kiracı henüz bilinmediği için SEO ek alan adları burada okunmaz — kiracı
+  // çözümlemesinden sonra createModuleCsp katmanında kiracı bazında uygulanır.
   app.use(createSecurityHeaders({ isProd }));
 
   app.use((req, res, next) => (
     req.path.startsWith('/api/provider/v1') ? providerCors : platformCors
   )(req, res, next));
   app.use(compression({ level: 6, threshold: 1024 })); // Phase E2
+  // Product callback routers need the tenant before any body parser consumes the stream.
+  app.use(resolveInternalTenant());
+  // A suspended or closed tenant keeps the modules' wind-down routes (exits owed to players).
+  app.use(resolveTenantHost({ windDownRoute: (req, tenant) => extensionRegistry.windDownRoute(req.path, tenant) }));
+  // Tenant-scoped SEO analytics CSP extras (multi mode) + product-module CSP sources (cspDirectives hook).
+  app.use(createModuleCsp({ isProd, moduleDirectives: (req) => extensionRegistry.cspDirectives(req) }));
+  app.use('/api', globalLimiter);
+  // Preserve the admin IP boundary even for raw-body extension endpoints.
+  app.use('/api/admin', createAdminIpAllowlist());
+  app.use(extensionRegistry.custodialGate);
+  extensionRegistry.mount(app, 'rawBodyRoutes');
+
   // A3 — logo/favicon/font dosyaları data: URL olarak JSON gövdede taşınır,
   // global 10kb sınırına sığmaz. Yalnızca bu yol için önce (daha büyük
   // limitli) bir parser çalıştırılır; body-parser zaten parse edilmiş
@@ -214,19 +280,24 @@ export function createApp() {
     limit: '100kb',
     verify: (req, _res, buf) => { req.rawBody = buf.toString('utf8'); },
   }));
+  // Module platform routes may declare a larger JSON limit (`platformRoutes[].bodyLimit`, max 1 MB).
+  // Same priority-parser pattern, but only for that exact path and only on the platform host; any
+  // other host or path falls through to the global 10 kB parser below.
+  if (getTenancyMode() === 'multi') {
+    for (const { path, limit } of extensionRegistry.platformBodyLimits?.() ?? []) {
+      const parser = express.json({ limit });
+      app.use(path, (req, res, next) => (
+        isPlatformRequest(req.hostname, { path: req.originalUrl }) ? parser(req, res, next) : next()
+      ));
+    }
+  }
   app.use(express.json({ limit: '10kb' })); // Phase B3
   app.use(express.urlencoded({ extended: false, limit: '10kb' }));
   app.use(mongoSanitize()); // Phase B12
   app.use(cookieParser());
-  app.use(resolveInternalTenant());
-  app.use(resolveTenantHost());
-
   // İP-8 — tenant-aware PWA manifest. Must stay above express.static so the
   // build-time manifest from client/dist never shadows the per-tenant one.
   app.use(manifestRoutes);
-
-  // Global rate limit (Phase B1)
-  app.use('/api', globalLimiter);
 
   // HOMOLOGATION_MODE=true: payment and withdrawal routes answer 403 before any
   // handler runs (middleware/homologationLock.js). No-op when the flag is off.
@@ -270,8 +341,7 @@ export function createApp() {
   // platform host (tenantHost applies the same host rule before this point).
   if (getTenancyMode() === 'multi') {
     const consoleDist = join(__dirname, '../../console/dist');
-    const platformHost = String(process.env.PLATFORM_HOST || '').trim().toLowerCase().replace(/:(?:80|443)$/, '');
-    const isPlatformHost = (req) => !platformHost || String(req.hostname || '').toLowerCase().replace(/:(?:80|443)$/, '') === platformHost;
+    const isPlatformHost = (req) => isPlatformRequest(req.hostname, { path: '/console' });
     if (isProd && existsSync(consoleDist)) {
       app.use('/console', (req, res, next) => {
         if (!isPlatformHost(req)) return res.status(404).json({ error: 'NOT_FOUND', message: 'Not found' });
@@ -291,28 +361,45 @@ export function createApp() {
   // Kurulum sihirbazı (K2) — ilk açılışta terminal gerektirmeden kurulabilsin
   app.use('/install', installRoutes);
 
-  // ADMIN_ALLOWED_IPS tanımlıysa /api/admin/* yalnız o IP/CIDR'lerden (varsayılan kapalı)
-  app.use('/api/admin', createAdminIpAllowlist());
+  // Parsed module routers precede CORE route fallbacks.
+  extensionRegistry.mount(app, 'routes');
   app.use('/api/auth', authRoutes);
   app.use('/api/staff/auth', staffAuthRoutes);
   app.use('/api/staff/auth/2fa', staff2faRoutes);
   if (getTenancyMode() === 'multi') {
-    app.use('/api/platform', createPlatformRouter());
-    app.use('/api/partner', createPartnerRouter());
+    app.use('/api/platform', (req, res, next) => {
+      if (!isPlatformRequest(req.hostname, { path: req.originalUrl })) return res.status(404).json({ error: 'NOT_FOUND', message: 'Not found' });
+      return next();
+    }, createPlatformRouter(extensionRegistry));
+    app.use('/api/partner', (req, res, next) => {
+      if (!isPlatformRequest(req.hostname, { path: req.originalUrl })) return res.status(404).json({ error: 'NOT_FOUND', message: 'Not found' });
+      return next();
+    }, createPartnerRouter());
   } else {
     app.use('/api/platform', (req, res) => res.status(404).json({ error: 'NOT_FOUND', message: 'Platform API is only available in multi-tenant mode' }));
     app.use('/api/partner', (req, res) => res.status(404).json({ error: 'NOT_FOUND', message: 'Partner API is only available in multi-tenant mode' }));
   }
   app.use('/api/auth/wallet', web3AuthRoutes);
   app.use('/api/auth', socialAuthRoutes);
-  app.use('/api/users', usersRoutes);
+  app.use('/api/users', createUsersRouter(extensionRegistry));
   app.use('/api/transactions', transactionsRoutes);
   app.use('/api/promotions', promotionsRoutes);
   app.use('/api/tournaments', tournamentsRoutes);
   app.use('/api/admin', adminRoutes);
-  if (igamesRoutes) {
-    // 18+ kapısı, Igames (Slikair) launch ucunda da geçerli (2026-10-08).
-    app.use('/api/igames', enforceAgeGate(), igamesRoutes);
+  // Player layers in front of the game routers CORE mounts (the casino aggregator and the in-house
+  // provider). Those routers authenticate inside, per route, so a CORE layer in front of them saw an
+  // anonymous request and skipped: until this was fixed the 18+ gate never ran on a launch and the
+  // in-house session ceiling never began a session there. `launchAuth` authenticates the launch routes
+  // (GAME_LAUNCH_ROUTES) first, once per request (an anonymous launch still answers 401, never 403);
+  // every other route under the mounts passes untouched to the router: the provider's HMAC-signed
+  // callback (no session), closing a game (never blocked), catalogue and staff routes.
+  // Geo-block (compliance policy `geoBlock`, action `play`) on the same launches; the in-house launch
+  // is where the in-house provider session is created (its launch token is issued only here).
+  const launchAuth = (mount) => authenticateRoutes({ paths: GAME_LAUNCH_ROUTES[mount], authenticate: requireAuth });
+  const geoBlockLaunch = (mount) => geoBlockRoutes('play', { paths: GAME_LAUNCH_ROUTES[mount], authenticate: requireAuth });
+  if (igamesRouter) {
+    // 18+ gate on the Igames launch (2026-10-08; enforced since the launch is authenticated first).
+    app.use('/api/igames', launchAuth('/api/igames'), enforceAgeGate(), geoBlockLaunch('/api/igames'), igamesRouter);
   } else {
     app.use('/api/igames', (req, res) => res.status(503).json({ error: 'MODULE_NOT_INSTALLED', message: 'Igames Casino entegrasyonu bu kurulumda mevcut değil.' }));
   }
@@ -359,21 +446,33 @@ export function createApp() {
   const requireInhouseGames = createModuleGate({ isUsable: isModuleUsable, moduleId: 'inhouse-games' });
   const requireCryptoPayment = createModuleGate({ isUsable: isModuleUsable, moduleId: 'crypto-payment' });
   const requireKycVerification = createModuleGate({ isUsable: isModuleUsable, moduleId: 'kyc-verification' });
-  app.use('/api/modules', modulesRoutes); // herkese açık — istemci menü/yönlendirme
+  app.use('/api/modules', createModulesRouter(extensionRegistry)); // herkese açık — istemci menü/yönlendirme
   app.use('/api/events', requireBetting, eventsRoutes);
   app.use('/api/bets', requireBetting, betsRoutes);
   app.use('/api/casino', requireCasinoContent, casinoRoutes);
-  if (inhouseProviderProxyRoutes) {
-    // Katman sırası önemli:
-    //  1. enforceAgeGate            18+ onay kaydı yoksa oyun açılmaz
-    //                              (oturumsuz /callback HMAC'ten geçer → atlanır)
-    //  2. enforceInhouseSessionLimit her turda oturum tavanı + tur sayacı
-    //  3. enforceInhouseRoundLimits her turda sorumlu oyuncu limitleri
-    //                              (daha önce YALNIZCA launch'ta ölçülüyordu)
+  if (inhouseProviderRouter) {
+    // Layer order matters (refusals before side effects):
+    //  0. launchAuth                 authenticates /launch once, so the layers below see the player
+    //                                (anonymous /launch → 401; the HMAC /callback is not authenticated)
+    //  1. enforceAgeGate             no 18+ consent record → the game does not open (403
+    //                                AGE_CONFIRMATION_REQUIRED); requests without a player pass
+    //  2. geoBlockLaunch             `play` geo-block on /launch (reuses the authentication above)
+    //  3. verifyInhouseCallback      checks the wallet callback's HMAC signature (the add-on's own
+    //                                verifier) and marks a signed callback; never answers itself
+    //  4. enforceInhouseSessionLimit begins/continues the session when /launch succeeds; on every
+    //                                SIGNED debit callback checks the ceiling and counts the round
+    //  5. enforceInhouseRoundLimits  responsible-gaming limits on every SIGNED debit callback
+    //                                (previously measured ONLY at launch)
+    // The debit layers act only on a callback marked by 3: an unsigned request naming another
+    // player must not touch that player's session. The session begin waits for the router's
+    // success response, so a launch refused anywhere (here or in the router) begins no session.
     app.use(
       '/api/inhouse-provider',
       requireInhouseGames,
+      launchAuth('/api/inhouse-provider'),
       enforceAgeGate(),
+      geoBlockLaunch('/api/inhouse-provider'),
+      verifyInhouseCallback({ verify: callbackVerifier }),
       enforceInhouseSessionLimit(),
       enforceInhouseRoundLimits({
         checkEligibility: checkPlayerEligibility,
@@ -381,7 +480,7 @@ export function createApp() {
           $or: [{ _id: externalPlayerId }, { username: externalPlayerId }],
         }).select('_id').lean(),
       }),
-      inhouseProviderProxyRoutes,
+      inhouseProviderRouter,
     );
   } else {
     app.use('/api/inhouse-provider', (req, res) => res.status(503).json({ error: 'MODULE_NOT_INSTALLED', message: 'In-house oyun provider\'ı bu kurulumda mevcut değil.' }));

@@ -1,12 +1,17 @@
 import mongoose from 'mongoose';
 import { registerTenantIndexes } from '../tenancy/indexRegistry.js';
 import { defineTenantModel } from '../tenancy/models.js';
+import { getTenancyMode } from '../config/tenancy.js';
+
+// Single mode keeps the global unique; multi mode relies on the tenant compound below
+// (migration tenancy-008-seed-unique-per-tenant drops the old index).
+const globalUnique = getTenancyMode() === 'single' ? { unique: true } : {};
 
 const schema = new mongoose.Schema({
   tenantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant', required: false, index: true, immutable: true },
   // Room info
-  name: { type: String, required: true, unique: true },
-  slug: { type: String, required: true, unique: true, lowercase: true },
+  name: { type: String, required: true, ...globalUnique },
+  slug: { type: String, required: true, ...globalUnique, lowercase: true },
   description: { type: String, default: '' },
   icon: { type: String, default: '💬' },
   color: { type: String, default: '#7c3aed' },

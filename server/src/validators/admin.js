@@ -54,6 +54,15 @@ export const forfeitBonusSchema = z.object({
   requestId: z.string().uuid(),
 });
 
+// Crypto deposits held by wallet screening (controllers/cryptoScreeningHolds.js).
+export const releaseScreeningHoldSchema = z.object({
+  note: z.string().trim().max(500).optional(),
+}).default({});
+
+export const returnScreeningHoldSchema = z.object({
+  reason: z.string().trim().min(1).max(500),
+});
+
 const THEME_TOKEN_IDS = THEME_TOKEN_DEFINITIONS.map(t => t.id);
 
 export const updateThemeSchema = z.object({

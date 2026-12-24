@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { readSecretSync } from '../config/secrets.js';
 import { getAuthState } from '../middleware/auth.js';
 import { getTenancyMode } from '../config/tenancy.js';
 import { getStaffAuthState, verifyStaffAccess } from './staffSession.js';
@@ -35,10 +36,10 @@ function matchesHandshakeTenant(payload, tenantId) {
 export async function verifySocketUser(token) {
   if (typeof token !== 'string' || !token) return null;
   let payload;
-  try { payload = jwt.verify(token, process.env.JWT_SECRET); } catch { return null; }
+  try { payload = jwt.verify(token, readSecretSync('JWT_SECRET')); } catch { return null; }
   if (!playerPayloadIsValid(payload)) return null;
   try {
-    const state = await getAuthState(payload.id);
+    const state = await getAuthState(payload.id, { minVersion: payload.tokenVersion ?? 0 });
     if (state.isSeed || state.revoked) return null;
     if ((payload.tokenVersion ?? 0) !== state.version) return null;
   } catch {
@@ -53,7 +54,7 @@ export async function verifySocketStaff(token) {
   try { payload = verifyStaffAccess(token); } catch { return null; }
   if (payload.aud !== 'staff' || payload.typ !== 'staff' || !payload.sub) return null;
   try {
-    const state = await getStaffAuthState(payload.sub);
+    const state = await getStaffAuthState(payload.sub, { minVersion: payload.tv ?? 0 });
     if (state.revoked || (payload.tv ?? 0) !== state.version) return null;
     const hasOtp = Array.isArray(payload.amr) && payload.amr.includes('otp');
     if (getTenancyMode() === 'multi') return hasOtp ? payload : null;

@@ -214,13 +214,14 @@ Live game rooms (`t:<tenantId>:live:<gameId>`) and chat rooms (`t:<tenantId>:cha
 
 ### Pool and scoring
 - Pool = guaranteed amount + entries × (entry fee × contribution % + boost per entry), capped by the pool cap when it is set. A free tournament grows through the boost.
-- Scoring: `wager` (amount staked), `wins` (amount won), `odds` (sports only: odds of each winning bet × 100). Only play after the player joined, inside the window, in the tournament currency and above the minimum bet/odds counts. Seed users never score.
+- Scoring: `wager` (amount staked), `wins` (amount won), `odds` (sports only: odds of each winning bet × 100). Only play after the player joined, inside the window, in the tournament currency and above the minimum bet/odds counts. Seed users never score. Casino play includes the settled rounds product modules report (see Noncustodial operators below).
 - Prize table: percentages per place (default 30, 20, 12, 8, 6, then 4.8 × 5). Ties share the prizes of the places they cover; unused places are redistributed; the rounding remainder goes to first place.
 
 ### Lifecycle and money
 - draft → published → finished → settled, or cancelled. Once published or joined, only title, description, image, end time and capacity can change.
 - Money moves only at three points, each in one Mongo transaction with an idempotency key: a paid join (`tournament_entry`), **Pay prizes** (`tournament_prize`, one per winner), **Cancel and refund** (`tournament_refund`). At the end time the job marks winners `pending`; nothing is paid until an admin presses **Pay prizes**.
 - Joins respect responsible-gaming limits and the player's balance.
+- **Noncustodial operators** (a product module sets the tenant's mode to `noncustodial`): prizes and refunds are handed to the module's `rewardPayout` hook instead of the platform balance, with the same idempotency key ([Reward payouts](13-product-module-api.md#reward-payouts)); **Pay prizes** answers `payouts: { delivered, failed }`, and a failed delivery is retried every minute and listed at `GET /api/admin/reward-payouts` (Engagement → Reward payouts). Paid entries are refused there (`409 PAID_ENTRY_UNAVAILABLE`): tournaments are free-roll by design. The tournament editor hides the entry-fee and pool-contribution fields for such a tenant and explains why; `GET /api/admin/tournaments` returns `rewards: { noncustodial, unavailable: [{ id, title, reason }] }`, and the page lists the tenant's draft, published or finished tournaments that still charge an entry fee with a warning (nothing is changed; editing one keeps its fee). The promotion editor does the same for deposit-match promotions (`GET /api/admin/promotions` → `rewards`, reason `DEPOSIT_MATCH_UNAVAILABLE`). Casino tournaments also score the module's settled rounds, which the module reports to CORE once per round ([Module casino rounds](13-product-module-api.md#module-casino-rounds)): same window, join time and minimum bet; a module currency counts when it is the tournament currency or is mapped to it in the platform module currency table.
 
 ### Demo mode
 With `DEMO_DATA=true`, the page shows a demo panel. Demo tournaments take seed users as players (**Add demo players**), simulate their play every minute and, at the end time, assign winners and losers automatically without writing any ledger row. Real players join demo tournaments for free. **Demo autopilot** keeps one running and two upcoming demo tournaments. Load demo users first (Demo Data → Users).
@@ -228,6 +229,39 @@ With `DEMO_DATA=true`, the page shows a demo panel. Demo tournaments take seed u
 ### Endpoints
 Player: `GET /api/tournaments?phase=running|upcoming|finished`, `GET /api/tournaments/:id`, `GET /api/tournaments/:id/me`, `POST /api/tournaments/:id/join`.
 Admin (`admin:settings:*`): `GET|POST /api/admin/tournaments`, `GET|PATCH|DELETE /api/admin/tournaments/:id`, `POST /api/admin/tournaments/:id/{publish,end,refresh,settle,cancel,demo-players}`, `POST /api/admin/tournaments/demo/autopilot`.
+
+## Reward payouts
+
+Engagement → **Reward payouts** (`/admin/reward-payouts`, shown in the menu only when the tenant's product mode is
+`noncustodial`) lists the rewards CORE handed to the product module's `rewardPayout` hook: tournament prizes and
+refunds and promotion bonuses ([Reward payouts](13-product-module-api.md#reward-payouts)). A status filter (all,
+failed, pending, delivering, paid) with a count per status, the last error and the next automatic attempt of a
+failed payout, and a **Retry now** action for pending and failed payouts (`POST /api/admin/reward-payouts/:id/retry`).
+Reading needs `admin:transactions:read`, retrying `admin:transactions:write`.
+
+## Wallet screening settings
+
+Compliance → **Wallet screening** (`/admin/compliance?tab=screening`) shows the operator's screening provider, the
+screening mode (off, report only, enforce) and a misconfiguration, if any; and for TRON (TRC20) addresses whether
+the provider can screen them (with the reason when it cannot), the effective rule (monitor or enforce) with its
+source and the API's warning. The operator's own TRON rule is chosen there: **Monitor** (unscreened TRON addresses
+are logged and let through) or **Enforce** (refused like a provider outage), saved to the operator policy
+(`PUT /api/admin/compliance/policy`, the other rules kept). **Enforce** is selectable only when the provider can
+screen TRON; a refusal by the API is shown with its message. Reading needs `admin:settings:read`, saving
+`admin:settings:write`. Confirm TRON coverage with the screening vendor before go-live
+([TRON (TRC20)](14-compliance-policy.md#tron-trc20)).
+
+## Wallet screening holds
+
+Wallet → **Screening holds** (`/admin/wallet?tab=screening`) lists the crypto deposits whose source wallet was
+screened out (`screening_held`, [Wallet screening](14-compliance-policy.md#wallet-screening)), with the released
+and returned ones under their own filters. **Release** (optional note) credits the deposit as a normal deposit;
+**Return** (reason required) records that it is refused and never credits it; sending the USDT back on chain is
+the operator's own step. Both actions are idempotent, need `admin:transactions:write` and are written to the audit
+log (`CRYPTO_SCREENING_HOLD_RELEASE`, `CRYPTO_SCREENING_HOLD_RETURN`).
+
+**Noncustodial operators:** the manual balance form of the user slide-over is replaced by a notice, and the server
+refuses manual balance changes and bonus forfeits there (`410 CUSTODIAL_DISABLED`): the player's money is on chain.
 
 ## Emergency staff recovery — `scripts/staff-recover.mjs`
 
