@@ -18,6 +18,13 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Modül CSP kaynaklı sayfalarda COOP cüzdan açılır pencerelerine izin verir
+
+**Düzeltildi**
+- Yanıtlar helmet'in varsayılan `Cross-Origin-Opener-Policy: same-origin` başlığını taşıyordu; NC kiracısında Privy üzerinden gelen Coinbase Wallet ve Base Account SDK'ları açılır pencerelerinin açan sayfayla bağını koparan bu değerle çalışmadıklarını logluyordu. Ürün modülünün CSP kaynaklarını (`cspDirectives`, NC'de Privy / WalletConnect / Pimlico / kiracı RPC'si) alan sayfa artık `same-origin-allow-popups` ile sunulur (`server/src/seo/http.js` `createModuleCsp`, `MODULE_PAGE_OPENER_POLICY`). Diğer her yanıt (modülsüz kiracı, platform host'u, `/api`, yalnız SEO analytics host'larının genişlettiği sayfa, geliştirme ortamı) `same-origin` kalır.
+
+**Operatör için:** yapılandırma yok. `docs/product/13-product-module-api.md` → Module CSP sources.
+
 ### İstemcinin iptal ettiği istek 500 "stream is not readable" olarak loglanmaz
 
 **Düzeltildi**

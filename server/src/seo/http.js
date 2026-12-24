@@ -257,6 +257,14 @@ export function createSecurityHeaders({
   };
 }
 
+/**
+ * Cross-Origin-Opener-Policy of a page that carries product-module CSP sources. Helmet's default `same-origin`
+ * cuts a popup off from its opener, and the wallet sign-in a module loads through those sources (a wallet SDK
+ * popup that reports back with `postMessage`) needs that link: its vendors ask for `same-origin-allow-popups`.
+ * Every other response keeps `same-origin`.
+ */
+export const MODULE_PAGE_OPENER_POLICY = 'same-origin-allow-popups';
+
 /** Most distinct post-tenant policies kept compiled (one per tenant SEO/RPC combination). */
 const MODULE_CSP_CACHE_LIMIT = 256;
 
@@ -267,6 +275,8 @@ const MODULE_CSP_CACHE_LIMIT = 256;
  * Mounted after `resolveTenantHost`, inside `runWithTenant`. When neither the tenant's SEO config
  * nor an entitled module adds sources (or on `/api/*` or platform host without a tenant), the
  * response keeps the earlier base policy. Dev has no CSP, so nothing is added there.
+ * A page that gets module sources is also served with COOP {@link MODULE_PAGE_OPENER_POLICY}; every other
+ * response keeps helmet's `same-origin`.
  * @param {{ isProd: boolean, store?: object, moduleDirectives?: (req) => Promise<Record<string, string[]>>, getTenancyMode?: () => 'single'|'multi' }} options
  */
 export function createModuleCsp({
@@ -301,6 +311,7 @@ export function createModuleCsp({
         middleware = helmet.contentSecurityPolicy({ directives: d });
         cache.set(key, middleware);
       }
+      if (hasModuleExtras) res.setHeader('Cross-Origin-Opener-Policy', MODULE_PAGE_OPENER_POLICY);
       return middleware(req, res, next);
     } catch (error) { return next(error); }
   };

@@ -298,6 +298,11 @@ cspDirectives: async (tenant) => ({
   with the lean tenant. The answer may differ per tenant (each tenant's own RPC origin). `null` adds nothing.
 - **Scope.** Page (non-`/api`) responses in production. Without a contribution the policy is exactly CORE's;
   development sends no CSP. Responses CORE refuses before the tenant is known keep the base policy.
+- **Opener policy.** A page that carries module sources is served with
+  `Cross-Origin-Opener-Policy: same-origin-allow-popups` (`MODULE_PAGE_OPENER_POLICY`): wallet SDKs a module
+  loads through those sources (Coinbase Wallet / Base Account popups, for example) report back to their opener
+  and stop working under helmet's `same-origin`. Every other response (other tenants, the platform host,
+  `/api`, pages whose policy only SEO analytics hosts extend, development) keeps `same-origin`.
 
 ## Reward payouts
 
