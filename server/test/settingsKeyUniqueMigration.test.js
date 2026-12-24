@@ -15,7 +15,10 @@ describe('tenancy-014 settings key_1', () => {
   let coll;
   before(async () => {
     if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
-    await mongoose.connect(TEST_MONGO_URI);
+    // autoIndex off: the Setting model is compiled under TENANCY_MODE=single (unique key_1) by the first test, and
+    // its background index build could recreate the unique key_1 while the migration rebuilds it non-unique.
+    // Every index this file needs is created by hand.
+    await mongoose.connect(TEST_MONGO_URI, { autoIndex: false });
     await mongoose.connection.dropDatabase();
     coll = mongoose.connection.db.collection('settings');
   });
