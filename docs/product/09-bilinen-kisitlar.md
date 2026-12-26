@@ -1,13 +1,29 @@
 # Known Limitations
 
+**Last verified:** 2026-10-08 against commit `n/a` (verification predates this repository's public history)
+**Next verification:** 2027-04-08
+**Owner:** repository maintainers (`@AfiliKod`)
+
+## Freshness and maintenance convention
+
+- **Header:** every verification pass updates **Last verified** using the fixed format `Last verified: <date> against <commit>` (the commit whose tree was read), advances **Next verification** by 6 months, and adds a line to the verification log below.
+- **Freshness rule:** this document is trusted until **Next verification**. Past that date it is stale: treat every open item below as unverified until a pass updates the header, even though the prose stays in place.
+- **Owner:** the repository maintainers own the schedule; any contributor may re-verify in a PR that updates the header and the log.
+- **Resolved items:** when an item is fixed, retitle its heading to `<item> — RESOLVED <date>` and keep a one-line outcome (what changed and where it is tested). Do not delete the section while another document links its anchor; delete only items that were never limitations or have no inbound anchor and no historical value.
+- **Splitting:** keep one file. Commercial scope, ledger, i18n and deploy notes are short enough to share a path, and other documents link headings in this file; split only when one topic starts changing independently often enough to cause unrelated diff churn.
+
+### Verification log
+
+- 2026-10-08 — i18n coverage and deploy notes re-measured; SMS sender screen, referral settings and add-on `sourceId` resolved.
+- 2026-10-03 — documentation audit, then updated after the code fixes of internal PR #132; items marked RESOLVED 2026-10-03 were checked in the core code; where a fix lives in an add-on submodule (`server/src/premium/*`, not checked out in the documentation worktree) it is stated from the fix reports and was not re-read here.
+- 2026-09-17 — verification after the PAM/Risk-Fraud Completion plan.
+
 ## 1.2.0 Current Limitations
 
 - Capacity measurement exists; there is no horizontal scaling, traffic distribution, or automatic intervention when a threshold is exceeded.
 - `ProviderFeeSchedule` calculates daily fees only from positive GGR of casino-round providers. There is no `providerFees` source for sports or other provider types.
 - Verified chargeback intake comes from Slikair notifications; no equivalent source exists for another payment provider.
 - A provider schedule's monthly minimum fee is not applied to the daily NGR total; it is contract information.
-
-_Last verified: 2026-10-08 (i18n coverage and deploy notes re-measured; SMS sender screen, referral settings and add-on `sourceId` resolved); before that 2026-10-03 (documentation audit, then updated after the code fixes of internal PR #132; earlier verification 2026-09-17 after the PAM/Risk-Fraud Completion plan). Items below marked RESOLVED 2026-10-03 were checked in the core code; where a fix lives in an add-on submodule (`server/src/premium/*`, not checked out in the documentation worktree) it is stated from the fix reports and was not re-read here._
 
 This document lists features that are **defined but not end-to-end connected** or **partially functional** in the codebase. The goal is for the operator to be aware of this before encountering a situation where "I see a field/service in the panel but the behavior isn't what I expected." Each item has been verified by reading the relevant code.
 
