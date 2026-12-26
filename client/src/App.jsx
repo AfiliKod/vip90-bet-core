@@ -20,14 +20,18 @@ import CurrencyLoader from './utils/CurrencyLoader.jsx';
 import GuestRoute from './components/GuestRoute';
 import ToastSystem from './components/ToastSystem';
 import AgeGateHost from './components/games/AgeGateHost';
+import Navbar from './components/Navbar';
+import BottomNav from './components/BottomNav';
 import Layout from './components/Layout';
-import { SiteChrome, ShellMain } from './shell/AppShell.jsx';
+import { isRedesign } from './playerUi.js';
+import { SiteChrome as ShellChrome, ShellMain } from './shell/AppShell.jsx';
 import RouteErrorBoundary from './shell/RouteErrorBoundary.jsx';
 import { PWAUpdateBanner } from './components/PWAComponents.jsx';
 
 // Phase E3: Code splitting — initial bundle'dan büyük sayfalar lazy
-// /login uses the redesigned AuthPage (same authStore contracts). pages/Login.jsx is kept.
-const Login = lazy(() => import('./pages/redesign/AuthPage'));
+const Login = lazy(() => import('./pages/Login'));
+// Redesign only (VITE_PLAYER_UI=redesign, playerUi.js): same authStore contracts.
+const AuthPage = lazy(() => import('./pages/redesign/AuthPage'));
 const AuthCallback = lazy(() => import('./pages/AuthCallback'));
 const Bahis = lazy(() => import('./pages/Bahis'));
 const Live = lazy(() => import('./pages/Live'));
@@ -68,11 +72,12 @@ const AdminPersonalization = lazy(() => import('./pages/admin/Personalization'))
 const IgamesGame = lazy(() => import('./pages/IgamesGame'));
 const InhouseGameLauncher = lazy(() => import('./pages/games/InhouseGameLauncher'));
 const HomePage = lazy(() => import('./pages/HomePage'));
-// Redesign (docs/DESIGN-SYSTEM.md). `/` is the demo lobby: the previous
-// sports/casino landing (pages/LandingPage.jsx) depends on premium add-ons and
-// on the winners ticker, which the demo must not show. The file is kept.
-// Not lazy: `/` is the usual entry page (no extra chunk round trip).
-import LobbyPage from './pages/redesign/LobbyPage';
+// Not lazy: `/` is the usual entry page, and a separate chunk added a
+// request round trip before the first slide (the LCP image) could start.
+import LandingPage from './pages/LandingPage';
+// Redesign pages (docs/DESIGN-SYSTEM.md), used only with VITE_PLAYER_UI=redesign.
+// There `/` is the demo lobby instead of LandingPage.
+const LobbyPage = lazy(() => import('./pages/redesign/LobbyPage'));
 const CatalogPage = lazy(() => import('./pages/redesign/CatalogPage'));
 const CatalogDetailPage = lazy(() => import('./pages/redesign/CatalogDetailPage'));
 const AccountPage = lazy(() => import('./pages/redesign/AccountPage'));
@@ -95,8 +100,24 @@ const Contact = lazy(() => import('./pages/company/Contact'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 function PageLoader() {
+  return isRedesign ? <ShellPageLoader /> : <ClassicPageLoader />;
+}
+
+function ClassicPageLoader() {
+  return (
+    <div className="min-h-screen flex items-center justify-center" style={{ background: '#05080f' }}>
+      <div className="text-center">
+        <div className="inline-block w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
+        <p className="text-xs mt-3" style={{ color: '#8899bb' }}>Yükleniyor...</p>
+      </div>
+    </div>
+  );
+}
+
+function ShellPageLoader() {
   const { t } = useTranslation();
   return (
     <div className="min-h-[50vh] flex items-center justify-center" role="status">
@@ -108,9 +129,34 @@ function PageLoader() {
   );
 }
 
-// Player chrome (shell/AppShell.jsx) — the admin panel keeps its own
-// AdminLayout; SiteChrome and ShellMain render nothing extra under /admin.
-// Routes an extension marks hideSiteChrome render without it too.
+// Admin rotalarında müşteri Navbar/BottomNav gizlenir: admin shell'in
+// kendi üst barı var, mobilde çift üst bar + alt bar çakışması düzeltilir.
+function ClassicChrome() {
+  const { pathname } = useLocation();
+  if (pathname.startsWith('/admin') || extensions.hideSiteChrome(pathname)) return null;
+  return (
+    <>
+      <Navbar />
+      <BottomNav />
+    </>
+  );
+}
+
+// Redesign: player chrome from shell/AppShell.jsx (nothing extra under /admin
+// or on extension routes marked hideSiteChrome); route content goes in <main>.
+const SiteChrome = isRedesign ? ShellChrome : ClassicChrome;
+function RouteFrame({ children }) {
+  if (!isRedesign) return children;
+  return <ShellMain><RouteErrorBoundary>{children}</RouteErrorBoundary></ShellMain>;
+}
+
+/**
+ * A redesign-only route (`ui="redesign"`) answers with the 404 page in the
+ * classic UI; the route manifest leaves it out there, so the server says 404 too.
+ */
+function redesignOnly(element) {
+  return isRedesign ? element : <Layout noSidebar><Suspense fallback={<PageLoader />}><NotFound /></Suspense></Layout>;
+}
 
 /** Eski yolu yeni yola taşır; query string ve hash korunur. */
 function LegacyRedirect({ to }) {
@@ -171,19 +217,22 @@ export default function App() {
       <AgeGateHost />
       <PWAUpdateBanner />
       <SiteChrome />
-      <ShellMain>
-      <RouteErrorBoundary>
+      <RouteFrame>
       <Routes>
         {extensions.routeGroups().map(({ path, element }) => (
           <Route key={path} path={path} element={<Suspense fallback={<PageLoader />}>{element}</Suspense>} />
         ))}
-        <Route path="/login" element={<GuestRoute><Layout><Suspense fallback={<PageLoader />}><Login /></Suspense></Layout></GuestRoute>} />
+        <Route path="/login" element={isRedesign
+          ? <GuestRoute><Layout><Suspense fallback={<PageLoader />}><AuthPage /></Suspense></Layout></GuestRoute>
+          : <GuestRoute><Suspense fallback={<PageLoader />}><Login /></Suspense></GuestRoute>} />
         <Route path="/auth/callback" element={<Suspense fallback={<PageLoader />}><AuthCallback /></Suspense>} />
-        <Route path="/" element={<Layout><LobbyPage /></Layout>} />
-        <Route path="/catalog" element={<Layout><Suspense fallback={<PageLoader />}><CatalogPage /></Suspense></Layout>} />
-        <Route path="/catalog/:slug" element={<Layout><Suspense fallback={<PageLoader />}><CatalogDetailPage /></Suspense></Layout>} />
-        <Route path="/account" element={<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><AccountPage /></Suspense></Layout></ProtectedRoute>} />
-        <Route path="/help-center" element={<Layout><Suspense fallback={<PageLoader />}><HelpCenterPage /></Suspense></Layout>} />
+        <Route path="/" element={isRedesign
+          ? <Layout><Suspense fallback={<PageLoader />}><LobbyPage /></Suspense></Layout>
+          : <Layout><Suspense fallback={<PageLoader />}><LandingPage /></Suspense></Layout>} />
+        <Route path="/catalog" ui="redesign" element={redesignOnly(<Layout><Suspense fallback={<PageLoader />}><CatalogPage /></Suspense></Layout>)} />
+        <Route path="/catalog/:slug" ui="redesign" element={redesignOnly(<Layout><Suspense fallback={<PageLoader />}><CatalogDetailPage /></Suspense></Layout>)} />
+        <Route path="/account" ui="redesign" element={redesignOnly(<ProtectedRoute><Layout><Suspense fallback={<PageLoader />}><AccountPage /></Suspense></Layout></ProtectedRoute>)} />
+        <Route path="/help-center" ui="redesign" element={redesignOnly(<Layout><Suspense fallback={<PageLoader />}><HelpCenterPage /></Suspense></Layout>)} />
         <Route path="/sports-betting" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><Bahis /></Suspense></ModuleGate></Layout>} />
         <Route path="/live-betting" element={<Layout><ModuleGate module="betting"><Suspense fallback={<PageLoader />}><Live /></Suspense></ModuleGate></Layout>} />
         {/* Eski Türkçe yollar (1.5.4 öncesi): yer imleri ve kayıtlı slider/kampanya linkleri ölü kalmasın.
@@ -299,10 +348,9 @@ export default function App() {
         {/* Eşleşmeyen yol: ana sayfaya sessizce yönlendirmek yerine 404 sayfası.
             HTTP durumunu SUNUCU verir (server/src/seo/http.js + client/dist/routes.json,
             build'de bu dosyadan türetilir); burada yalnız o yanıt gösterilir. */}
-        <Route path="*" element={<Layout noSidebar><Suspense fallback={<PageLoader />}><NotFoundPage /></Suspense></Layout>} />
+        <Route path="*" element={<Layout noSidebar><Suspense fallback={<PageLoader />}>{isRedesign ? <NotFoundPage /> : <NotFound />}</Suspense></Layout>} />
       </Routes>
-      </RouteErrorBoundary>
-      </ShellMain>
+      </RouteFrame>
     </BrowserRouter>
     </>
   );

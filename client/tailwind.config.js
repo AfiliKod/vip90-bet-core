@@ -4,8 +4,10 @@ export default {
   theme: {
     extend: {
       // Design tokens live in src/ds/tokens.css (RGB channels → opacity modifiers work).
-      // Legacy names (bg-*, text-*, success, …) point at the same variables, so
-      // pages that predate the redesign follow the new palette without edits.
+      // Legacy names (bg-*, text-*, success, …) read the --ui-* layer in
+      // index.css: the classic palette by default, the design tokens with
+      // VITE_PLAYER_UI=redesign (playerUi.js), so pages that predate the
+      // redesign follow whichever interface is built.
       colors: {
         ds: {
           bg: 'rgb(var(--ds-bg) / <alpha-value>)',
@@ -28,30 +30,32 @@ export default {
           'accent-soft': 'var(--ds-accent-soft)',
         },
         bg: {
-          deep: 'rgb(var(--ds-bg) / <alpha-value>)',
-          base: 'rgb(var(--ds-bg) / <alpha-value>)',
-          card: 'rgb(var(--ds-surface) / <alpha-value>)',
-          hover: 'rgb(var(--ds-surface-2) / <alpha-value>)',
+          deep: 'rgb(var(--ui-bg-deep) / <alpha-value>)',
+          base: 'rgb(var(--ui-bg-base) / <alpha-value>)',
+          card: 'rgb(var(--ui-bg-card) / <alpha-value>)',
+          hover: 'rgb(var(--ui-bg-hover) / <alpha-value>)',
         },
         primary: { DEFAULT: 'var(--color-primary)', dark: 'var(--color-primary-dark)' },
         accent: 'var(--color-accent)',
-        success: 'rgb(var(--ds-success) / <alpha-value>)',
-        danger: 'rgb(var(--ds-danger) / <alpha-value>)',
-        warning: 'rgb(var(--ds-warning) / <alpha-value>)',
-        info: 'rgb(var(--ds-info) / <alpha-value>)',
-        live: 'rgb(var(--ds-danger) / <alpha-value>)',
+        // Text on a bg-primary fill: white in the classic UI, --ds-on-accent in the redesign.
+        'on-primary': 'rgb(var(--ui-on-primary) / <alpha-value>)',
+        success: 'rgb(var(--ui-success) / <alpha-value>)',
+        danger: 'rgb(var(--ui-danger) / <alpha-value>)',
+        warning: 'rgb(var(--ui-warning) / <alpha-value>)',
+        info: 'rgb(var(--ui-info) / <alpha-value>)',
+        live: 'rgb(var(--ui-danger) / <alpha-value>)',
         text: {
-          1: 'rgb(var(--ds-text) / <alpha-value>)',
-          2: 'rgb(var(--ds-text-2) / <alpha-value>)',
-          3: 'rgb(var(--ds-text-3) / <alpha-value>)',
+          1: 'rgb(var(--ui-text-1) / <alpha-value>)',
+          2: 'rgb(var(--ui-text-2) / <alpha-value>)',
+          3: 'rgb(var(--ui-text-3) / <alpha-value>)',
         },
         neon: {
           cyan:   '#00d4ff',
           purple: '#9d00ff',
           green:  '#00ff88',
         },
-        'bg-void': 'rgb(var(--ds-bg) / <alpha-value>)',
-        'bg-cell': 'rgb(var(--ds-surface) / <alpha-value>)',
+        'bg-void': 'rgb(var(--ui-bg-void) / <alpha-value>)',
+        'bg-cell': 'rgb(var(--ui-bg-cell) / <alpha-value>)',
         gold: {
           DEFAULT: '#f0b429',
           light: '#ffd66b',

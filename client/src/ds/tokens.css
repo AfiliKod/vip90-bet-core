@@ -57,9 +57,13 @@
   --shell-mobile-nav-h: 60px;
 }
 
+/* Global rules apply only to the redesigned UI (html[data-player-ui=redesign],
+   src/playerUi.js); the classic UI keeps its own focus and motion styles. */
 @media (prefers-reduced-motion: reduce) {
   :root { --ds-duration: 0ms; }
-  *, *::before, *::after {
+  html[data-player-ui="redesign"] *,
+  html[data-player-ui="redesign"] *::before,
+  html[data-player-ui="redesign"] *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -68,7 +72,7 @@
 }
 
 /* One visible focus style for every interactive element. */
-:focus-visible {
+html[data-player-ui="redesign"] :focus-visible {
   outline: 2px solid rgb(var(--ds-focus));
   outline-offset: 2px;
 }

@@ -6,6 +6,19 @@ marca, ilustração, ícone proprietário ou texto foi copiado. Nome e logo fina
 **não foram definidos**: o cabeçalho usa o nome configurado em
 `GET /api/branding` e, enquanto ele for `localhost`, mostra “Plataforma demo”.
 
+## Ativação
+
+A interface redesenhada é **opcional** e escolhida no build do cliente:
+`VITE_PLAYER_UI=redesign` (`client/src/playerUi.js`). Sem ela, o cliente usa a
+interface clássica: cores de tema padrão `#63d629` / `#4fae20` / `#3a9e18`,
+fonte raiz de 110 %, `Navbar`/`BottomNav`/`HomeSidebar` e `LandingPage` em `/`.
+`main.jsx` grava o valor em `<html data-player-ui>`; as regras globais do
+redesign (`index.css`, foco e movimento reduzido em `ds/tokens.css`) só valem sob
+`html[data-player-ui="redesign"]`. Os nomes de cor antigos do Tailwind (`bg-*`,
+`text-*`, `success`…) leem a camada `--ui-*` de `index.css`: paleta clássica por
+padrão, tokens `--ds-*` no redesign. A cor de destaque recomendada para o
+redesign (`#70c4b5` / `#4fa595` / `#9cd9d0`) é configurada no painel (tema).
+
 ## Onde está
 
 | Caminho | Conteúdo |
@@ -28,7 +41,7 @@ As cores são canais RGB (`--ds-bg: 16 19 24`), para o Tailwind aplicar opacidad
 | `--ds-surface`, `-2`, `-3` | cartões, campos, realces | `25 30 38` · `34 41 51` · `43 51 63` |
 | `--ds-border`, `--ds-border-strong` | divisórias, contorno de controles | `48 58 70` · `69 82 98` |
 | `--ds-text`, `-2`, `-3` | texto principal, secundário, terciário | `241 244 248` · `165 175 189` · `139 150 166` |
-| `--ds-accent` | ação principal (= `--color-primary`) | `#70c4b5` |
+| `--ds-accent` | ação principal (= `--color-primary`) | tema do painel (padrão `#63d629`; sugerido no redesign `#70c4b5`) |
 | `--ds-on-accent` | texto sobre a cor de destaque e sobre o aviso | `10 27 24` |
 | `--ds-focus` | anel de foco | `156 217 208` |
 | `--ds-danger` / `warning` / `success` / `info` | estados | `232 121 121` · `227 182 97` · `111 201 151` · `127 178 229` |

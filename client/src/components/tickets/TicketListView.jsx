@@ -34,7 +34,7 @@ export default function TicketListView({ tickets = [], onSelectTicket, onNewTick
         </div>
         <button
           onClick={onNewTicket}
-          className="px-4 py-2 rounded-lg bg-primary text-ds-on-accent text-sm font-medium shrink-0"
+          className="px-4 py-2 rounded-lg bg-primary text-on-primary text-sm font-medium shrink-0"
         >
           + {t('ticket.newTicket')}
         </button>

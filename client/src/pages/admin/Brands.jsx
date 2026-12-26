@@ -328,7 +328,7 @@ export default function Brands({ embedded = false }) {
                     <div className="flex gap-2">
                       <input value={newDomain} onChange={e => setNewDomain(e.target.value)} placeholder="example.com"
                         className="flex-1 px-3 py-1.5 rounded-lg bg-bg-hover border border-white/10 text-text-1 text-xs focus:outline-none focus:border-primary" />
-                      <button onClick={addDomain} className="px-3 py-1.5 rounded-lg text-xs bg-primary text-ds-on-accent font-semibold hover:opacity-90 transition">
+                      <button onClick={addDomain} className="px-3 py-1.5 rounded-lg text-xs bg-primary text-on-primary font-semibold hover:opacity-90 transition">
                         {t('admin.brands.addDomain')}
                       </button>
                     </div>

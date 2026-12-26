@@ -218,7 +218,7 @@ export default function AdminStaticPages() {
             </div>
 
             <div className="flex gap-2">
-              <button onClick={save} className="px-4 py-2 rounded-lg bg-primary text-ds-on-accent text-sm font-medium">{t('common.save')}</button>
+              <button onClick={save} className="px-4 py-2 rounded-lg bg-primary text-on-primary text-sm font-medium">{t('common.save')}</button>
               <button onClick={() => setEditing(null)} className="px-4 py-2 rounded-lg border border-white/10 text-text-2 text-sm">{t('common.cancel')}</button>
             </div>
           </div>

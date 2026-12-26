@@ -72,8 +72,12 @@ fictícia que pareceria real.
 ```sh
 npm ci && (cd server && npm ci) && (cd client && npm ci)
 (cd server && node src/server.js)                 # API em :3001
-(cd client && npx vite --host 127.0.0.1)          # UI em :5173 (proxy /api → :3001)
+(cd client && VITE_PLAYER_UI=redesign npx vite --host 127.0.0.1)   # UI em :5173 (proxy /api → :3001)
 ```
+
+A nova interface é opcional: sem `VITE_PLAYER_UI=redesign` (variável de
+ambiente ou `client/.env`) o cliente usa a interface clássica
+(`client/src/playerUi.js`).
 
 Abra **http://localhost:5173**. Use `localhost`, não `127.0.0.1`: o CORS só
 aceita a origem de `CLIENT_URL` (AUDIT F-06).
@@ -137,7 +141,7 @@ faixa de demonstração, que aparece mesmo sem API. Os módulos aparecem como
 “Estado desconhecido”. As respostas levam `X-Robots-Tag: noindex` e `robots.txt`
 bloqueia indexação.
 
-Para gerar: `VITE_SITE_NAME='VX7 Bet' npx vite build` em `client/`. `VITE_SITE_NAME`
+Para gerar: `VITE_PLAYER_UI=redesign VITE_SITE_NAME='VX7 Bet' npx vite build` em `client/`. `VITE_SITE_NAME`
 é só um nome de reserva para quando `/api/branding` não responde; com API, vale o
 `branding.siteName` do operador.
 

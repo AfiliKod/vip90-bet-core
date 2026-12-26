@@ -5,7 +5,10 @@
  */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoutes, parseTag, scanTags, buildManifest } from '../emit-route-manifest.mjs';
+import { parseRoutes, parseTag, scanTags, buildManifest, buildPlayerUi } from '../emit-route-manifest.mjs';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const wrap = inner => `import { Routes, Route } from 'react-router-dom';\nexport default function App() {\n  return (\n    <Routes>\n${inner}\n    </Routes>\n  );\n}\n`;
 
@@ -111,6 +114,30 @@ describe('parseRoutes', () => {
       <Route path="/x" element={<B />} />
     `);
     assert.deepEqual(patterns, ['/x']);
+  });
+
+  test('ui="redesign" rotaları yalnız redesign arayüzünde eklenir', () => {
+    const src = wrap(`
+      <Route path="/" element={<A />} />
+      <Route path="/catalog" ui="redesign" element={x(<B />)} />
+    `);
+    assert.deepEqual(parseRoutes(src), ['/']);
+    assert.deepEqual(parseRoutes(src, { playerUi: 'classic' }), ['/']);
+    assert.deepEqual(parseRoutes(src, { playerUi: 'redesign' }), ['/', '/catalog']);
+  });
+
+  test('buildPlayerUi: ortam değişkeni, sonra client .env dosyaları, yoksa classic', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'player-ui-'));
+    try {
+      assert.equal(buildPlayerUi({ env: {}, dir }), 'classic');
+      writeFileSync(join(dir, '.env'), 'VITE_API_URL=/api\nVITE_PLAYER_UI=redesign\n');
+      assert.equal(buildPlayerUi({ env: {}, dir }), 'redesign');
+      writeFileSync(join(dir, '.env.production'), 'VITE_PLAYER_UI="classic"\n');
+      assert.equal(buildPlayerUi({ env: {}, dir }), 'classic');
+      assert.equal(buildPlayerUi({ env: { VITE_PLAYER_UI: 'redesign' }, dir }), 'redesign');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test('Routes bloğu yoksa hata verir (sessiz boş tablo üretilmez)', () => {

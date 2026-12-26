@@ -2,7 +2,8 @@
 //
 // Unlike playwright.config.js it does not start servers: it runs against the
 // local homologation stack described in docs/DEMO.md (API with
-// HOMOLOGATION_MODE=true on :3001, Vite on :5173). Nothing external is called.
+// HOMOLOGATION_MODE=true on :3001, Vite on :5173 started with
+// VITE_PLAYER_UI=redesign). Nothing external is called.
 //
 //   npm run test:e2e:redesign
 //   DEMO_PLAYER_PASSWORD=… npm run test:e2e:redesign   # also runs the seeded-player login

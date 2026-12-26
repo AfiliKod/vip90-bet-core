@@ -20,20 +20,19 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ### Oyuncu arayüzü yeniden tasarımı ve homologasyon (demo) modu
 
-**Kırılan Değişiklikler**
-- Varsayılan tema renkleri değişti: birincil `#63d629` → `#70c4b5`, koyu `#4fae20` → `#4fa595`, vurgu `#3a9e18` → `#9cd9d0`. Temayı panelden kaydetmiş kurulumlar etkilenmez; kaydetmemiş bir kurulum yeni renkleri görür. Eski görünüm için **Ayarlar → Tema** altından eski değerleri kaydedin.
-- Oyuncu kabuğu değişti: üst `Navbar`, `BottomNav`, `HomeSidebar` ve ana sayfadaki kazanan şeridi yerine yan menü, mobil alt çubuk ve çekmece kullanılır; `/` artık `LobbyPage`, `/login` yeni `AuthPage`. Eski `Landing.jsx`, `Login.jsx`, `Profile.jsx` dosyaları ve tüm mevcut rotalar korunur. Kök yazı boyutu `110%` → `100%`; eski sayfalar biraz daha küçük görünür.
-
 **Eklendi**
+- Yeniden tasarlanmış oyuncu arayüzü, isteğe bağlı: istemci `VITE_PLAYER_UI=redesign` ile derlenince (`client/src/playerUi.js`) üst `Navbar`, `BottomNav`, `HomeSidebar` yerine yan menü, mobil alt çubuk ve çekmece gelir; `/` `LobbyPage`, `/login` yeni `AuthPage` olur, kök yazı boyutu `100%`, sohbet düğmesi sağ altta, eski Tailwind renk adları tasarım sistemi paletini izler. Değişken verilmezse (`classic`, varsayılan) arayüz, tema varsayılanları (`#63d629` / `#4fae20` / `#3a9e18`), yazı boyutu ve rotalar önceki gibidir. Yeni sayfalar `/catalog`, `/catalog/:slug`, `/account`, `/help-center` yalnız redesign'da vardır: klasik derlemede rota tablosuna (`client/dist/routes.json`) girmez, sunucu bu yollara 404 verir.
 - `HOMOLOGATION_MODE=true`: gerçek para hareket ettirebilecek rotalar sunucuda 403 `PAYMENTS_LOCKED_HOMOLOGATION` ile reddedilir; `GET /api/demo/environment` ortamı (`homologation`, `realMoney`, `paymentsLocked`) bildirir. Varsayılan kapalı; kapalıyken davranış değişmez.
-- Tasarım sistemi (`client/src/ds`, CSS değişkenleri + Tailwind `ds.*`), yeni sayfalar `/catalog`, `/catalog/:slug`, `/account`, `/help-center` ve 404; demo şeridi her sayfada. Katalog, çekirdekte katalog uç noktası olmadığından etiketli demo verisiyle çalışır ve erişilebilirliği `GET /api/modules` cevabından alır.
+- Tasarım sistemi (`client/src/ds`, CSS değişkenleri + Tailwind `ds.*`; genel odak ve azaltılmış hareket kuralları yalnız redesign'da), redesign sayfaları ve 404; redesign'da demo şeridi her sayfada. Katalog, çekirdekte katalog uç noktası olmadığından etiketli demo verisiyle çalışır ve erişilebilirliği `GET /api/modules` cevabından alır.
 - `server/scripts/demo-homologation-seed.mjs`: yalnız homologasyon + yerel veritabanında, kurgusal bir oyuncu ve ledger üzerinden demo bakiyesi oluşturur (idempotent). İsteğe bağlı `DEMO_SITE_NAME` site adını, admin marka paneliyle aynı setter üzerinden varsayılan kiracıya `branding.siteName` olarak yazar (logo üretilmez).
 - İstemci: isteğe bağlı derleme zamanı `VITE_SITE_NAME`, `/api/branding` yanıt vermediğinde (API'siz statik önizleme) yedek site adıdır; operatörün `branding.siteName` değeri her zaman önceliklidir.
 - en, pt-BR, es ve tr için yeni arayüz metinleri.
 
 **Düzeltildi**
 - `vite dev` altında boş sayfa: `I18nProvider` modül düzeyinde `LOCALE_STORAGE_KEY`'i başlatılmadan okuyordu (TDZ).
-- Sohbet düğmesi yan menünün altındaki denetimi örtüyordu; sağ alta taşındı. Birincil renk üzerindeki beyaz yazılar okunur kontrasta çekildi.
+- Redesign: sohbet düğmesi yan menünün altındaki denetimi örtüyordu, sağ alta taşındı; birincil renk üzerindeki yazılar okunur kontrasta çekildi (yeni Tailwind rengi `on-primary`: klasikte beyaz, redesign'da `--ds-on-accent`).
+
+**Operatör için:** yapılandırma gerekmez; arayüz değişmez. Yeni arayüzü denemek için istemciyi `VITE_PLAYER_UI=redesign` ile derleyin (ortam değişkeni ya da `client/.env`); tema renklerini panelden ayarlayın (redesign önerisi `#70c4b5` / `#4fa595` / `#9cd9d0`). `docs/product/02`, `docs/DEMO.md`, `docs/DESIGN-SYSTEM.md`.
 
 ## [3.0.0] — 2026-12-24
 
