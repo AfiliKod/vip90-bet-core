@@ -1,5 +1,10 @@
 // Deutsche Übersetzung — Standard- und Fallback-Sprache.
+// Redesign strings are not translated to this language yet: the English layer
+// is used so new screens fall back to English rather than Turkish
+// (docs/QA.md → i18n). Keys defined below still win.
+import redesignFallback from './redesign/en.js';
 export default {
+  ...redesignFallback,
   'admin.productMode.unavailableTitle': 'In diesem Modus nicht verfügbar',
   'admin.productMode.unavailableBody': 'Dieser Bildschirm verwaltet verwahrte Guthaben oder den Casino-Aggregator. Im Non-Custodial-Modus liegen die Guthaben in den Smart Contracts, daher ist er deaktiviert.',
   'admin.productMode.backToDashboard': 'Zurück zum Dashboard',

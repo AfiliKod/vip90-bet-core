@@ -1,5 +1,10 @@
 // 한국어 사전 — 기본 및 대체 언어
+// Redesign strings are not translated to this language yet: the English layer
+// is used so new screens fall back to English rather than Turkish
+// (docs/QA.md → i18n). Keys defined below still win.
+import redesignFallback from './redesign/en.js';
 export default {
+  ...redesignFallback,
   'admin.productMode.unavailableTitle': '이 모드에서는 사용할 수 없습니다',
   'admin.productMode.unavailableBody': '이 화면은 수탁 잔액 또는 카지노 애그리게이터를 관리합니다. 비수탁 모드에서는 잔액이 스마트 컨트랙트에 있으므로 꺼져 있습니다.',
   'admin.productMode.backToDashboard': '대시보드로 돌아가기',

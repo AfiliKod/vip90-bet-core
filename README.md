@@ -323,6 +323,27 @@ npm run test:network   # tests that call real external services (Slikair sandbox
 npm run test:e2e       # Playwright end-to-end tests
 ```
 
+### Local demo / homologation (redesigned player UI)
+
+The redesigned player UI is opt-in: build or serve the client with
+`VITE_PLAYER_UI=redesign`; without it the classic interface is used.
+
+A local-only demo of the redesigned player interface, with fictitious data and
+**no real money**: with `HOMOLOGATION_MODE=true` the server refuses every
+payment route (403 `PAYMENTS_LOCKED_HOMOLOGATION`). Step by step, including the
+MongoDB replica set and `server/.env`: [docs/DEMO.md](docs/DEMO.md).
+
+```bash
+(cd server && node src/server.js)                     # API on :3001, HOMOLOGATION_MODE=true in server/.env
+(cd client && VITE_PLAYER_UI=redesign npx vite --host 127.0.0.1)   # UI on http://localhost:5173
+(cd server && DEMO_PLAYER_PASSWORD='…' node scripts/demo-homologation-seed.mjs)   # fictitious player + demo balance
+npm run test:e2e:redesign                             # Playwright against the running demo stack
+```
+
+Docs: [baseline](docs/BASELINE.md) · [audit](docs/AUDIT.md) ·
+[API map](docs/API-MAP.md) · [design system](docs/DESIGN-SYSTEM.md) ·
+[QA](docs/QA.md) · [release gates](docs/RELEASE-GATES.md).
+
 ## Security
 
 - HMAC-SHA256 **provably fair** round generation, verifiable by the player.

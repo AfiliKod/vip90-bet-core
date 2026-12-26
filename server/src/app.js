@@ -69,6 +69,7 @@ import { getSiteName } from './branding/index.js';
 import { resolveTenantHost, isPlatformRequest } from './middleware/tenantHost.js';
 import { resolveInternalTenant } from './middleware/internalTenant.js';
 import manifestRoutes from './routes/manifest.js';
+import { createHomologationLock } from './middleware/homologationLock.js';
 import { createPlatformRouter } from './platform/routes/index.js';
 import { createPartnerRouter } from './platform/routes/partner.js';
 import { getTenancyMode } from './config/tenancy.js';
@@ -297,6 +298,10 @@ export function createApp({
   // İP-8 — tenant-aware PWA manifest. Must stay above express.static so the
   // build-time manifest from client/dist never shadows the per-tenant one.
   app.use(manifestRoutes);
+
+  // HOMOLOGATION_MODE=true: payment and withdrawal routes answer 403 before any
+  // handler runs (middleware/homologationLock.js). No-op when the flag is off.
+  app.use(createHomologationLock());
 
   // KYC belgeleri statik sunulmaz: GET /api/kyc/documents/:id (kimlik doğrulamalı).
 

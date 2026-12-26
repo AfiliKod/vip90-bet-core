@@ -1,5 +1,9 @@
 // Dicionário em Português Brasileiro — idioma padrão e fallback.
+// Redesign strings (shell, design system, demo pages): ./redesign/pt.js
+import redesign from './redesign/pt.js';
+
 export default {
+  ...redesign,
   'admin.productMode.unavailableTitle': 'Indisponível neste modo',
   'admin.productMode.unavailableBody': 'Esta tela gerencia saldos em custódia ou o agregador de cassino. No modo não custodial os saldos ficam nos contratos inteligentes, por isso está desativada.',
   'admin.productMode.backToDashboard': 'Voltar ao painel',

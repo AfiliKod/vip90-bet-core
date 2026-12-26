@@ -1,5 +1,10 @@
 // ภาษาไทย — ไฟล์แปลภาษาไทย
+// Redesign strings are not translated to this language yet: the English layer
+// is used so new screens fall back to English rather than Turkish
+// (docs/QA.md → i18n). Keys defined below still win.
+import redesignFallback from './redesign/en.js';
 export default {
+  ...redesignFallback,
   'admin.productMode.unavailableTitle': 'ไม่พร้อมใช้งานในโหมดนี้',
   'admin.productMode.unavailableBody': 'หน้าจอนี้จัดการยอดเงินแบบรับฝากหรือผู้รวบรวมคาสิโน ในโหมดไม่รับฝาก ยอดเงินอยู่ในสัญญาอัจฉริยะ จึงปิดใช้งานไว้',
   'admin.productMode.backToDashboard': 'กลับไปที่แดชบอร์ด',

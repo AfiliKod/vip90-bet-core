@@ -3,23 +3,59 @@ export default {
   content: ['./index.html','./src/**/*.{js,jsx}'],
   theme: {
     extend: {
+      // Design tokens live in src/ds/tokens.css (RGB channels → opacity modifiers work).
+      // Legacy names (bg-*, text-*, success, …) read the --ui-* layer in
+      // index.css: the classic palette by default, the design tokens with
+      // VITE_PLAYER_UI=redesign (playerUi.js), so pages that predate the
+      // redesign follow whichever interface is built.
       colors: {
-        bg: { deep:'#060d1a', base:'#0d1526', card:'#111d30', hover:'#162038' },
+        ds: {
+          bg: 'rgb(var(--ds-bg) / <alpha-value>)',
+          surface: 'rgb(var(--ds-surface) / <alpha-value>)',
+          'surface-2': 'rgb(var(--ds-surface-2) / <alpha-value>)',
+          'surface-3': 'rgb(var(--ds-surface-3) / <alpha-value>)',
+          border: 'rgb(var(--ds-border) / <alpha-value>)',
+          'border-strong': 'rgb(var(--ds-border-strong) / <alpha-value>)',
+          text: 'rgb(var(--ds-text) / <alpha-value>)',
+          'text-2': 'rgb(var(--ds-text-2) / <alpha-value>)',
+          'text-3': 'rgb(var(--ds-text-3) / <alpha-value>)',
+          focus: 'rgb(var(--ds-focus) / <alpha-value>)',
+          danger: 'rgb(var(--ds-danger) / <alpha-value>)',
+          warning: 'rgb(var(--ds-warning) / <alpha-value>)',
+          success: 'rgb(var(--ds-success) / <alpha-value>)',
+          info: 'rgb(var(--ds-info) / <alpha-value>)',
+          'on-accent': 'rgb(var(--ds-on-accent) / <alpha-value>)',
+          accent: 'var(--ds-accent)',
+          'accent-strong': 'var(--ds-accent-strong)',
+          'accent-soft': 'var(--ds-accent-soft)',
+        },
+        bg: {
+          deep: 'rgb(var(--ui-bg-deep) / <alpha-value>)',
+          base: 'rgb(var(--ui-bg-base) / <alpha-value>)',
+          card: 'rgb(var(--ui-bg-card) / <alpha-value>)',
+          hover: 'rgb(var(--ui-bg-hover) / <alpha-value>)',
+        },
         primary: { DEFAULT: 'var(--color-primary)', dark: 'var(--color-primary-dark)' },
         accent: 'var(--color-accent)',
-        success: '#10b981',
-        danger: '#ef4444',
-        warning: '#f59e0b',
-        info: '#38bdf8',
-        live: '#ef4444',
-        text: { 1:'#f0f4ff', 2:'#8a9bc0', 3:'#4a5a78' },
+        // Text on a bg-primary fill: white in the classic UI, --ds-on-accent in the redesign.
+        'on-primary': 'rgb(var(--ui-on-primary) / <alpha-value>)',
+        success: 'rgb(var(--ui-success) / <alpha-value>)',
+        danger: 'rgb(var(--ui-danger) / <alpha-value>)',
+        warning: 'rgb(var(--ui-warning) / <alpha-value>)',
+        info: 'rgb(var(--ui-info) / <alpha-value>)',
+        live: 'rgb(var(--ui-danger) / <alpha-value>)',
+        text: {
+          1: 'rgb(var(--ui-text-1) / <alpha-value>)',
+          2: 'rgb(var(--ui-text-2) / <alpha-value>)',
+          3: 'rgb(var(--ui-text-3) / <alpha-value>)',
+        },
         neon: {
           cyan:   '#00d4ff',
           purple: '#9d00ff',
           green:  '#00ff88',
         },
-        'bg-void': '#05080f',
-        'bg-cell': '#0c1220',
+        'bg-void': 'rgb(var(--ui-bg-void) / <alpha-value>)',
+        'bg-cell': 'rgb(var(--ui-bg-cell) / <alpha-value>)',
         gold: {
           DEFAULT: '#f0b429',
           light: '#ffd66b',
@@ -27,7 +63,17 @@ export default {
           soft: 'rgba(240,180,41,0.12)',
         },
       },
+      borderRadius: {
+        'ds-sm': 'var(--ds-radius-sm)',
+        'ds-md': 'var(--ds-radius-md)',
+        'ds-lg': 'var(--ds-radius-lg)',
+      },
+      boxShadow: {
+        'ds-1': 'var(--ds-shadow-1)',
+        'ds-2': 'var(--ds-shadow-2)',
+      },
       fontFamily: {
+        ds: ['var(--ds-font-sans)'],
         display: ['Anton', 'Impact', 'sans-serif'],
         ui: ['Manrope', 'Inter', 'system-ui', 'sans-serif'],
       },

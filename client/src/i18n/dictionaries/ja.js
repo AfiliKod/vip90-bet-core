@@ -1,5 +1,10 @@
 // 日本語辞書 — デフォルトおよびフォールバック言語
+// Redesign strings are not translated to this language yet: the English layer
+// is used so new screens fall back to English rather than Turkish
+// (docs/QA.md → i18n). Keys defined below still win.
+import redesignFallback from './redesign/en.js';
 export default {
+  ...redesignFallback,
   'admin.productMode.unavailableTitle': 'このモードでは利用できません',
   'admin.productMode.unavailableBody': 'この画面はカストディ残高またはカジノアグリゲーターを管理します。ノンカストディアルモードでは残高はスマートコントラクトにあるため、無効になっています。',
   'admin.productMode.backToDashboard': 'ダッシュボードに戻る',
