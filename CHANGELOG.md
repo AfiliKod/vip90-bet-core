@@ -18,6 +18,8 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+## [3.1.0] — 2027-01-02
+
 ### Kiracısız `GET /api/health/status` yanıt verir
 
 **Düzeltildi**
