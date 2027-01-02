@@ -298,6 +298,11 @@ cspDirectives: async (tenant) => ({
   with the lean tenant. The answer may differ per tenant (each tenant's own RPC origin). `null` adds nothing.
 - **Scope.** Page (non-`/api`) responses in production. Without a contribution the policy is exactly CORE's;
   development sends no CSP. Responses CORE refuses before the tenant is known keep the base policy.
+- **Opener policy.** A page that carries module sources is served with
+  `Cross-Origin-Opener-Policy: same-origin-allow-popups` (`MODULE_PAGE_OPENER_POLICY`): wallet SDKs a module
+  loads through those sources (Coinbase Wallet / Base Account popups, for example) report back to their opener
+  and stop working under helmet's `same-origin`. Every other response (other tenants, the platform host,
+  `/api`, pages whose policy only SEO analytics hosts extend, development) keeps `same-origin`.
 
 ## Reward payouts
 
@@ -436,10 +441,11 @@ Without these hooks CORE behaves as before.
 | `navPredicates` | `[(item, mode) => boolean]` | All predicates must return true to retain an admin sidebar/search item. `mode` is the value from `useProductMode()`. These filter existing items; they do not grant access. |
 | `custodialFeatures` | `{ featureKey: ['/api/prefix', …] }` | Adds feature keys for the CORE gate components and `custodialFeature` navigation property. Existing keys cannot be replaced. |
 | `dictionaries` | `{ locale: { 'namespace.key': 'text' } }` | Flat entries for supported CORE locales, merged before first render and after lazy locale loading. Keep module translations in their own namespace. |
+| `gameRoute` | `(slug, mode) => string \| null` | Where a CORE in-house game entry (`/games/<slug>`) leads for this tenant: an absolute in-app path such as the module's own play route, or `null` to keep `/games/<slug>`. `mode` is the value from `useProductMode()`; answer `null` until `mode.ready`. CORE resolves every in-house link (home and casino rows, search, favourites, recently played, hero slides) through `useGameHref()` and replaces a direct `/games/<slug>` visit with the answer (`InhouseGameRoute`, query and hash kept). While a module with `gameRoute` is installed and the mode is unknown, a direct visit renders nothing instead of the CORE launcher. The first non-null answer wins; protocol-relative or relative answers are ignored. |
 
 `createClientExtensionRegistry({ registerDictionary?, registerFeatures? })` creates an isolated registry.
 Its methods are `register(manifest)`, `wrapApp(element)`, `routeGroups()`, `hideSiteChrome(pathname)`,
-`isNavVisible(item, mode)` and `keys()`. An empty registry returns the original app and no extra routes.
+`isNavVisible(item, mode)`, `hasGameRoutes()`, `gamePath(slug, mode)` and `keys()`. An empty registry returns the original app and no extra routes.
 
 `registerDictionary(locale, entries)` is also exported by `client/src/i18n/index.js` for explicit registration
 before rendering. Registration does not mark a lazy CORE locale as loaded or discard its dictionary.

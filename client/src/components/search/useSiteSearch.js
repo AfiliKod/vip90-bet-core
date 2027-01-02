@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import api from '../../services/api';
+import { useGameHref } from '../../hooks/useGameHref';
 import { getInhouseGames } from '../../data/inhouseGames';
 import { readCache, writeCache } from '../../utils/apiCache';
 import { useEventsStore } from '../../store/eventsStore';
@@ -27,6 +28,7 @@ export function useSiteSearch() {
   const [loading, setLoading] = useState(!readCache(gamesCacheStore));
   const inputRef = useRef(null);
   const inhouseGames = useMemo(() => getInhouseGames(t), [t]);
+  const gameHref = useGameHref();
 
   const searchEvents = useEventsStore(s => s.searchEvents);
   const clearEventSearch = useEventsStore(s => s.clearSearch);
@@ -70,7 +72,7 @@ export function useSiteSearch() {
     if (!q) return [];
     const inhouse = inhouseGames
       .filter(g => g.name.toLowerCase().includes(q))
-      .map(g => ({ kind: 'inhouse', id: g.id, name: g.name, image: g.image, to: g.path }));
+      .map(g => ({ kind: 'inhouse', id: g.id, name: g.name, image: g.image, to: gameHref(g.path) }));
     const igames = games
       .filter(g => (g.game_name || '').toLowerCase().includes(q))
       .slice(0, 8)
@@ -82,7 +84,7 @@ export function useSiteSearch() {
         to: `/igames/${encodeURIComponent(g.game_code)}?name=${encodeURIComponent(g.game_name)}`,
       }));
     return [...inhouse, ...igames].slice(0, 10);
-  }, [q, games, inhouseGames]);
+  }, [q, games, inhouseGames, gameHref]);
 
   const matchedProviders = useMemo(() => {
     if (!q) return [];

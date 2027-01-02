@@ -8,7 +8,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { assertCspDirectives, createExtensionRegistry, MODULE_CSP_DIRECTIVES } from '../src/extensions/registry.js';
-import { buildCspDirectives, createModuleCsp, createSecurityHeaders } from '../src/seo/http.js';
+import { buildCspDirectives, createModuleCsp, createSecurityHeaders, MODULE_PAGE_OPENER_POLICY } from '../src/seo/http.js';
 import { createSeoStore } from '../src/seo/store.js';
 import { SEO_DEFAULTS } from '../src/seo/schema.js';
 import { errorHandler } from '../src/middleware/error.js';
@@ -175,6 +175,38 @@ describe('createModuleCsp (prod)', () => {
       const res = await fetch(`${b.base}/`, { headers: { 'x-test-tenant': T1 } });
       assert.equal(res.status, 500);
     } finally { b.server.close(); }
+  });
+
+  // Wallet SDK popups (sign-in through the module's sources) need their opener: same-origin-allow-popups on
+  // exactly the pages that carry module sources; same-origin everywhere else.
+  test('COOP allows popups only on the entitled tenant\'s module pages', async () => {
+    const { r } = registryWith(demoModule());
+    const b = await boot(r);
+    const coop = async (path, tenant) => (await fetch(`${b.base}${path}`, { headers: tenant ? { 'x-test-tenant': tenant } : {} }))
+      .headers.get('cross-origin-opener-policy');
+    try {
+      assert.equal(MODULE_PAGE_OPENER_POLICY, 'same-origin-allow-popups');
+      assert.equal(await coop('/', T1), 'same-origin-allow-popups');
+      assert.equal(await coop('/play', T3), 'same-origin-allow-popups');
+      assert.equal(await coop('/', T2), 'same-origin', 'tenant without the module');
+      assert.equal(await coop('/', null), 'same-origin', 'no tenant (platform host)');
+      assert.equal(await coop('/api/x', T1), 'same-origin', 'API responses');
+    } finally { b.server.close(); }
+  });
+
+  test('COOP stays same-origin when only SEO analytics hosts extend the policy, or no module contributes', async () => {
+    const store = createSeoStore({ load: async () => ({ ...SEO_DEFAULTS, ga4Id: 'G-ABCD1234' }), save: async () => {}, ttlMs: 0 });
+    const app = express();
+    app.use(createSecurityHeaders({ isProd: true, store, includeSeo: false }));
+    app.use((req, res, next) => { req.tenant = { id: T1 }; next(); });
+    app.use(createModuleCsp({ isProd: true, store, getTenancyMode: () => 'multi', moduleDirectives: (req) => registryWith().r.cspDirectives(req) }));
+    app.get('*', (req, res) => res.send('ok'));
+    const server = await new Promise((done) => { const s = app.listen(0, '127.0.0.1', () => done(s)); });
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/`);
+      assert.match(res.headers.get('content-security-policy'), /google-analytics/);
+      assert.equal(res.headers.get('cross-origin-opener-policy'), 'same-origin');
+    } finally { server.close(); }
   });
 
   test('dev has no CSP, with or without modules', async () => {

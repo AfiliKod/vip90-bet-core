@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from '../../i18n';
 import { useGameActivityStore } from '../../store/gameActivityStore';
 import { useAuthStore } from '../../store/authStore';
+import { useGameHref } from '../../hooks/useGameHref';
 import ScrollHintArrow from '../../components/home/ScrollHintArrow';
 import { Icon, FavoriteButton } from '../../components/home/HomeUI';
 import { HOME_CARD, HOME_BORDER } from './homeTheme';
@@ -102,8 +103,9 @@ export function InhouseGameCard({ game }) {
   const { t } = useTranslation();
   const recordPlay = useGameActivityStore(s => s.recordPlay);
   const currentUser = useAuthStore(s => s.user);
+  const gameHref = useGameHref();
   return (
-    <Link to={game.path} onClick={() => { if (currentUser) recordPlay(game.path, 'inhouse'); }}
+    <Link to={gameHref(game.path)} onClick={() => { if (currentUser) recordPlay(game.path, 'inhouse'); }}
       className="group relative rounded-xl overflow-hidden transition-all duration-200 text-center shrink-0 w-[140px] sm:w-[150px]"
       style={{ background: HOME_CARD, border: `1px solid ${HOME_BORDER}` }}
       onMouseEnter={e => { e.currentTarget.style.borderColor = `${game.accent}66`; }}

@@ -7,7 +7,24 @@ export function redactUrls(text) {
   });
 }
 
+/**
+ * The client closed the request before its body was read (a cancelled fetch, a page reload or navigation at
+ * page load, a proxy passing the browser's cancel on). Every body parser runs after async layers (tenant host,
+ * product mode, rate limits): when the socket closes during one of them, the request stream is already destroyed
+ * when the parser starts and raw-body reports `stream.not.readable` with status 500, as if the body had been read
+ * twice. That is the client's event, not a server failure: it is answered (to nobody) as 400 `REQUEST_ABORTED` and
+ * not logged. A `stream.not.readable` on a live request (a real second read) stays a logged 500.
+ */
+export function isClientAbortedBody(err, req) {
+  if (err?.type !== 'stream.not.readable' && err?.type !== 'request.aborted') return false;
+  return Boolean(req?.destroyed || req?.readableAborted || req?.aborted || req?.socket?.destroyed);
+}
+
 export function errorHandler(err, req, res, next) {
+  if (isClientAbortedBody(err, req)) {
+    if (!res.headersSent && !res.destroyed) res.status(400).json({ error: { code: 'REQUEST_ABORTED', message: 'Request aborted by the client' } });
+    return;
+  }
   const status = err.status || 500;
   // A 5xx message comes from code that did not expect to talk to a client (an RPC library error carries the
   // endpoint URL, key included): the client gets it with URLs reduced to their origin, as the log does.
