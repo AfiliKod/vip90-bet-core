@@ -164,7 +164,7 @@ export default function BetControls({ value, onChange, disabled, presets, onAuto
                 onMouseDown={e => { e.preventDefault(); onChange(String(v)); setOpen(false); }}
                 className={`py-2 rounded-xl text-xs font-black transition-all touch-manipulation active:scale-95 border
                   ${num === v
-                    ? 'bg-primary text-white border-primary/80 shadow-lg shadow-primary/20'
+                    ? 'bg-primary text-on-primary border-primary/80 shadow-lg shadow-primary/20'
                     : 'border-white/10 text-text-2 hover:border-primary/40 hover:text-primary'}`}
                 style={num !== v ? { background: 'rgba(255,255,255,0.04)' } : {}}>
                 {getActiveCurrency().symbol}{v >= 1000 ? `${v / 1000}K` : v}

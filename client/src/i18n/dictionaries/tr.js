@@ -1,5 +1,9 @@
 // Türkçe sözlük — varsayılan ve fallback dil.
+// Redesign strings (shell, design system, demo pages): ./redesign/tr.js
+import redesign from './redesign/tr.js';
+
 export default {
+  ...redesign,
   'admin.productMode.unavailableTitle': 'Bu modda kullanılamaz',
   'admin.productMode.unavailableBody': 'Bu ekran emanetçi bakiyeleri ya da casino toplayıcısını yönetir. Non-custodial modda bakiyeler akıllı sözleşmelerdedir, bu yüzden kapalıdır.',
   'admin.productMode.backToDashboard': 'Panele dön',

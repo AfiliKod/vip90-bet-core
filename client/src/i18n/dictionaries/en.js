@@ -1,5 +1,9 @@
 // English dictionary.
+// Redesign strings (shell, design system, demo pages): ./redesign/en.js
+import redesign from './redesign/en.js';
+
 export default {
+  ...redesign,
   'admin.productMode.unavailableTitle': 'Not available in this mode',
   'admin.productMode.unavailableBody': 'This screen manages custodial balances or the casino aggregator. In non-custodial mode balances live in the smart contracts, so it is turned off.',
   'admin.productMode.backToDashboard': 'Back to dashboard',

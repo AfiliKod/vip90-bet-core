@@ -73,7 +73,7 @@ export default function AgeGateScreen({ onConfirmed, onCancel, gameName }) {
         <button
           type="submit"
           disabled={busy || (showDob && !dateOfBirth)}
-          className="w-full py-3 rounded-lg bg-primary text-white text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary/90 transition"
+          className="w-full py-3 rounded-lg bg-primary text-on-primary text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary/90 transition"
         >
           {busy ? t('ageGate.working') : t('ageGate.confirm')}
         </button>

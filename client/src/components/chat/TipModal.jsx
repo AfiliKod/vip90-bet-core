@@ -97,7 +97,7 @@ export default function TipModal({ isOpen, toUsername, onSend, onClose }) {
           <button
             onClick={handleSend}
             disabled={!canSend}
-            className="flex-1 py-2 rounded-lg bg-primary text-white text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition"
+            className="flex-1 py-2 rounded-lg bg-primary text-on-primary text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition"
           >
             {t('tip.send')}
           </button>
