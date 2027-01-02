@@ -1,3 +1,6 @@
+/* Design tokens first: @import must precede every other rule. */
+@import './ds/tokens.css';
+
 :root {
   /* Tema token varsayılanları (A1) — server'dan override gelmezse aynen
      bunlar kullanılır, görsel hiçbir şey değişmez. ThemeStyleInjector
@@ -8,7 +11,45 @@
   --radius-md: 0.75rem;
   --font-display: system-ui, -apple-system, sans-serif;
   --game-h: calc(100dvh - 56px);
+
+  /* Legacy Tailwind colour names (tailwind.config.js) read these RGB channels:
+     the classic palette here, the design tokens under data-player-ui=redesign. */
+  --ui-bg-deep: 6 13 26;         /* #060d1a */
+  --ui-bg-base: 13 21 38;        /* #0d1526 */
+  --ui-bg-card: 17 29 48;        /* #111d30 */
+  --ui-bg-hover: 22 32 56;       /* #162038 */
+  --ui-bg-void: 5 8 15;          /* #05080f */
+  --ui-bg-cell: 12 18 32;        /* #0c1220 */
+  --ui-success: 16 185 129;      /* #10b981 */
+  --ui-danger: 239 68 68;        /* #ef4444 */
+  --ui-warning: 245 158 11;      /* #f59e0b */
+  --ui-info: 56 189 248;         /* #38bdf8 */
+  --ui-text-1: 240 244 255;      /* #f0f4ff */
+  --ui-text-2: 138 155 192;      /* #8a9bc0 */
+  --ui-text-3: 74 90 120;        /* #4a5a78 */
+  --ui-on-primary: 255 255 255;
 }
+
+/* Redesigned player UI (VITE_PLAYER_UI=redesign, src/playerUi.js). */
+html[data-player-ui="redesign"] {
+  /* Viewport height below the player shell (demo banner + header). */
+  --game-h: calc(100dvh - var(--shell-top, 56px));
+  --ui-bg-deep: var(--ds-bg);
+  --ui-bg-base: var(--ds-bg);
+  --ui-bg-card: var(--ds-surface);
+  --ui-bg-hover: var(--ds-surface-2);
+  --ui-bg-void: var(--ds-bg);
+  --ui-bg-cell: var(--ds-surface);
+  --ui-success: var(--ds-success);
+  --ui-danger: var(--ds-danger);
+  --ui-warning: var(--ds-warning);
+  --ui-info: var(--ds-info);
+  --ui-text-1: var(--ds-text);
+  --ui-text-2: var(--ds-text-2);
+  --ui-text-3: var(--ds-text-3);
+  --ui-on-primary: var(--ds-on-accent);
+}
+
 
 @tailwind base;
 @tailwind components;
@@ -141,4 +182,20 @@ body {
   color: #f0f4ff;
   font-family: Inter, system-ui, -apple-system, sans-serif;
   margin: 0;
+}
+
+/* Redesign: 100% root size, so the 4/8 px spacing scale maps to real pixels. */
+html[data-player-ui="redesign"] { font-size: 100%; color-scheme: dark; }
+html[data-player-ui="redesign"] body {
+  background-color: rgb(var(--ds-bg));
+  color: rgb(var(--ds-text));
+  font-family: var(--ds-font-sans);
+  font-weight: 500;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Desktop: the user collapsed the side navigation (shell/AppShell.jsx). */
+@media (min-width: 1024px) {
+  html[data-shell-compact="1"] .shell-main { padding-left: var(--shell-nav-w-compact); }
 }

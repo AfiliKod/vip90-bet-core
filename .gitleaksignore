@@ -8,3 +8,56 @@ e57dc0049f23343e99e9240b86b4f1e76f6e2799:server/test/googleAuthConfig.test.js:ge
 # server/test/financeDailyRows.test.js: tenant key fixture
 18fcf7d560585c160397b54c8717ea23b0af3ac7:server/test/financeDailyRows.test.js:generic-api-key:213
 18fcf7d560585c160397b54c8717ea23b0af3ac7:server/test/financeDailyRows.test.js:generic-api-key:317
+
+# Full-history scan (nightly, 2026-12-26): each value checked; none is a real credential.
+# CHANGELOG.md: HMAC domain label of the Crazy Wheel game (not a credential)
+281f5b05196fd567f278c3da2cad59ebbb7722f6:CHANGELOG.md:generic-api-key:24
+395e3a3bc7cb4afac8ac32d7ff7fd58ebeac5882:CHANGELOG.md:generic-api-key:24
+# client/src/i18n/dictionaries/en.js: i18n key (not a credential)
+ed068044f71aea8595b39d7171dd0730058fe9c1:client/src/i18n/dictionaries/en.js:generic-api-key:330
+# client/src/pages/admin/GameSettings.jsx: game setting name (not a credential)
+a521ee483e4acb90b8d2c17b0f7e95d848c83fab:client/src/pages/admin/GameSettings.jsx:generic-api-key:208
+# docs/providers/sumsub-kyc.md: truncated example JWT in an API response sample
+20f4ca609af18a8469830b1fcf933a38c5b0a899:docs/providers/sumsub-kyc.md:generic-api-key:138
+fb6ae281a5f4ad10bb4d8498418e7d8e9e4c8fa7:docs/providers/sumsub-kyc.md:generic-api-key:138
+# docs/superpowers/plans/2026-11-12-ip3-identity-authz.md: fixed 64-hex test encryption key quoted in a plan
+0d2b0a9b48445ece2423dac95bccada848f0d6c7:docs/superpowers/plans/2026-11-12-ip3-identity-authz.md:generic-api-key:683
+# docs/superpowers/plans/2026-11-13-ip9b-partners.md: test JWT secrets quoted in a plan
+7a8aec9119c64d9022cc663d9f15edf0ce773856:docs/superpowers/plans/2026-11-13-ip9b-partners.md:generic-api-key:2344
+7a8aec9119c64d9022cc663d9f15edf0ce773856:docs/superpowers/plans/2026-11-13-ip9b-partners.md:generic-api-key:2345
+# scripts/upgrade-harness/run.mjs: fallback test encryption key for the synthetic upgrade harness
+709730b2d90aabd2b2e33f4402376052c7300899:scripts/upgrade-harness/run.mjs:generic-api-key:286
+# server/test/capacityApi.test.js: test JWT staff secret
+2d1c7ac8e998d8ee67b28d2e9cf31f14443e2b0a:server/test/capacityApi.test.js:generic-api-key:17
+f83814cd6571a2fa3859f64d6f63c28d4ad129da:server/test/capacityApi.test.js:generic-api-key:17
+# server/test/financeDailyRows.test.js: finance row key fixture (not a credential)
+3cdb4efce1379c29ffe1c7702d48f86d32c838f9:server/test/financeDailyRows.test.js:generic-api-key:213
+3cdb4efce1379c29ffe1c7702d48f86d32c838f9:server/test/financeDailyRows.test.js:generic-api-key:317
+# server/test/googleAuthConfig.test.js: dummy Google client secret
+34b05bf9121207894b6350431ceed870899dc4f4:server/test/googleAuthConfig.test.js:generic-api-key:64
+f21c77834e74fce5d0610896fc452154332e8560:server/test/googleAuthConfig.test.js:generic-api-key:41
+f21c77834e74fce5d0610896fc452154332e8560:server/test/googleAuthConfig.test.js:generic-api-key:44
+# server/test/integrationSettingsStore.test.js: fake Slikair merchant token and webhook secret
+f09a5a3973e48a6f787c7eb9b69a2233878b0122:server/test/integrationSettingsStore.test.js:generic-api-key:24
+f09a5a3973e48a6f787c7eb9b69a2233878b0122:server/test/integrationSettingsStore.test.js:generic-api-key:27
+f09a5a3973e48a6f787c7eb9b69a2233878b0122:server/test/integrationSettingsStore.test.js:generic-api-key:48
+# server/test/partnerAcceptance.test.js: test JWT secrets
+2ec5b2c0270d05a24fc09fa7d4bef4393795cb88:server/test/partnerAcceptance.test.js:generic-api-key:23
+2ec5b2c0270d05a24fc09fa7d4bef4393795cb88:server/test/partnerAcceptance.test.js:generic-api-key:24
+9ae3aaac4485f94eb0a488ecf1cf253ba16dd9ea:server/test/partnerAcceptance.test.js:generic-api-key:23
+9ae3aaac4485f94eb0a488ecf1cf253ba16dd9ea:server/test/partnerAcceptance.test.js:generic-api-key:24
+# server/test/partnerGrants.test.js: test JWT staff secret
+d825607499f60504a292f81c59e11c2fdbf32b3b:server/test/partnerGrants.test.js:generic-api-key:31
+ea0a2b10a6e17ab19b1af44372f1e71182d54ba5:server/test/partnerGrants.test.js:generic-api-key:31
+# server/test/platformReadOnly.test.js: test JWT staff secret
+d3ee657e227c57049b0735114e945489ea54976c:server/test/platformReadOnly.test.js:generic-api-key:42
+e3e37fa8884c1239a84a4eddfb5c08b0304a2249:server/test/platformReadOnly.test.js:generic-api-key:42
+# server/test/staffTwoFactor.test.js: fixed 64-hex test encryption key
+a778dcab218526f5cfd8f8307c329513e94a5577:server/test/staffTwoFactor.test.js:generic-api-key:18
+a92e8742b8e8d040a80c4954caf9e7a06987224e:server/test/staffTwoFactor.test.js:generic-api-key:18
+# server/test/tenancyIdentityCrossChecks.test.js: setting key fixture (not a credential)
+0649a7fc54134c9d429c1ac53fc0643320b1bfa7:server/test/tenancyIdentityCrossChecks.test.js:generic-api-key:50
+acc1b8f68557cd2ca2049981076d16b985037ae9:server/test/tenancyIdentityCrossChecks.test.js:generic-api-key:50
+# server/test/tenantSettingsIsolation.test.js: fake Sumsub credentials
+0d62f2db41afde458d93b1db43c613a7cf577f70:server/test/tenantSettingsIsolation.test.js:generic-api-key:71
+0d62f2db41afde458d93b1db43c613a7cf577f70:server/test/tenantSettingsIsolation.test.js:generic-api-key:72

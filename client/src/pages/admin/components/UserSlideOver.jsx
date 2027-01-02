@@ -466,7 +466,7 @@ export default function UserSlideOver({ user, onClose, onUpdated }) {
                     placeholder={t('admin.userSlideOver.notePlaceholder')} />
                 </div>
                 <button type="submit" disabled={isSubmitting}
-                  className="w-full py-2 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition disabled:opacity-50">
+                  className="w-full py-2 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:bg-primary/90 transition disabled:opacity-50">
                   {isSubmitting ? t('admin.userSlideOver.saving') : t('common.save')}
                 </button>
               </form>

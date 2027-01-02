@@ -1,5 +1,9 @@
 // Diccionario español — idioma predeterminado y de respaldo.
+// Redesign strings (shell, design system, demo pages): ./redesign/es.js
+import redesign from './redesign/es.js';
+
 export default {
+  ...redesign,
   'admin.productMode.unavailableTitle': 'No disponible en este modo',
   'admin.productMode.unavailableBody': 'Esta pantalla gestiona saldos en custodia o el agregador de casino. En modo no custodio los saldos están en los contratos inteligentes, por eso está desactivada.',
   'admin.productMode.backToDashboard': 'Volver al panel',

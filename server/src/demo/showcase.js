@@ -10,6 +10,7 @@
  */
 import { Router } from 'express';
 import { isModuleUsable } from '../services/licensing/index.js';
+import { describeEnvironment } from '../middleware/homologationLock.js';
 
 export const SHOWCASE_ITEMS = [
   { key: 'core', title: 'Hesap, Cüzdan ve Bonus Motoru', description: 'Kullanıcı yönetimi, bakiye, VIP seviyeleri ve bonus kampanyaları — her zaman aktif.', moduleId: null },
@@ -43,5 +44,18 @@ export function createShowcaseHandler({ isModuleUsable: isUsable }) {
 
 const r = Router();
 r.get('/showcase', createShowcaseHandler({ isModuleUsable }));
+
+/**
+ * Public environment description for the player UI banner ("demo — no real
+ * money"). Carries only booleans read from the server environment; the
+ * client never decides by itself whether payments are allowed.
+ */
+export function createEnvironmentHandler({ describe = describeEnvironment } = {}) {
+  return function demoEnvironment(req, res) {
+    res.set('Cache-Control', 'no-store');
+    return res.json(describe());
+  };
+}
+r.get('/environment', createEnvironmentHandler());
 
 export default r;

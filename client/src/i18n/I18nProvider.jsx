@@ -3,7 +3,9 @@ import { createI18nCore, dictionaries, DEFAULT_LOCALE, LOCALES, isSupportedLocal
 import api from '../services/api';
 import { setMoneyLocale } from '../utils/money.js';
 
-const STORAGE_KEY = LOCALE_STORAGE_KEY;
+// LOCALE_STORAGE_KEY is read inside functions only: index.js and this file
+// import each other, and a module-level copy hit the TDZ when index.js was
+// evaluated first (blank page in `vite dev`; see docs/AUDIT.md F-02).
 const I18nContext = createContext(null);
 
 // useFormatters.jsx'teki fetchTimezone() ile AYNI desen: modül önbelleğinde
@@ -69,7 +71,7 @@ export function I18nProvider({ children }) {
   const setLocale = useCallback((next) => {
     if (!isSupportedLocale(next)) return;
     hasStoredChoice.current = true; // fetchSiteDefaultLocale henüz dönmediyse bile artık EZMESİN
-    try { localStorage.setItem(STORAGE_KEY, next); } catch { /* localStorage yoksa sessizce geç */ }
+    try { localStorage.setItem(LOCALE_STORAGE_KEY, next); } catch { /* localStorage yoksa sessizce geç */ }
     switchTo(next);
   }, [switchTo]);
 

@@ -14,14 +14,34 @@
  *   - `<Route index />`              → eklemez (parent zaten listede)
  *   - `<Route path="*" />`           → EKLENMEZ (404'e düşmeli)
  *   - `<Navigate to="..."/>` içeren rotalar TUTULUR (çalışan URL'ler; /admin/*).
+ *   - `<Route ui="redesign" …>`      → yalnız VITE_PLAYER_UI=redesign build'inde
+ *     eklenir (src/playerUi.js); klasik arayüzde bu yollar gerçek 404'tür.
  *
  * Kullanım: `node scripts/emit-route-manifest.mjs` (npm run build zincirinde).
  */
 import { readFileSync, writeFileSync, existsSync, readdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
+import { resolvePlayerUi } from '../src/playerUi.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const CLIENT_DIR = join(HERE, '..');
+
+/**
+ * VITE_PLAYER_UI as `vite build` sees it: the process environment first, then
+ * client/.env.production.local, .env.production, .env.local, .env.
+ * @returns {'classic'|'redesign'}
+ */
+export function buildPlayerUi({ env = process.env, dir = CLIENT_DIR } = {}) {
+  if (env.VITE_PLAYER_UI !== undefined) return resolvePlayerUi(env.VITE_PLAYER_UI);
+  for (const file of ['.env.production.local', '.env.production', '.env.local', '.env']) {
+    const path = join(dir, file);
+    if (!existsSync(path)) continue;
+    const m = /^\s*VITE_PLAYER_UI\s*=\s*["']?([^"'\r\n#]*)/m.exec(readFileSync(path, 'utf8'));
+    if (m) return resolvePlayerUi(m[1]);
+  }
+  return 'classic';
+}
 export const APP_JSX = join(HERE, '../src/App.jsx');
 export const MANIFEST = join(HERE, '../dist/routes.json');
 
@@ -41,8 +61,8 @@ export function extensionRoutePatterns(premiumDir = join(HERE, '../src/premium')
   });
 }
 
-export function appRoutePatterns(appPath = APP_JSX, premiumDir = join(dirname(appPath), 'premium')) {
-  return [...new Set([...parseRoutes(readFileSync(appPath, 'utf8')), ...extensionRoutePatterns(premiumDir)])];
+export function appRoutePatterns(appPath = APP_JSX, premiumDir = join(dirname(appPath), 'premium'), playerUi = buildPlayerUi()) {
+  return [...new Set([...parseRoutes(readFileSync(appPath, 'utf8'), { playerUi }), ...extensionRoutePatterns(premiumDir)])];
 }
 
 /* ── JSX etiket tarayıcı ────────────────────────────────────────────────
@@ -159,9 +179,11 @@ function joinPath(prefix, segment) {
 /**
  * App.jsx kaynak kodundan rota desenlerini (kaynak sırasıyla, tekrarsız) çıkarır.
  * @param {string} source App.jsx içeriği
+ * @param {{playerUi?: 'classic'|'redesign'}} [options] `ui` özniteliği taşıyan
+ *   rotalar yalnız bu arayüzde eklenir.
  * @returns {string[]}
  */
-export function parseRoutes(source) {
+export function parseRoutes(source, { playerUi = 'classic' } = {}) {
   const open = /<Routes[\s>]/.exec(source);
   if (!open) throw new Error('App.jsx içinde <Routes> bulunamadı');
   const closeIdx = source.indexOf('</Routes>', open.index);
@@ -180,7 +202,7 @@ export function parseRoutes(source) {
   for (const tag of tokens) {
     if (tag.name !== 'Route') continue;
     if (tag.closing) { stack.pop(); continue; }
-    const path = tag.attrs.path;
+    const path = tag.attrs.ui && tag.attrs.ui !== playerUi ? null : tag.attrs.path;
     const full = path ? joinPath(stack[stack.length - 1] ?? '', path) : (stack[stack.length - 1] ?? '');
     // `*` joker 404'e düşmeli; `index` rotası parent'ı tekrar etmez.
     if (path && path !== '*' && !path.includes('*')) add(full);
