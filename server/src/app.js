@@ -510,7 +510,11 @@ export function createApp({
   // bunu polling ETMİYOR, canlı güncellemeler socket üzerinden 'online:count'
   // event'iyle geliyor (bkz. services/onlineCount.js, socket/handler.js).
   app.get('/api/health/status', async (req, res) => {
-    const result = { api: 'up', db: 'unknown', igames: 'unknown', oddsSource: 'unknown', payment: 'up', onlineCount: getOnlineCount() };
+    // The online count is per tenant. A request without a tenant (the platform
+    // host in multi mode) gets null instead of a rejected handler that never answers.
+    let onlineCount = null;
+    try { onlineCount = getOnlineCount(); } catch { onlineCount = null; }
+    const result = { api: 'up', db: 'unknown', igames: 'unknown', oddsSource: 'unknown', payment: 'up', onlineCount };
     try {
       const mongoose = (await import('mongoose')).default;
       result.db = mongoose.connection.readyState === 1 ? 'up' : 'down';

@@ -161,6 +161,42 @@ test('GET /api/health/status gains capacity without changing existing fields (mu
   }
 });
 
+test('GET /api/health/status on the platform host answers without a tenant (multi)', async () => {
+  // The platform host has no tenant context. The online count is per tenant,
+  // so it is null here; the route must still answer instead of rejecting.
+  const app = createApp();
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  const rejections = [];
+  const onRejection = (err) => rejections.push(err);
+  process.on('unhandledRejection', onRejection);
+  try {
+    const res = await new Promise((resolve, reject) => {
+      const req = http.request({
+        host: '127.0.0.1', port: server.address().port, path: '/api/health/status', headers: { host: PLATFORM_HOST },
+      }, (r) => {
+        let text = '';
+        r.setEncoding('utf8');
+        r.on('data', (chunk) => { text += chunk; });
+        r.on('end', () => resolve({ status: r.statusCode, text }));
+      });
+      req.setTimeout(20000, () => req.destroy(new Error('health/status request timed out')));
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(res.status, 200, res.text);
+    const body = JSON.parse(res.text);
+    assert.equal(body.api, 'up');
+    assert.equal(body.onlineCount, null);
+    assert.ok(body.capacity, 'capacity field must be present');
+    assert.deepEqual(rejections, []);
+  } finally {
+    process.off('unhandledRejection', onRejection);
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('single mode: the platform capacity route is 404, health/status still reports capacity', async () => {
   process.env.TENANCY_MODE = 'single';
   process.env.TENANCY_ENFORCEMENT = 'off';

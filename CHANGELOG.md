@@ -18,6 +18,13 @@ Madde formatı ve kategoriler için `docs/CHANGELOG_GUIDE.md`'ye bakın —
 
 ## [Yayınlanmadı]
 
+### Kiracısız `GET /api/health/status` yanıt verir
+
+**Düzeltildi**
+- Çok modda kiracı bağlamı olmayan bir istek (platform host'u) `GET /api/health/status`'te `getOnlineCount()` çağrısını `TenantScopeError` ile düşürüyordu: asenkron işleyici reddediliyor, istek yanıtsız kalıyor ve sunucu logu `[CRITICAL] unhandled_rejection: A tenant id is required for this operation` yazıyordu. Çevrimiçi sayı kiracı başınadır; kiracısız istekte artık `onlineCount: null` döner, diğer alanlar (db, igames, sync, capacity) eskisi gibi raporlanır. Kiracı host'unda ve tek modda yanıt aynıdır.
+
+**Operatör için:** yapılandırma yok. Platform host'undaki durum izleyicileri `onlineCount` için `null` görür.
+
 ### Modül CSP kaynaklı sayfalarda COOP cüzdan açılır pencerelerine izin verir
 
 **Düzeltildi**
